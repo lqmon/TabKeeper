@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>TabKeeper</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <span id="dot" class="dot off" aria-hidden="true"></span>
+        <div>
+          <h1 id="headline">TabKeeper</h1>
+          <p id="detail" class="muted" role="status" aria-live="polite"></p>
+        </div>
+      </header>
+
+      <section id="grant" hidden>
+        <p>This browser needs your permission before TabKeeper can reach the app on this computer.</p>
+        <button id="grant-btn" type="button">Allow access to 127.0.0.1</button>
+      </section>
+
+      <form id="pairing" hidden>
+        <label for="code">Pairing code</label>
+        <div class="row">
+          <input id="code" name="code" autocomplete="off" spellcheck="false" maxlength="6" placeholder="K7MXQ4" required pattern="[A-Za-z0-9]{6}" />
+          <button type="submit">Pair</button>
+        </div>
+      </form>
+
+      <section id="actions" hidden>
+        <button id="snapshot" type="button">Snapshot now</button>
+        <label class="switch"><input id="paused" type="checkbox" /> Pause tracking</label>
+      </section>
+
+      <p id="error" class="error" role="alert" hidden></p>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,18 @@
+:root { color-scheme: light dark; --accent: #7c6cff; --bg: #14131f; --fg: #ecebf5; --muted: #9a98ad; }
+@media (prefers-color-scheme: light) { :root { --bg: #fbfbfe; --fg: #17161f; --muted: #5d5b70; } }
+body { margin: 0; width: 300px; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
+main { padding: 14px 16px; display: grid; gap: 12px; }
+header { display: flex; gap: 10px; align-items: flex-start; }
+h1 { font-size: 15px; margin: 0; }
+p { margin: 2px 0 0; }
+.muted { color: var(--muted); }
+.dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 4px; flex: none; background: var(--muted); }
+.dot.ok { background: #3ecf8e; }
+.dot.warn { background: #f5b14c; }
+.dot.off { background: #ff6b6b; }
+.row { display: flex; gap: 8px; margin-top: 4px; }
+input#code { flex: 1; font: 16px ui-monospace, monospace; letter-spacing: 0.15em; text-transform: uppercase; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--muted); background: transparent; color: inherit; }
+button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: white; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#actions { display: flex; align-items: center; justify-content: space-between; }
+.error { color: #ff6b6b; margin: 0; }

@@ -18,9 +18,11 @@ Later hardening: native messaging, behind the same `Transport` interface (`exten
 
 Default port 47653, fallback through 47663. The app writes the chosen port to `<data dir>/port` (for humans and scripts). Extensions cannot read files, so the extension probes `GET /v1/hello` on each port in the range and caches the first one that answers with `{"app":"tabkeeper"}`.
 
-### D3. Requests without an `Origin` header are rejected
+### D3. A present `Origin` must be an extension; a missing one is allowed for GET only
 
-The spec says reject any `Origin` that is not an extension origin. Browsers always send `Origin` on extension `fetch` with a JSON body, so a missing `Origin` means a non-browser client. Rejecting it means `curl` cannot talk to the server without faking the header, which is fine: the token is still required.
+The spec says reject any `Origin` that is not `chrome-extension://` or `moz-extension://`. The first version also rejected requests with no `Origin`. The end-to-end test showed that breaks Chrome: a service worker `fetch` GET to a host the extension has permission for carries **no** `Origin` header (POSTs do carry it). So the port probe (`GET /v1/hello`) was rejected and pairing never started.
+
+Rule now: if `Origin` is present it must be an extension origin; if it is absent the method must be GET. This still blocks web pages, because browsers always attach `Origin` to cross-origin requests from pages. `/v1/hello` reveals only that TabKeeper is running; `/v1/status` needs the token. Origin was never a defense against other local processes (they can forge any header); the token is. Covered by `server::tests::missing_origin_allowed_for_get_only` and `extension/e2e`.
 
 ### D4. WebSocket auth is the first message, not a header
 

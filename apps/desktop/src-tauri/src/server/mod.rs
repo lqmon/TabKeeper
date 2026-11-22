@@ -150,14 +150,18 @@ async fn guard(State(st): State<Arc<ServerState>>, req: Request, next: Next) -> 
     if !host_ok {
         return ApiError::new(StatusCode::FORBIDDEN, ErrorCode::ForbiddenHost, None).into_response();
     }
-    let Some(origin) = req
-        .headers()
-        .get(header::ORIGIN)
-        .filter(|o| o.to_str().is_ok_and(is_extension_origin))
-        .cloned()
-    else {
-        return ApiError::new(StatusCode::FORBIDDEN, ErrorCode::ForbiddenOrigin, None).into_response();
+    // Web pages always send Origin on cross-origin requests, so a present Origin must be an
+    // extension's. Chrome omits Origin on GETs from an extension that holds host permission, so a
+    // missing Origin is allowed for GET only; POSTs from extensions always carry it.
+    // (decisions.md D3; verified with Chromium in extension/e2e.)
+    let origin = req.headers().get(header::ORIGIN).cloned();
+    let origin_ok = match &origin {
+        Some(o) => o.to_str().is_ok_and(is_extension_origin),
+        None => req.method() == Method::GET,
     };
+    if !origin_ok {
+        return ApiError::new(StatusCode::FORBIDDEN, ErrorCode::ForbiddenOrigin, None).into_response();
+    }
     if !st.limiter.lock().unwrap().try_take() {
         return ApiError::new(StatusCode::TOO_MANY_REQUESTS, ErrorCode::RateLimited, None).into_response();
     }
@@ -166,7 +170,9 @@ async fn guard(State(st): State<Arc<ServerState>>, req: Request, next: Next) -> 
     } else {
         next.run(req).await
     };
-    cors_headers(resp.headers_mut(), &origin);
+    if let Some(o) = &origin {
+        cors_headers(resp.headers_mut(), o);
+    }
     resp
 }
 

@@ -136,9 +136,33 @@ async fn bad_origins_rejected() {
         assert_eq!(v["error"], "forbidden_origin");
         assert!(h.get("access-control-allow-origin").is_none());
     }
-    let (s, v, _) = send(&st, Req::get("/v1/hello").without("origin")).await;
+    // Bad origins are rejected on POST too, before auth or body parsing.
+    let (s, v, _) = send(
+        &st,
+        Req::post("/v1/pair", &pair_body("AAAAAA")).header("origin", "https://evil.example"),
+    )
+    .await;
     assert_eq!(s, StatusCode::FORBIDDEN);
     assert_eq!(v["error"], "forbidden_origin");
+}
+
+#[tokio::test]
+async fn missing_origin_allowed_for_get_only() {
+    // Chrome omits Origin on extension GETs (see guard()); the token still protects /v1/status.
+    let st = state();
+    let (s, _, h) = send(&st, Req::get("/v1/hello").without("origin")).await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(h.get("access-control-allow-origin").is_none());
+    let (s, v, _) = send(&st, Req::get("/v1/status").without("origin")).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    assert_eq!(v["error"], "unauthorized");
+    for path in ["/v1/pair", "/v1/snapshot"] {
+        let mut r = Req::post("/v1/pair", &pair_body("AAAAAA")).without("origin");
+        r.path = path;
+        let (s, v, _) = send(&st, r).await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{path}");
+        assert_eq!(v["error"], "forbidden_origin");
+    }
 }
 
 #[tokio::test]
