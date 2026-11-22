@@ -1,0 +1,15 @@
+{
+  "type": "result",
+  "commandId": 3,
+  "results": [
+    {
+      "url": "https://a.com",
+      "ok": true
+    },
+    {
+      "url": "https://b.com",
+      "ok": false,
+      "error": "No tab with id"
+    }
+  ]
+}

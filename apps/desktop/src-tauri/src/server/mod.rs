@@ -7,10 +7,15 @@
 
 pub mod pairing;
 pub mod ratelimit;
+pub mod recovery;
+pub mod restore;
+pub mod ws;
 
+use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use axum::body::{to_bytes, Body};
 use axum::extract::{Request, State};
@@ -21,7 +26,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::de::DeserializeOwned;
 use tokio::net::TcpListener;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, mpsc, oneshot};
 
 use crate::core::hash::sha256_hex;
 use crate::core::now_ms;
@@ -55,6 +60,35 @@ pub enum ServerEvent {
         paused: bool,
     },
     SettingsChanged,
+    /// A browser came back from a restart with tabs missing or broken.
+    #[serde(rename_all = "camelCase")]
+    RecoveryAvailable {
+        recovery_id: i64,
+        client_id: String,
+        browser: String,
+        tabs_before: i64,
+        tabs_now: i64,
+        missing: usize,
+        suspect: usize,
+    },
+    #[serde(rename_all = "camelCase")]
+    RestoreFinished {
+        recovery_id: Option<i64>,
+        opened: usize,
+        failed: usize,
+        via: String,
+    },
+    /// The extension's live channel (used for reopening tabs) connected or dropped.
+    #[serde(rename_all = "camelCase")]
+    ExtensionLink {
+        client_id: String,
+        connected: bool,
+    },
+}
+
+pub struct WsConn {
+    pub id: u64,
+    pub tx: mpsc::UnboundedSender<WsServerMessage>,
 }
 
 pub struct ServerState {
@@ -62,18 +96,46 @@ pub struct ServerState {
     pub pairing: Mutex<Pairing>,
     pub port: AtomicU16,
     pub events: broadcast::Sender<ServerEvent>,
+    /// Settle trackers for browser sessions that just started, per client.
+    pub settles: Mutex<HashMap<String, crate::core::settle::Settle>>,
+    pub settle_timeout: Duration,
+    /// Live WebSocket per client, used to ask the extension to reopen tabs.
+    pub ws: Mutex<HashMap<String, WsConn>>,
+    /// Reopen commands waiting for the extension's result.
+    pub pending: Mutex<HashMap<u64, oneshot::Sender<Vec<OpenResult>>>>,
+    pub next_id: AtomicU64,
+    pub platform: Box<dyn crate::platform::Platform>,
     limiter: Mutex<TokenBucket>,
     pair_limiter: Mutex<TokenBucket>,
 }
 
 impl ServerState {
     pub fn new(db: Arc<Mutex<Db>>) -> Arc<Self> {
+        Self::with(
+            db,
+            crate::platform::current(),
+            Duration::from_millis(crate::core::settle::SETTLE_TIMEOUT_MS as u64),
+        )
+    }
+
+    /// For tests: a fake platform and a short settle timeout.
+    pub fn with(
+        db: Arc<Mutex<Db>>,
+        platform: Box<dyn crate::platform::Platform>,
+        settle_timeout: Duration,
+    ) -> Arc<Self> {
         let (events, _) = broadcast::channel(64);
         Arc::new(ServerState {
             db,
             pairing: Mutex::new(Pairing::new()),
             port: AtomicU16::new(0),
             events,
+            settles: Mutex::new(HashMap::new()),
+            settle_timeout,
+            ws: Mutex::new(HashMap::new()),
+            pending: Mutex::new(HashMap::new()),
+            next_id: AtomicU64::new(1),
+            platform,
             // Heartbeats are once a minute and change bursts are debounced, so 20/s sustained
             // with a burst of 60 is far above legitimate use.
             limiter: Mutex::new(TokenBucket::new(60, 20.0)),
@@ -201,12 +263,15 @@ async fn read_json<T: DeserializeOwned>(body: Body, headers: &HeaderMap, limit: 
 
 /// Resolves the token header to a client id.
 fn authenticate(st: &ServerState, headers: &HeaderMap) -> Result<String, ApiError> {
+    let token = headers.get(AUTH_HEADER).and_then(|v| v.to_str().ok()).unwrap_or("");
+    authenticate_token(st, token)
+}
+
+pub(crate) fn authenticate_token(st: &ServerState, token: &str) -> Result<String, ApiError> {
     let unauthorized = || ApiError::new(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, None);
-    let token = headers
-        .get(AUTH_HEADER)
-        .and_then(|v| v.to_str().ok())
-        .filter(|t| t.len() == 64)
-        .ok_or_else(unauthorized)?;
+    if token.len() != 64 {
+        return Err(unauthorized());
+    }
     let db = st.db.lock().unwrap();
     clients::by_token_hash(&db.conn, &sha256_hex(token.as_bytes()))?.ok_or_else(unauthorized)
 }
@@ -307,8 +372,9 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
         ));
     }
 
+    let session_id = push.browser_session_id.clone();
     let db = st.db.clone();
-    let (ack, event) = tokio::task::spawn_blocking(move || -> Result<_, ApiError> {
+    let (ack, event, hash) = tokio::task::spawn_blocking(move || -> Result<_, ApiError> {
         let mut db = db.lock().unwrap();
         let now = now_ms();
         clients::touch(&db.conn, &client_id, now)?;
@@ -320,6 +386,7 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
                     deduped: false,
                     paused: true,
                 },
+                None,
                 None,
             ));
         }
@@ -342,6 +409,7 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
                 paused: false,
             },
             Some(event),
+            Some(o.content_hash),
         ))
     })
     .await
@@ -357,6 +425,15 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
     {
         // Counts and ids only: URLs and titles never go to logs at info level.
         tracing::info!(snapshot_id, deduped, new_session, tab_count, "snapshot received");
+    }
+    if let (
+        Some(ServerEvent::SnapshotStored {
+            client_id, new_session, ..
+        }),
+        Some(hash),
+    ) = (&event, &hash)
+    {
+        recovery::on_snapshot(&st, client_id, &session_id, hash, *new_session);
     }
     if let Some(e) = event {
         let _ = st.events.send(e);
@@ -379,6 +456,7 @@ pub fn router(st: Arc<ServerState>) -> Router {
         .route("/v1/status", get(status))
         .route("/v1/snapshot", post(snapshot))
         .route("/v1/pause", post(pause))
+        .route("/v1/ws", get(ws::handler))
         .fallback(not_found)
         .layer(middleware::from_fn_with_state(st.clone(), guard))
         .with_state(st)

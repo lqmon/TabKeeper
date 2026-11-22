@@ -1,0 +1,146 @@
+//! Glue between incoming snapshots and the recovery engine: start a settle tracker when a new
+//! browser session appears, feed it the following snapshots, and evaluate once it settles (or
+//! times out). Announces a recovery with `ServerEvent::RecoveryAvailable`.
+
+use std::sync::Arc;
+
+use super::{ServerEvent, ServerState};
+use crate::core::now_ms;
+use crate::core::settle::Settle;
+use crate::db::recovery::{self, RecoveryView};
+
+pub fn on_snapshot(st: &Arc<ServerState>, client_id: &str, session_id: &str, hash: &str, new_session: bool) {
+    let now = now_ms();
+    if new_session {
+        let timeout = st.settle_timeout;
+        st.settles.lock().unwrap().insert(
+            client_id.to_string(),
+            Settle::with_timeout(session_id, now, hash, timeout.as_millis() as i64),
+        );
+        let (st, client, session) = (st.clone(), client_id.to_string(), session_id.to_string());
+        tokio::spawn(async move {
+            tokio::time::sleep(timeout).await;
+            let fire = {
+                let mut settles = st.settles.lock().unwrap();
+                settles
+                    .get_mut(&client)
+                    .is_some_and(|s| s.session_id == session && s.check_timeout(now_ms()))
+            };
+            if fire {
+                evaluate(st, client, session).await;
+            }
+        });
+        return;
+    }
+    let fire = {
+        let mut settles = st.settles.lock().unwrap();
+        settles
+            .get_mut(client_id)
+            .is_some_and(|s| s.session_id == session_id && s.observe(hash, now))
+    };
+    if fire {
+        tokio::spawn(evaluate(st.clone(), client_id.to_string(), session_id.to_string()));
+    }
+}
+
+/// Runs the comparison for a settled session and announces it if anything needs attention.
+pub async fn evaluate(st: Arc<ServerState>, client_id: String, session_id: String) -> Option<RecoveryView> {
+    let db = st.db.clone();
+    let (c, s) = (client_id.clone(), session_id.clone());
+    let view = tokio::task::spawn_blocking(move || recovery::evaluate(&db.lock().unwrap().conn, &c, &s, now_ms()))
+        .await
+        .ok()?;
+    st.settles.lock().unwrap().remove(&client_id);
+    match view {
+        Ok(Some(v)) => {
+            announce(&st, &v);
+            Some(v)
+        }
+        Ok(None) => {
+            tracing::info!("browser session settled; nothing missing");
+            None
+        }
+        Err(e) => {
+            tracing::error!(error = %e, "recovery evaluation failed");
+            None
+        }
+    }
+}
+
+pub fn announce(st: &ServerState, v: &RecoveryView) {
+    tracing::info!(
+        recovery_id = v.recovery.id,
+        missing = v.missing.len(),
+        suspect = v.suspect.len(),
+        "recovery available"
+    );
+    let _ = st.events.send(ServerEvent::RecoveryAvailable {
+        recovery_id: v.recovery.id,
+        client_id: v.recovery.client_id.clone(),
+        browser: v.recovery.browser.clone(),
+        tabs_before: v.baseline.tab_count,
+        tabs_now: v.current.tab_count,
+        missing: v.missing.len(),
+        suspect: v.suspect.len(),
+    });
+}
+
+/// "Chrome reopened with 3 tabs. You had 7. 4 are missing." Used by the notification and banner.
+pub fn message(browser: &str, before: i64, now: i64, missing: usize, suspect: usize) -> String {
+    let name = browser_name(browser);
+    let tabs = |n: i64| {
+        if n == 1 {
+            "1 tab".to_string()
+        } else {
+            format!("{n} tabs")
+        }
+    };
+    let mut out = format!("{name} reopened with {}. You had {before}.", tabs(now));
+    if missing > 0 {
+        out.push_str(&format!(
+            " {missing} {} missing.",
+            if missing == 1 { "is" } else { "are" }
+        ));
+    }
+    if suspect > 0 {
+        out.push_str(&format!(
+            " {suspect} {} not loading.",
+            if suspect == 1 { "is" } else { "are" }
+        ));
+    }
+    out
+}
+
+pub fn browser_name(b: &str) -> &'static str {
+    match b {
+        "chrome" => "Chrome",
+        "edge" => "Edge",
+        "brave" => "Brave",
+        "firefox" => "Firefox",
+        "arc" => "Arc",
+        "opera" => "Opera",
+        "safari" => "Safari",
+        _ => "Your browser",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn message_text() {
+        assert_eq!(
+            message("chrome", 7, 3, 4, 0),
+            "Chrome reopened with 3 tabs. You had 7. 4 are missing."
+        );
+        assert_eq!(
+            message("firefox", 2, 1, 1, 1),
+            "Firefox reopened with 1 tab. You had 2. 1 is missing. 1 is not loading."
+        );
+        assert_eq!(
+            message("unknown", 5, 0, 5, 0),
+            "Your browser reopened with 0 tabs. You had 5. 5 are missing."
+        );
+    }
+}

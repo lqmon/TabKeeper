@@ -4,6 +4,7 @@
 pub mod commands;
 pub mod core;
 pub mod db;
+pub mod platform;
 pub mod protocol;
 pub mod server;
 
@@ -35,6 +36,36 @@ fn init_tracing() {
         .try_init();
 }
 
+/// Native notification for a recovery, unless turned off in settings. Never opens anything.
+fn notify_if_needed(app: &tauri::AppHandle, event: &server::ServerEvent) {
+    use tauri::Manager;
+    use tauri_plugin_notification::NotificationExt;
+    let server::ServerEvent::RecoveryAvailable {
+        browser,
+        tabs_before,
+        tabs_now,
+        missing,
+        suspect,
+        ..
+    } = event
+    else {
+        return;
+    };
+    let enabled = app
+        .state::<AppState>()
+        .db
+        .lock()
+        .map(|db| db::settings::load(&db.conn).map(|s| s.notifications).unwrap_or(true))
+        .unwrap_or(true);
+    if !enabled {
+        return;
+    }
+    let body = server::recovery::message(browser, *tabs_before, *tabs_now, *missing, *suspect);
+    if let Err(e) = app.notification().builder().title("TabKeeper").body(body).show() {
+        tracing::warn!(error = %e, "could not show notification");
+    }
+}
+
 pub fn run() {
     init_tracing();
     let data_dir = core::paths::data_dir().expect("cannot determine the data directory (HOME/APPDATA not set)");
@@ -51,6 +82,7 @@ pub fn run() {
     };
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .manage(state)
         .setup(move |app| {
             let st = server.clone();
@@ -79,6 +111,7 @@ pub fn run() {
                 loop {
                     match rx.recv().await {
                         Ok(event) => {
+                            notify_if_needed(&handle, &event);
                             let _ = handle.emit("server-event", event);
                         }
                         Err(RecvError::Lagged(_)) => continue,
@@ -99,6 +132,12 @@ pub fn run() {
             commands::prune_preview,
             commands::prune_now,
             commands::recently_closed,
+            commands::list_recoveries,
+            commands::get_recovery,
+            commands::dismiss_recovery,
+            commands::dismiss_missing,
+            commands::restore,
+            commands::simulate_bad_restore,
         ])
         .run(tauri::generate_context!())
         .expect("error while running TabKeeper");

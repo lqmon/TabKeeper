@@ -1,0 +1,21 @@
+{
+  "type": "reopen",
+  "commandId": 3,
+  "newWindow": true,
+  "tabs": [
+    {
+      "url": "https://a.com",
+      "pinned": true,
+      "windowKey": 0,
+      "groupTitle": null,
+      "groupColor": null
+    },
+    {
+      "url": "https://b.com",
+      "pinned": false,
+      "windowKey": 1,
+      "groupTitle": "Work",
+      "groupColor": "blue"
+    }
+  ]
+}

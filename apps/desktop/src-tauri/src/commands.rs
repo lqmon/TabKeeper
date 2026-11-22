@@ -112,3 +112,60 @@ pub fn get_favicon(state: State<'_, AppState>, id: i64) -> CmdResult<Option<Stri
     let db = state.db.lock().unwrap();
     snapshots::favicon_data_url(&db.conn, id).map_err(err)
 }
+
+// ---- Recovery (Phase 3) ----
+
+use crate::db::recovery;
+use crate::server::restore::{RestoreOutcome, RestoreRequest};
+
+#[tauri::command]
+pub fn list_recoveries(state: State<'_, AppState>) -> CmdResult<Vec<recovery::RecoveryRow>> {
+    recovery::list_open(&state.db.lock().unwrap().conn).map_err(err)
+}
+
+/// Live comparison for the recovery sheet; recomputed on every call so reopened tabs drop out.
+#[tauri::command]
+pub fn get_recovery(state: State<'_, AppState>, id: i64) -> CmdResult<Option<recovery::RecoveryView>> {
+    recovery::view(&state.db.lock().unwrap().conn, id).map_err(err)
+}
+
+#[tauri::command]
+pub fn dismiss_recovery(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    recovery::set_status(&state.db.lock().unwrap().conn, id, "dismissed").map_err(err)
+}
+
+/// "I already have this": stop reporting this missing tab for this recovery's baseline.
+#[tauri::command]
+pub fn dismiss_missing(
+    state: State<'_, AppState>,
+    recovery_id: i64,
+    tab_id: i64,
+) -> CmdResult<Option<recovery::RecoveryView>> {
+    let db = state.db.lock().unwrap();
+    let v = recovery::view(&db.conn, recovery_id)
+        .map_err(err)?
+        .ok_or("recovery not found")?;
+    let tab = v
+        .missing
+        .iter()
+        .find(|t| t.id == tab_id)
+        .ok_or("tab is not in the missing list")?;
+    recovery::dismiss_missing(&db.conn, v.baseline.id, &tab.normalized_url).map_err(err)?;
+    recovery::view(&db.conn, recovery_id).map_err(err)
+}
+
+/// Reopens tabs (only ever called from a user action in the UI).
+#[tauri::command]
+pub async fn restore(state: State<'_, AppState>, request: RestoreRequest) -> CmdResult<RestoreOutcome> {
+    crate::server::restore::restore(state.server.clone(), request).await
+}
+
+/// Debug builds only: fake a Chrome restart that lost 4 of 7 tabs.
+#[tauri::command]
+pub fn simulate_bad_restore(state: State<'_, AppState>) -> CmdResult<recovery::RecoveryView> {
+    if cfg!(debug_assertions) {
+        crate::server::restore::simulate_bad_restore(&state.server)
+    } else {
+        Err("only available in debug builds".into())
+    }
+}

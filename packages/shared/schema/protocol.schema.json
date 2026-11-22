@@ -417,6 +417,182 @@
           "type": "string"
         }
       }
+    },
+    "ReopenTab": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A tab to open. windowKey groups tabs that were in the same window; with newWindow each key gets its own window.",
+      "required": [
+        "url",
+        "pinned",
+        "windowKey"
+      ],
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/Url"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "windowKey": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "groupTitle": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        },
+        "groupColor": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/GroupColor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "OpenResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "ok"
+      ],
+      "properties": {
+        "url": {
+          "$ref": "#/$defs/Url"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 1024
+        }
+      }
+    },
+    "WsServerMessage": {
+      "description": "App to extension, over /v1/ws.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "ready"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "ping"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "commandId",
+            "tabs",
+            "newWindow"
+          ],
+          "properties": {
+            "type": {
+              "const": "reopen"
+            },
+            "commandId": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "tabs": {
+              "type": "array",
+              "maxItems": 5000,
+              "items": {
+                "$ref": "#/$defs/ReopenTab"
+              }
+            },
+            "newWindow": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "WsClientMessage": {
+      "description": "Extension to app, over /v1/ws. The first message must be auth.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "token"
+          ],
+          "properties": {
+            "type": {
+              "const": "auth"
+            },
+            "token": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "pong"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "commandId",
+            "results"
+          ],
+          "properties": {
+            "type": {
+              "const": "result"
+            },
+            "commandId": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "results": {
+              "type": "array",
+              "maxItems": 5000,
+              "items": {
+                "$ref": "#/$defs/OpenResult"
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

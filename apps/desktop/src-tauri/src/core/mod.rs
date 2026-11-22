@@ -8,7 +8,9 @@ pub mod paths;
 pub mod patterns;
 pub mod policy;
 pub mod prune;
+pub mod recovery;
 pub mod scheduler;
+pub mod settle;
 
 /// Milliseconds since the Unix epoch, UTC (decisions.md D9).
 pub fn now_ms() -> i64 {

@@ -222,6 +222,70 @@ pub struct PauseRequest {
     pub paused: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReopenTab {
+    pub url: String,
+    pub pinned: bool,
+    pub window_key: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_color: Option<GroupColor>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OpenResult {
+    pub url: String,
+    pub ok: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// App to extension over `/v1/ws`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum WsServerMessage {
+    Ready,
+    Ping,
+    #[serde(rename_all = "camelCase")]
+    Reopen {
+        command_id: u64,
+        tabs: Vec<ReopenTab>,
+        new_window: bool,
+    },
+}
+
+/// Extension to app over `/v1/ws`. The first message must be `Auth`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum WsClientMessage {
+    Auth {
+        token: String,
+    },
+    Pong,
+    #[serde(rename_all = "camelCase")]
+    Result {
+        command_id: u64,
+        results: Vec<OpenResult>,
+    },
+}
+
+impl WsClientMessage {
+    pub fn validate(&self) -> Result<(), String> {
+        match self {
+            WsClientMessage::Auth { token } if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) => {
+                Err("bad token".into())
+            }
+            WsClientMessage::Result { results, .. } if results.len() > MAX_TABS_PER_SNAPSHOT => {
+                Err("too many results".into())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
@@ -404,6 +468,8 @@ mod tests {
             "SnapshotAck" => go::<SnapshotAck>(v, |_| Ok(())),
             "StatusResponse" => go::<StatusResponse>(v, |s| s.validate()),
             "PauseRequest" => go::<PauseRequest>(v, |_| Ok(())),
+            "WsServerMessage" => go::<WsServerMessage>(v, |_| Ok(())),
+            "WsClientMessage" => go::<WsClientMessage>(v, |m| m.validate()),
             "ErrorResponse" => go::<ErrorResponse>(v, |_| Ok(())),
             other => panic!("fixture for unknown def {other}; add it to roundtrip()"),
         }

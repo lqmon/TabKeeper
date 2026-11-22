@@ -1,0 +1,11 @@
+{
+  "type": "reopen",
+  "commandId": 1,
+  "newWindow": false,
+  "tabs": [
+    {
+      "url": "https://a.com",
+      "pinned": false
+    }
+  ]
+}

@@ -21,6 +21,7 @@ pub struct IngestOutcome {
     pub deduped: bool,
     /// The push started a browser session this app had not seen for its client.
     pub new_session: bool,
+    pub content_hash: String,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -192,6 +193,7 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
                 snapshot_id: *id,
                 deduped: true,
                 new_session: false,
+                content_hash: hash,
             });
         }
     }
@@ -234,6 +236,7 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
         snapshot_id,
         deduped: false,
         new_session,
+        content_hash: hash,
     })
 }
 

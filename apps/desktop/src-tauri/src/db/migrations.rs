@@ -8,6 +8,7 @@ use rusqlite::Connection;
 pub const MIGRATIONS: &[&str] = &[
     include_str!("sql/001_initial.sql"),
     include_str!("sql/002_recently_closed.sql"),
+    include_str!("sql/003_recovery.sql"),
 ];
 
 pub fn current_version(conn: &Connection) -> rusqlite::Result<u32> {
@@ -77,6 +78,8 @@ mod tests {
             "client",
             "tab_fts",
             "recently_closed",
+            "recovery",
+            "dismissed_missing",
             "snapshot_created_at",
             "tab_snapshot_id",
             "tab_normalized_url",

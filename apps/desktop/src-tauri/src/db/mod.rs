@@ -5,6 +5,7 @@ pub mod clients;
 pub mod migrations;
 pub mod prune;
 pub mod recently_closed;
+pub mod recovery;
 pub mod settings;
 pub mod snapshots;
 

@@ -11,6 +11,8 @@ import type {
   SnapshotPush,
   PauseRequest,
   StatusResponse,
+  WsClientMessage,
+  WsServerMessage,
 } from "../src/protocol.ts";
 
 const PNG_1PX =
@@ -70,6 +72,22 @@ export const valid = {
   "StatusResponse.basic": { paused: false, clientId: "client-abc12345", includeInternalPages: false, includePrivateWindows: true, heartbeatSeconds: 60 } satisfies StatusResponse,
   "PauseRequest.basic": { paused: true } satisfies PauseRequest,
   "SnapshotPush.recently-closed-cleared": { ...sevenNoFaviconsRef(), recentlyClosed: [] } satisfies SnapshotPush,
+  "WsServerMessage.ready": { type: "ready" } satisfies WsServerMessage,
+  "WsServerMessage.reopen": {
+    type: "reopen",
+    commandId: 3,
+    newWindow: true,
+    tabs: [
+      { url: "https://a.com", pinned: true, windowKey: 0, groupTitle: null, groupColor: null },
+      { url: "https://b.com", pinned: false, windowKey: 1, groupTitle: "Work", groupColor: "blue" },
+    ],
+  } satisfies WsServerMessage,
+  "WsClientMessage.auth": { type: "auth", token: "b".repeat(64) } satisfies WsClientMessage,
+  "WsClientMessage.result": {
+    type: "result",
+    commandId: 3,
+    results: [{ url: "https://a.com", ok: true }, { url: "https://b.com", ok: false, error: "No tab with id" }],
+  } satisfies WsClientMessage,
   "ErrorResponse.unauthorized": { error: "unauthorized", detail: "missing token" } satisfies ErrorResponse,
 } as const;
 
@@ -90,4 +108,7 @@ export const invalid: Record<string, unknown> = {
   "PairResponse.short-token": { token: "abc" },
   "StatusResponse.heartbeat-too-fast": { paused: false, clientId: "client-abc12345", includeInternalPages: false, includePrivateWindows: false, heartbeatSeconds: 5 },
   "PauseRequest.not-bool": { paused: "yes" },
+  "WsClientMessage.unknown-type": { type: "shell", cmd: "rm" },
+  "WsClientMessage.auth-bad-token": { type: "auth", token: "nope" },
+  "WsServerMessage.reopen-missing-window-key": { type: "reopen", commandId: 1, newWindow: false, tabs: [{ url: "https://a.com", pinned: false }] },
 };

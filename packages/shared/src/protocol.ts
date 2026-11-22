@@ -90,6 +90,33 @@ export interface PauseRequest {
   paused: boolean;
 }
 
+export interface ReopenTab {
+  url: string;
+  pinned: boolean;
+  /** Tabs with the same key were in the same window. */
+  windowKey: number;
+  groupTitle?: string | null;
+  groupColor?: GroupColor | null;
+}
+
+export interface OpenResult {
+  url: string;
+  ok: boolean;
+  error?: string;
+}
+
+/** App to extension over the /v1/ws WebSocket. */
+export type WsServerMessage =
+  | { type: "ready" }
+  | { type: "ping" }
+  | { type: "reopen"; commandId: number; tabs: ReopenTab[]; newWindow: boolean };
+
+/** Extension to app over /v1/ws. The first message must be `auth`. */
+export type WsClientMessage =
+  | { type: "auth"; token: string }
+  | { type: "pong" }
+  | { type: "result"; commandId: number; results: OpenResult[] };
+
 export type ErrorCode =
   | "unauthorized"
   | "forbidden_origin"
