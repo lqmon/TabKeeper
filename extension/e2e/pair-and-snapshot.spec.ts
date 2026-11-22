@@ -22,10 +22,14 @@ let ctx: BrowserContext;
 const events: Ev[] = [];
 let info: { port: number; pairingCode: string };
 let extId: string;
+let serverLog = "";
 
 async function startServer(): Promise<void> {
   server = spawn(serverBin, [], { env: { ...process.env, TABKEEPER_DATA_DIR: dataDir } });
-  if (process.env.TABKEEPER_E2E_LOGS) server.stderr.on("data", (d) => process.stderr.write(`[server] ${d}`));
+  server.stderr.on("data", (d) => {
+    serverLog += String(d);
+    if (process.env.TABKEEPER_E2E_LOGS) process.stderr.write(`[server] ${d}`);
+  });
   const lines = createInterface({ input: server.stdout });
   info = await new Promise((res) => {
     let first = true;
@@ -205,4 +209,10 @@ test("pausing in the popup pauses the app", async () => {
   expect(JSON.parse(row.value).paused).toBe(true);
   await popup.uncheck("#paused");
   await waitForEvent((e) => events.indexOf(e) > before && e.type === "pausedChanged" && e.paused === false);
+});
+
+test("server logs never contain URLs or page titles", async () => {
+  // Everything above sent real tabs through the server at the default log level.
+  expect(serverLog).toContain("snapshot received");
+  for (const leak of [".test", "Page alpha", "while-offline", "utm_source"]) expect(serverLog).not.toContain(leak);
 });

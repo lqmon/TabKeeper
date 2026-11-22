@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@9.15.9",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "pnpm --filter @tabkeeper/desktop tauri dev",
     "dev:web": "pnpm --filter @tabkeeper/desktop dev:web",
@@ -11,8 +13,9 @@
     "build": "pnpm --filter @tabkeeper/desktop tauri build",
     "test": "pnpm -r --if-present test && pnpm test:rust",
     "test:rust": "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
-    "lint": "pnpm -r --if-present typecheck && eslint . && pnpm lint:rust",
-    "lint:rust": "cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check && cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings"
+    "lint": "pnpm -r --if-present typecheck && eslint . && pnpm lint:rust && pnpm check:privacy",
+    "lint:rust": "cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check && cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings",
+    "check:privacy": "node scripts/check-privacy.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",
