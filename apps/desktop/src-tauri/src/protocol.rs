@@ -249,6 +249,8 @@ pub struct OpenResult {
 pub enum WsServerMessage {
     Ready,
     Ping,
+    /// Send a manual snapshot now (tray, global shortcut, app button).
+    SnapshotNow,
     #[serde(rename_all = "camelCase")]
     Reopen {
         command_id: u64,

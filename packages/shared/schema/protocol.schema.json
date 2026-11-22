@@ -532,6 +532,19 @@
               "type": "boolean"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "snapshotNow"
+            }
+          },
+          "description": "Send a manual snapshot now (tray, global shortcut, app button)."
         }
       ]
     },

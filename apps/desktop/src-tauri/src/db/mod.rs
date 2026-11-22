@@ -10,6 +10,7 @@ pub mod recently_closed;
 pub mod recovery;
 pub mod settings;
 pub mod snapshots;
+pub mod transfer;
 
 use std::path::{Path, PathBuf};
 

@@ -162,3 +162,13 @@ pub async fn dispatch_reopen(
         }
     }
 }
+
+/// Asks every connected extension for a snapshot now. Returns how many were asked.
+pub fn request_snapshots(st: &ServerState) -> usize {
+    st.ws
+        .lock()
+        .unwrap()
+        .values()
+        .filter(|c| c.tx.send(WsServerMessage::SnapshotNow).is_ok())
+        .count()
+}

@@ -20,6 +20,10 @@ pub struct Settings {
     pub strip_query_strings: bool,
     pub include_internal_pages: bool,
     pub include_private_windows: bool,
+    /// Global shortcut that shows the app with the command palette open. Empty = off.
+    pub shortcut_palette: String,
+    /// Global shortcut that asks every connected browser for a snapshot. Empty = off.
+    pub shortcut_snapshot: String,
 }
 
 impl Default for Settings {
@@ -36,6 +40,8 @@ impl Default for Settings {
             strip_query_strings: false,
             include_internal_pages: false,
             include_private_windows: false,
+            shortcut_palette: "CmdOrCtrl+Alt+K".into(),
+            shortcut_snapshot: "CmdOrCtrl+Alt+S".into(),
         }
     }
 }

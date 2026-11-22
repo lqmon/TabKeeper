@@ -18,6 +18,8 @@ export interface LiveDeps {
   token(): Promise<string | undefined>;
   open(url: string): SocketLike;
   reopen(tabs: ReopenTab[], newWindow: boolean): Promise<OpenResult[]>;
+  /** The app asked for a snapshot now. */
+  snapshotNow?(): void;
 }
 
 const OPEN = 1;
@@ -59,6 +61,7 @@ export class LiveChannel {
       }
       if (m.type === "ready") this.ready = true;
       else if (m.type === "ping") send({ type: "pong" });
+      else if (m.type === "snapshotNow") this.deps.snapshotNow?.();
       else if (m.type === "reopen") {
         void this.deps
           .reopen(m.tabs, m.newWindow)

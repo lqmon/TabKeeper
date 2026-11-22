@@ -73,6 +73,7 @@ export const valid = {
   "PauseRequest.basic": { paused: true } satisfies PauseRequest,
   "SnapshotPush.recently-closed-cleared": { ...sevenNoFaviconsRef(), recentlyClosed: [] } satisfies SnapshotPush,
   "WsServerMessage.ready": { type: "ready" } satisfies WsServerMessage,
+  "WsServerMessage.snapshot-now": { type: "snapshotNow" } satisfies WsServerMessage,
   "WsServerMessage.reopen": {
     type: "reopen",
     commandId: 3,

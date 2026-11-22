@@ -54,6 +54,22 @@ describe("LiveChannel", () => {
     expect(s.sent[2]).toEqual({ type: "result", commandId: 9, results: [{ url: "https://a.com", ok: true }] });
   });
 
+  it("asks the tracker for a snapshot when the app says snapshotNow", async () => {
+    const snapshotNow = vi.fn();
+    const sockets: ReturnType<typeof fakeSocket>[] = [];
+    const live = new LiveChannel({
+      wsUrl: async () => "ws://x",
+      token: async () => "a".repeat(64),
+      open: () => { const s = fakeSocket(); sockets.push(s); return s; },
+      reopen: async () => [],
+      snapshotNow,
+    });
+    await live.ensure();
+    sockets[0]!.readyState = 1;
+    sockets[0]!.serverSends({ type: "snapshotNow" });
+    expect(snapshotNow).toHaveBeenCalledTimes(1);
+  });
+
   it("does not open a second socket while one is open, reconnects after close", async () => {
     const { live, sockets } = setup();
     await live.ensure();

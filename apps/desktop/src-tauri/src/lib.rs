@@ -7,11 +7,12 @@ pub mod db;
 pub mod platform;
 pub mod protocol;
 pub mod server;
+pub mod shell;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 use tokio::sync::broadcast::error::RecvError;
 
 use db::Db;
@@ -81,10 +82,47 @@ pub fn run() {
         data_dir: data_dir.clone(),
     };
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
+        // Must be first: a second launch focuses the running app instead of starting another.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            shell::show_main(app)
+        }))
         .plugin(tauri_plugin_notification::init())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_denylist(&[shell::TRAY])
+                .build(),
+        )
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| shell::on_shortcut(app, shortcut, event.state()))
+                .build(),
+        )
         .manage(state)
+        .manage(shell::Shortcuts::default())
+        .on_window_event(|window, event| match event {
+            // Closing the main window keeps TabKeeper running in the tray so tracking continues.
+            tauri::WindowEvent::CloseRequested { api, .. } if window.label() == shell::MAIN => {
+                api.prevent_close();
+                let _ = window.hide();
+            }
+            tauri::WindowEvent::Focused(false) if window.label() == shell::TRAY => {
+                let _ = window.hide();
+            }
+            _ => {}
+        })
         .setup(move |app| {
+            shell::setup_tray(app.handle())?;
+            let current = db::settings::load(&app.state::<AppState>().db.lock().unwrap().conn).unwrap_or_default();
+            if let Err(e) = shell::apply_shortcuts(app.handle(), &current) {
+                tracing::warn!(error = %e, "global shortcuts not registered");
+            }
+
             let st = server.clone();
             let port_file = data_dir.join(PORT_FILE);
             tauri::async_runtime::spawn(async move {
@@ -112,6 +150,9 @@ pub fn run() {
                     match rx.recv().await {
                         Ok(event) => {
                             notify_if_needed(&handle, &event);
+                            if !matches!(event, server::ServerEvent::SnapshotStored { deduped: true, .. }) {
+                                shell::refresh_tray(&handle);
+                            }
                             let _ = handle.emit("server-event", event);
                         }
                         Err(RecvError::Lagged(_)) => continue,
@@ -150,7 +191,21 @@ pub fn run() {
             commands::snapshot_apps,
             commands::running_apps,
             commands::launch_app,
+            commands::show_main_window,
+            commands::hide_tray_popover,
+            commands::quit_app,
+            commands::snapshot_now,
+            commands::export_history,
+            commands::import_history,
+            commands::delete_all_data,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running TabKeeper");
+        .build(tauri::generate_context!())
+        .expect("error while building TabKeeper");
+    app.run(|_app, _event| {
+        // macOS: clicking the Dock icon after the window was closed brings it back.
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Reopen { .. } = _event {
+            shell::show_main(_app);
+        }
+    });
 }

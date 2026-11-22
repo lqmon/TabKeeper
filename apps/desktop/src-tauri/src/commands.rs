@@ -67,13 +67,27 @@ pub fn get_settings(state: State<'_, AppState>) -> CmdResult<settings::Settings>
     settings::load(&state.db.lock().unwrap().conn).map_err(err)
 }
 
-/// Saves validated settings. `paused` goes through `set_paused` so its event fires.
+/// Saves validated settings. `paused` goes through `set_paused` so its event fires; shortcuts and
+/// launch-at-login are applied to the OS first, so a value the OS refuses is never saved.
 #[tauri::command]
-pub fn update_settings(state: State<'_, AppState>, settings: settings::Settings) -> CmdResult<settings::Settings> {
+pub fn update_settings(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    settings: settings::Settings,
+) -> CmdResult<settings::Settings> {
     settings.validate()?;
+    let old = settings::load(&state.db.lock().unwrap().conn).map_err(err)?;
+    if old.shortcut_palette != settings.shortcut_palette || old.shortcut_snapshot != settings.shortcut_snapshot {
+        if let Err(e) = crate::shell::apply_shortcuts(&app, &settings) {
+            let _ = crate::shell::apply_shortcuts(&app, &old);
+            return Err(e);
+        }
+    }
+    if old.launch_at_login != settings.launch_at_login {
+        crate::shell::apply_autostart(&app, settings.launch_at_login)?;
+    }
     let paused_changed = {
         let db = state.db.lock().unwrap();
-        let old = settings::load(&db.conn).map_err(err)?;
         settings::save(&db.conn, &settings).map_err(err)?;
         old.paused != settings.paused
     };
@@ -130,8 +144,10 @@ pub fn get_recovery(state: State<'_, AppState>, id: i64) -> CmdResult<Option<rec
 }
 
 #[tauri::command]
-pub fn dismiss_recovery(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
-    recovery::set_status(&state.db.lock().unwrap().conn, id, "dismissed").map_err(err)
+pub fn dismiss_recovery(app: tauri::AppHandle, state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    recovery::set_status(&state.db.lock().unwrap().conn, id, "dismissed").map_err(err)?;
+    crate::shell::refresh_tray(&app);
+    Ok(())
 }
 
 /// "I already have this": stop reporting this missing tab for this recovery's baseline.
@@ -274,4 +290,109 @@ pub async fn launch_app(state: State<'_, AppState>, entry_id: i64) -> CmdResult<
     )
     .map_err(err)?;
     result
+}
+
+// ---- Tray and window (Phase 5) ----
+
+#[tauri::command]
+pub fn show_main_window(app: tauri::AppHandle) {
+    crate::shell::show_main(&app);
+}
+
+#[tauri::command]
+pub fn hide_tray_popover(app: tauri::AppHandle) {
+    use tauri::Manager;
+    if let Some(w) = app.get_webview_window(crate::shell::TRAY) {
+        let _ = w.hide();
+    }
+}
+
+#[tauri::command]
+pub fn quit_app(app: tauri::AppHandle) {
+    app.exit(0);
+}
+
+/// Asks every connected browser extension for a snapshot now; returns how many were asked.
+#[tauri::command]
+pub fn snapshot_now(app: tauri::AppHandle) -> usize {
+    crate::shell::snapshot_now(&app)
+}
+
+// ---- Export, import, delete all (Phase 5) ----
+
+use crate::db::transfer;
+
+fn pick_path(app: &tauri::AppHandle, save: bool) -> Option<std::path::PathBuf> {
+    use tauri_plugin_dialog::DialogExt;
+    let d = app.dialog().file().add_filter("TabKeeper export", &["json"]);
+    let picked = if save {
+        d.set_file_name("tabkeeper-history.json").blocking_save_file()
+    } else {
+        d.blocking_pick_file()
+    };
+    picked.and_then(|p| p.into_path().ok())
+}
+
+/// Saves the whole history as JSON where the user chooses. Returns the snapshot count, or None if
+/// the dialog was cancelled. The file is readable only by the user, like the database.
+#[tauri::command]
+pub async fn export_history(app: tauri::AppHandle, state: State<'_, AppState>) -> CmdResult<Option<usize>> {
+    let a = app.clone();
+    let Some(path) = tokio::task::spawn_blocking(move || pick_path(&a, true))
+        .await
+        .map_err(err)?
+    else {
+        return Ok(None);
+    };
+    let data = transfer::export(&state.db.lock().unwrap().conn).map_err(err)?;
+    let n = data.snapshots.len();
+    let json = serde_json::to_vec(&data).map_err(err)?;
+    std::fs::write(&path, json).map_err(err)?;
+    crate::core::paths::restrict_file(&path).map_err(err)?;
+    tracing::info!(snapshots = n, "history exported");
+    Ok(Some(n))
+}
+
+#[tauri::command]
+pub async fn import_history(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> CmdResult<Option<transfer::ImportReport>> {
+    let a = app.clone();
+    let Some(path) = tokio::task::spawn_blocking(move || pick_path(&a, false))
+        .await
+        .map_err(err)?
+    else {
+        return Ok(None);
+    };
+    let json = transfer::read_export_file(&path)?;
+    let report = transfer::import(&mut state.db.lock().unwrap().conn, &json).map_err(err)?;
+    tracing::info!(
+        added = report.snapshots_added,
+        skipped = report.snapshots_skipped,
+        "history imported"
+    );
+    let _ = state.server.events.send(ServerEvent::SettingsChanged);
+    Ok(Some(report))
+}
+
+/// Deletes the database, its journal files and the favicon cache, forgets paired browsers and
+/// resets settings. `confirm` must be "delete" so a stray call cannot do it.
+#[tauri::command]
+pub fn delete_all_data(app: tauri::AppHandle, state: State<'_, AppState>, confirm: String) -> CmdResult<()> {
+    if confirm != "delete" {
+        return Err("not confirmed".into());
+    }
+    // Paired extensions' tokens are gone with the database: drop their live channels too.
+    state.server.ws.lock().unwrap().clear();
+    state.server.settles.lock().unwrap().clear();
+    state.db.lock().unwrap().wipe().map_err(err)?;
+    state.server.pairing.lock().unwrap().rotate();
+    let defaults = settings::Settings::default();
+    let _ = crate::shell::apply_shortcuts(&app, &defaults);
+    let _ = crate::shell::apply_autostart(&app, false);
+    crate::shell::refresh_tray(&app);
+    tracing::info!("all data deleted");
+    let _ = state.server.events.send(ServerEvent::SettingsChanged);
+    Ok(())
 }

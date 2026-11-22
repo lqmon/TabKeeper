@@ -82,13 +82,16 @@ export function startBackground(): void {
       includePrivateWindows: (await store.local.get("includePrivateWindows")) ?? false,
     }, Date.now());
   };
+  // eslint-disable-next-line prefer-const -- assigned below; the live channel calls it later
+  let tracker: Tracker;
   const live = new LiveChannel({
     wsUrl: () => transport.wsUrl(),
     token: () => store.local.get("token"),
     open: (url) => new WebSocket(url) as unknown as SocketLike,
     reopen: (tabs, newWindow) => reopenTabs(tabsApi, tabs, newWindow),
+    snapshotNow: () => void tracker.send("manual"),
   });
-  const tracker = new Tracker({
+  tracker = new Tracker({
     onDelivered: () => void live.ensure(),
     store,
     transport,

@@ -109,6 +109,7 @@ export interface OpenResult {
 export type WsServerMessage =
   | { type: "ready" }
   | { type: "ping" }
+  | { type: "snapshotNow" }
   | { type: "reopen"; commandId: number; tabs: ReopenTab[]; newWindow: boolean };
 
 /** Extension to app over /v1/ws. The first message must be `auth`. */
