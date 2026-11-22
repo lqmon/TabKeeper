@@ -212,6 +212,11 @@
         },
         "version": {
           "type": "string"
+        },
+        "proof": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "HMAC-SHA256(server key, \"tabkeeper-hello:\" + nonce), when GET /v1/hello?nonce=<hex> was asked. Lets a paired extension check it is talking to its own app (SECURITY.md, M1)."
         }
       }
     },
@@ -245,12 +250,18 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "token"
+        "token",
+        "serverKey"
       ],
       "properties": {
         "token": {
           "type": "string",
           "pattern": "^[0-9a-f]{64}$"
+        },
+        "serverKey": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Secret the extension keeps to verify /v1/hello proofs."
         }
       }
     },

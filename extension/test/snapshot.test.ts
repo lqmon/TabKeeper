@@ -71,3 +71,11 @@ describe("closed tabs", async () => {
     expect(list.map((c) => [c.url, c.closedAt])).toEqual([["https://a.com", 2000], ["https://b.com", 1000]]);
   });
 });
+
+describe("favicon URL safety", async () => {
+  const { isSafeFaviconUrl } = await import("../src/background/favicon");
+  it("fetches only data: and https icons on public hosts", () => {
+    for (const ok of ["data:image/png;base64,AA==", "https://github.com/favicon.ico", "https://cdn.example.org/i.png"]) expect(isSafeFaviconUrl(ok), ok).toBe(true);
+    for (const bad of ["http://example.com/f.ico", "https://127.0.0.1:47653/v1/status", "https://localhost/x", "https://192.168.1.1/admin", "https://10.0.0.5/", "https://[::1]/", "https://printer.local/", "https://intranet/", "https://u:p@example.com/", "javascript:alert(1)"]) expect(isSafeFaviconUrl(bad), bad).toBe(false);
+  });
+});

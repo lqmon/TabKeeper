@@ -44,12 +44,15 @@ pub fn is_safe_id(id: &str) -> bool {
         && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
-/// Only web pages and local files are handed to the OS. Anything else (javascript:, custom
-/// protocol handlers, chrome://) is refused: the extension can still reopen those it is allowed to.
+/// Only web pages are handed to the OS. `file:` is refused too: without `-a`, macOS `open` launches
+/// a `.app` or `.command` it points at, and Windows' `FileProtocolHandler` runs an `.exe`, so a
+/// stored or imported `file:` URL could start a program (SECURITY.md, finding H1). Everything else
+/// (javascript:, custom protocol handlers, chrome://) is refused as well; the extension can still
+/// reopen those it is allowed to.
 pub fn is_launchable(url: &str) -> bool {
     matches!(
         Url::parse(url).map(|u| u.scheme().to_string()).as_deref(),
-        Ok("http" | "https" | "file")
+        Ok("http" | "https")
     )
 }
 
@@ -104,7 +107,7 @@ mod tests {
 
     #[test]
     fn only_web_and_file_urls_are_launchable() {
-        for ok in ["https://a.com", "http://localhost:3000/x?y=1&z=2", "file:///tmp/a.pdf"] {
+        for ok in ["https://a.com", "http://localhost:3000/x?y=1&z=2"] {
             assert!(is_launchable(ok), "{ok}");
         }
         for bad in [
@@ -115,6 +118,10 @@ mod tests {
             "ms-settings:",
             "vscode://x",
             "about:blank",
+            "file:///tmp/a.pdf",
+            "file:///Applications/Calculator.app",
+            "file:///C:/Windows/System32/calc.exe",
+            "file://attacker/share/evil.exe",
             "",
         ] {
             assert!(!is_launchable(bad), "{bad}");

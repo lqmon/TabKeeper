@@ -33,6 +33,32 @@ function chromiumFaviconUrl(runtimeGetUrl: (p: string) => string, pageUrl: strin
   return runtimeGetUrl(`/_favicon/?pageUrl=${encodeURIComponent(pageUrl)}&size=${SIZE}`);
 }
 
+/**
+ * Firefox gives us the page's own favicon URL, which the page controls. The extension holds host
+ * permission for 127.0.0.1, so fetching an arbitrary URL would let a page make the extension send
+ * requests to local services. Only data: icons and https icons on public hosts are fetched
+ * (SECURITY.md, M2).
+ */
+export function isSafeFaviconUrl(u: string): boolean {
+  if (/^data:image\//.test(u)) return true;
+  let url: URL;
+  try {
+    url = new URL(u);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.username || url.password) return false;
+  const h = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal") || !h.includes(".")) return false;
+  if (h.includes(":")) return false; // IPv6 literal: not a normal favicon host
+  const ip = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (ip) {
+    const [a, b] = [Number(ip[1]), Number(ip[2])];
+    if (a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127)) return false;
+  }
+  return true;
+}
+
 export function makeFaviconReader(isChromium: boolean, runtimeGetUrl: (p: string) => string) {
   // Chromium answers unknown pages with a generic globe. Fetch it once and treat matches as "none",
   // so the UI shows its own generated glyph instead of a hundred identical globes.
@@ -47,7 +73,7 @@ export function makeFaviconReader(isChromium: boolean, runtimeGetUrl: (p: string
       const [icon, globe] = await Promise.all([fetchChromium(pageUrl), generic]);
       return icon && icon !== globe ? icon : null;
     }
-    if (!favIconUrl || !/^(data:image\/|https?:)/.test(favIconUrl)) return null;
+    if (!favIconUrl || !isSafeFaviconUrl(favIconUrl)) return null;
     const r = await fetch(favIconUrl, { cache: "force-cache", credentials: "omit" });
     return r.ok ? normalize(await r.blob()) : null;
   };

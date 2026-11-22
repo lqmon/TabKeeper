@@ -161,6 +161,16 @@ pub struct HelloResponse {
     pub app: String,
     pub protocol: u32,
     pub version: String,
+    /// HMAC-SHA256(server key, "tabkeeper-hello:" + nonce), hex, when the request carried `?nonce=`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proof: Option<String>,
+}
+
+pub const HELLO_PROOF_PREFIX: &str = "tabkeeper-hello:";
+
+/// Nonces are 16-64 random bytes as lowercase hex.
+pub fn is_valid_nonce(s: &str) -> bool {
+    (32..=128).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -176,6 +186,8 @@ pub struct PairRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PairResponse {
     pub token: String,
+    /// Key the extension uses to check the app's identity before sending anything (see /v1/hello).
+    pub server_key: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -460,7 +472,8 @@ mod tests {
             "HelloResponse" => go::<HelloResponse>(v, |_| Ok(())),
             "PairRequest" => go::<PairRequest>(v, |p| p.validate()),
             "PairResponse" => go::<PairResponse>(v, |p| {
-                if p.token.len() == 64 && p.token.bytes().all(|b| b.is_ascii_hexdigit()) {
+                let hex64 = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
+                if hex64(&p.token) && hex64(&p.server_key) {
                     Ok(())
                 } else {
                     Err("bad token".into())

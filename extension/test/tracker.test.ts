@@ -23,7 +23,7 @@ function setup(initialUrls = ["https://a.com"]) {
   const transport: Transport & { fail?: TransportError; down: boolean } = {
     down: false,
     wsUrl: async () => "ws://127.0.0.1:47653/v1/ws",
-    pair: vi.fn(async () => ({ token: TOKEN })),
+    pair: vi.fn(async () => ({ token: TOKEN, serverKey: "k".repeat(64) })),
     status: vi.fn(async () => {
       if (transport.down) throw new TransportError("app_not_running", "down");
       return { ...appStatus };

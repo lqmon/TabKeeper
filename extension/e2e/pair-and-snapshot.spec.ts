@@ -2,6 +2,7 @@
 // and checks that snapshots arrive and land in SQLite. Pages are served by Playwright routes, so
 // nothing touches the network.
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import http from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -184,6 +185,32 @@ test("buffers while the app is down and delivers when it is back", async () => {
   d.close();
 });
 
+test("a program squatting on the port never gets the token or tabs (SECURITY.md M1)", async () => {
+  await stopServer();
+  const seen: { method: string; url: string; token: boolean }[] = [];
+  const impostor = http.createServer((req, res) => {
+    seen.push({ method: req.method ?? "", url: req.url ?? "", token: "x-tabkeeper-token" in req.headers });
+    res.setHeader("content-type", "application/json");
+    // Looks like TabKeeper, but cannot produce the HMAC proof.
+    res.end(JSON.stringify({ app: "tabkeeper", protocol: 1, version: "0.1.0", snapshotId: 1, deduped: false, paused: false }));
+  });
+  await new Promise<void>((r) => impostor.listen(info.port, "127.0.0.1", r));
+  try {
+    const page = await ctx.newPage();
+    await page.goto("https://squat.test/secret-page");
+    const popup = await openPopup();
+    await popup.click("#snapshot");
+    await new Promise((r) => setTimeout(r, 3000));
+    expect(seen.length).toBeGreaterThan(0); // the extension did probe it
+    expect(seen.every((r) => r.method === "GET" && r.url.startsWith("/v1/hello?nonce="))).toBe(true);
+    expect(seen.some((r) => r.token)).toBe(false);
+    await page.close();
+  } finally {
+    await new Promise((r) => impostor.close(r));
+    await startServer();
+  }
+});
+
 test("never stores Chromium's generic globe as a favicon", async () => {
   // Chromium under Playwright does not fetch page favicons (tab.favIconUrl stays null), so
   // `_favicon/` answers every page with its generic globe. The extension must recognize that and
@@ -214,5 +241,5 @@ test("pausing in the popup pauses the app", async () => {
 test("server logs never contain URLs or page titles", async () => {
   // Everything above sent real tabs through the server at the default log level.
   expect(serverLog).toContain("snapshot received");
-  for (const leak of [".test", "Page alpha", "while-offline", "utm_source"]) expect(serverLog).not.toContain(leak);
+  for (const leak of [".test", "Page alpha", "while-offline", "utm_source", "secret-page"]) expect(serverLog).not.toContain(leak);
 });

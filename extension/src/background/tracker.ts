@@ -251,20 +251,27 @@ export class Tracker {
 
   private async recordError(e: unknown, tabCount: number): Promise<void> {
     const kind = e instanceof TransportError ? e.kind : "rejected";
-    if (kind === "unauthorized") await this.store.local.set("token", undefined);
+    if (kind === "unauthorized") {
+      await this.store.local.set("token", undefined);
+      await this.store.local.set("serverKey", undefined);
+      await this.store.local.set("cachedPort", undefined);
+    }
     const state = kind === "app_not_running" ? "app_not_running" : kind === "unauthorized" ? "needs_pairing" : "paired";
     await this.store.local.set("lastResult", { at: this.now(), state, tabCount, error: e instanceof Error ? e.message : String(e) });
   }
 
   async pair(code: string): Promise<void> {
     const clientId = await getClientId(this.store);
-    const { token } = await this.deps.transport.pair({
+    // Pairing with a new code: the old app identity no longer applies.
+    await this.store.local.set("serverKey", undefined);
+    const { token, serverKey } = await this.deps.transport.pair({
       code: code.trim().toUpperCase(),
       clientId,
       browser: await detectBrowser(),
       extensionVersion: this.deps.extensionVersion,
     });
     await this.store.local.set("token", token);
+    await this.store.local.set("serverKey", serverKey);
     // A new pairing may be a fresh app database: send favicons and the closed list again.
     await this.store.local.set("faviconCache", {});
     await this.store.local.set("recentlyClosedSig", undefined);

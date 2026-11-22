@@ -110,6 +110,35 @@ async fn hello_works_with_extension_origin_and_sets_cors() {
 }
 
 #[tokio::test]
+async fn hello_proves_identity_with_the_key_given_at_pairing() {
+    let st = state();
+    let (_, plain, _) = send(&st, Req::get("/v1/hello")).await;
+    assert!(plain.get("proof").is_none(), "no nonce, no proof");
+    let code = st.pairing.lock().unwrap().current().code;
+    let (_, paired, _) = send(&st, Req::post("/v1/pair", &pair_body(&code))).await;
+    let key_hex = paired["serverKey"].as_str().unwrap().to_string();
+    assert_eq!(key_hex.len(), 64);
+    let nonce = "0123456789abcdef0123456789abcdef";
+    let mut r = Req::get("/v1/hello");
+    r.path = "/v1/hello?nonce=0123456789abcdef0123456789abcdef";
+    let (s, v, _) = send(&st, r).await;
+    assert_eq!(s, StatusCode::OK);
+    let key: Vec<u8> = (0..64)
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&key_hex[i..i + 2], 16).unwrap())
+        .collect();
+    let expected = crate::core::hash::to_hex(&crate::core::hash::hmac_sha256(
+        &key,
+        format!("tabkeeper-hello:{nonce}").as_bytes(),
+    ));
+    assert_eq!(v["proof"], expected);
+    // Bad nonces are ignored rather than echoed into the HMAC.
+    let mut r = Req::get("/v1/hello");
+    r.path = "/v1/hello?nonce=ZZZ";
+    assert!(send(&st, r).await.1.get("proof").is_none());
+}
+
+#[tokio::test]
 async fn firefox_origin_accepted() {
     let st = state();
     let (s, _, _) = send(

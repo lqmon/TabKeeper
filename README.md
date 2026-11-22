@@ -168,7 +168,7 @@ Development helpers:
 
 - **Timeline.** Every snapshot is a tick on the scrubber along the bottom; taller ticks changed more, red notches mark the last snapshot before a browser restart, pins mark pinned snapshots. Drag it, or use ← → to step, Shift+← → to jump a day, Home/End for first and newest. Hover a tick for a preview. Tabs show as cards grouped by window and tab group; right-click a card to open it, copy its URL or a Markdown link, pin the snapshot, or stop recording that site. Drag a card out to drop its URL elsewhere.
 - **Recovery.** When a browser comes back from a restart with tabs missing or broken, you get a notification ("Chrome reopened with 3 tabs. You had 7. 4 are missing.") and the app opens a sheet listing them. Nothing reopens until you click. "Bring them back" reopens all of them, "Choose which" lets you pick, and "I already have this" removes a tab from the list (useful when a site moved to a new address). Tabs that failed to open stay in the list.
-  - With the extension connected, tabs reopen in the same browser with their windows, pinned state and tab groups. If the extension isn't connected, TabKeeper asks your OS to open the addresses in that browser instead; windows and groups are not recreated then, and only web and file addresses can be opened this way.
+  - With the extension connected, tabs reopen in the same browser with their windows, pinned state and tab groups. If the extension isn't connected, TabKeeper asks your OS to open the addresses in that browser instead; windows and groups are not recreated then, and only `http`/`https` addresses are opened this way (local `file:` addresses wait for the extension, for safety).
   - The app waits for the browser to finish restoring (up to 20 seconds) before comparing, so tabs that are still loading aren't reported as missing.
 - **Compare.** Shows the snapshot selected on the scrubber against what that browser has open now. Tabs that are gone appear as dashed "ghost" cards in their old places; reopen one and it turns solid.
 - **Search.** Press Ctrl+K (Cmd+K on macOS) to search every tab you've had open, across all of history.
@@ -177,7 +177,7 @@ Development helpers:
 - **Tray.** TabKeeper keeps running in the tray when you close its window, so it can notice a browser restart. On macOS and Windows, click the tray icon for a small panel (status, recent snapshots, pause, snapshot now); right-click for the menu. On Linux the tray icon has a menu only. The icon gets a dot when tabs are waiting to be brought back. Quit from the tray menu.
 - **Apps.** With "Record running apps" on (default), each snapshot also notes which apps were open. Under a snapshot and in the recovery sheet you can launch apps that aren't running now. That only starts the app; it does not reopen its documents or windows.
 - **Shortcuts from anywhere.** Ctrl+Alt+K (⌘⌥K on macOS) opens TabKeeper with search; Ctrl+Alt+S (⌘⌥S) asks your browsers for a snapshot. Change or turn them off in Settings. They don't work under Wayland.
-- **Your data.** Settings → Your data: export everything to a JSON file, import an export (duplicates are skipped), or delete all data (asks you to type "delete").
+- **Your data.** Settings → Your data: export everything to a JSON file, import an export (duplicates are skipped; recorded apps are not imported, so a file from someone else can never choose a program to run), or delete all data (asks you to type "delete").
 - **Live status.** The dot in the header pulses green as snapshots arrive, turns amber when a browser has been quiet for more than two heartbeats, and red when nothing is connected.
 
 ## Settings worth knowing about
@@ -197,7 +197,8 @@ Development helpers:
 ## Privacy
 
 - Your history is stored only on your computer. TabKeeper makes no outbound network requests, has no analytics or crash reporting, and does not check for updates. `pnpm check:privacy` enforces this in every CI run (no HTTP client in the app's dependencies on any desktop OS, no network API in the UI, the extension limited to 127.0.0.1).
-- The extension talks to the app over `127.0.0.1` only, using a token created when you pair.
+- The extension talks to the app over `127.0.0.1` only, using a token created when you pair, and checks that it is really talking to the app it paired with before sending anything.
+- See [`SECURITY.md`](SECURITY.md) for the threat model, the latest security review and how to report a vulnerability.
 - Browsing history is sensitive. Anyone with access to your user account can read the database, so consider using full-disk encryption.
 - "Delete all data" in Settings removes the database, its journal files and the favicon cache, and forgets paired browsers (they need to pair again).
 - An export file contains your browsing history. It is written readable only by your user account; keep it somewhere private.
@@ -290,6 +291,7 @@ apps/desktop/         Tauri app: React UI in src/, Rust core in src-tauri/, scre
 packages/shared/      Protocol JSON schema (source of truth), TS types, test fixtures
 scripts/              check-privacy.mjs
 docs/                 Architecture, protocol, decisions, release checklist, screenshots
+SECURITY.md           Threat model, security review, how to report a vulnerability
 .github/workflows/    CI: lint, test and build on Linux, Windows and macOS
 ```
 

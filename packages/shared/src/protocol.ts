@@ -43,7 +43,11 @@ export interface HelloResponse {
   app: "tabkeeper";
   protocol: 1;
   version: string;
+  /** HMAC-SHA256(serverKey, "tabkeeper-hello:" + nonce), present when /v1/hello?nonce= was used. */
+  proof?: string;
 }
+
+export const HELLO_PROOF_PREFIX = "tabkeeper-hello:";
 
 export interface PairRequest {
   code: string;
@@ -54,6 +58,8 @@ export interface PairRequest {
 
 export interface PairResponse {
   token: string;
+  /** Kept by the extension to verify the app's /v1/hello proof before sending anything. */
+  serverKey: string;
 }
 
 export interface SnapshotPush {

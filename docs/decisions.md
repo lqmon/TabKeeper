@@ -191,6 +191,14 @@ The export is JSON (`format: "tabkeeper-export", version: 1`) with snapshots, ta
 
 File access for export and import happens in Rust after the dialog plugin returns a path, so the webview gets no file-system permissions at all.
 
+### D41. The app proves its identity to paired extensions
+
+Found in the security review (SECURITY.md, M1): any local process could squat the port range and receive the token and tabs. Pairing now also returns a server key, and `/v1/hello?nonce=` answers with an HMAC-SHA256 proof. HMAC is implemented over `sha2` (RFC 4231 vectors in `core::hash` tests) instead of adding a crate; the extension uses WebCrypto. Pairing itself remains trust-on-first-use.
+
+### D42. Imported data is never executable
+
+Also from the review (H1, H2): the OS fallback opens only `http`/`https` URLs, import drops recorded apps (an app entry is a path "Launch" executes), Windows launch refuses UNC paths, and the extension reopens only known-safe schemes.
+
 ## Platform
 
 ### D16. Linux tray is a menu, not a popover

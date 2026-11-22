@@ -30,6 +30,8 @@ export interface FaviconCacheEntry {
 interface LocalSchema {
   clientId: string;
   token: string;
+  /** From pairing; used to check the app's identity (lib/transport.ts). */
+  serverKey: string;
   cachedPort: number;
   /** Mirrors the app's pause flag (the app owns it; see Tracker.syncConfig). */
   paused: boolean;

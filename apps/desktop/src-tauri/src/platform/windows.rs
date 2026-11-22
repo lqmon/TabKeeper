@@ -123,7 +123,13 @@ impl Platform for Windows {
 
     fn launch_app(&self, app: &RunningApp) -> Result<(), String> {
         let path = std::path::Path::new(&app.exe_path);
-        if path.is_absolute() && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) && path.is_file() {
+        // Never a network path (\\server\share\x.exe): only programs on this machine.
+        let unc = app.exe_path.starts_with("\\\\") || app.exe_path.starts_with("//");
+        if !unc
+            && path.is_absolute()
+            && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+            && path.is_file()
+        {
             return spawn(&app.exe_path, &[]);
         }
         Err(format!("{} can't be found any more", app.display_name))

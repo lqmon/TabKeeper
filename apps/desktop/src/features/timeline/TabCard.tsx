@@ -67,7 +67,10 @@ export function TabCard({ tab, variant = "solid", missing = false, onReopen }: {
     <ContextMenu.Root>
       <ContextMenu.Trigger asChild>
         <motion.a
-          href={tab.url}
+          // Only web addresses go in href; anything else (imported data could hold javascript:)
+          // is never a live link. The CSP would block it anyway (SECURITY.md, L1).
+          href={/^https?:\/\//i.test(tab.url) ? tab.url : undefined}
+          tabIndex={0}
           onClick={(e) => e.preventDefault()}
           onDoubleClick={() => void open()}
           draggable

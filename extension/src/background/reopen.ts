@@ -15,6 +15,16 @@ export interface TabsApi {
 
 export const STEP_DELAY_MS = 120;
 
+/**
+ * Addresses the extension will open. The app is trusted, but its database can contain imported
+ * data, so script-carrying schemes are refused here as well (SECURITY.md, L2).
+ */
+export function isReopenable(url: string): boolean {
+  const scheme = url.slice(0, url.indexOf(":") + 1).toLowerCase();
+  return ["http:", "https:", "file:", "ftp:", "chrome:", "edge:", "brave:", "opera:", "vivaldi:", "about:", "moz-extension:", "chrome-extension:"].includes(scheme)
+    && !/^about:(config|debugging)/i.test(url);
+}
+
 export async function reopenTabs(api: TabsApi, tabs: ReopenTab[], newWindow: boolean): Promise<OpenResult[]> {
   const results: OpenResult[] = [];
   const windowFor = new Map<number, number>(); // windowKey -> browser window id
@@ -23,6 +33,10 @@ export async function reopenTabs(api: TabsApi, tabs: ReopenTab[], newWindow: boo
 
   for (const [i, t] of tabs.entries()) {
     if (i > 0) await api.sleep(STEP_DELAY_MS);
+    if (!isReopenable(t.url)) {
+      results.push({ url: t.url, ok: false, error: "This kind of address is not reopened for safety." });
+      continue;
+    }
     try {
       let tabId: number;
       let windowId: number;

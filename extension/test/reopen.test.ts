@@ -67,6 +67,13 @@ describe("reopenTabs", () => {
     expect(r[1]!.ok).toBe(true);
   });
 
+  it("refuses script-carrying addresses but keeps going", async () => {
+    const { api, log } = fakeApi();
+    const r = await reopenTabs(api, [t("javascript:alert(1)"), t("data:text/html,<script>x</script>"), t("https://ok.com")], false);
+    expect(r.map((x) => x.ok)).toEqual([false, false, true]);
+    expect(log).toEqual(["tab 7 https://ok.com"]);
+  });
+
   it("works without tab group support (Firefox)", async () => {
     const { api } = fakeApi({ groups: false });
     const r = await reopenTabs(api, [t("https://a.com", 0, { groupTitle: "Work", groupColor: "red" })], false);

@@ -15,6 +15,20 @@ pub struct Client {
     pub last_seen_at: Option<i64>,
 }
 
+/// The server's secret for proving its identity to paired extensions (`/v1/hello` proof). Created
+/// once per database; deleting all data makes a new one.
+pub fn server_key(conn: &Connection) -> DbResult<String> {
+    if let Some(k) = conn
+        .query_row("SELECT value FROM kv WHERE key = 'server_key'", [], |r| r.get(0))
+        .optional()?
+    {
+        return Ok(k);
+    }
+    let k = crate::core::hash::to_hex(&rand::random::<[u8; 32]>());
+    conn.execute("INSERT INTO kv(key, value) VALUES ('server_key', ?1)", [&k])?;
+    Ok(k)
+}
+
 /// Pairing again from the same install replaces its token.
 pub fn upsert(conn: &Connection, id: &str, browser: &str, token_hash: &str, version: &str, now: i64) -> DbResult<()> {
     conn.execute(

@@ -333,6 +333,22 @@ fn pick_path(app: &tauri::AppHandle, save: bool) -> Option<std::path::PathBuf> {
     picked.and_then(|p| p.into_path().ok())
 }
 
+/// Creates the file readable only by the user from the start (no window with default permissions).
+fn write_private(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts.open(path)?;
+    f.write_all(data)?;
+    // An existing file keeps its old mode on open; narrow it too.
+    crate::core::paths::restrict_file(path)
+}
+
 /// Saves the whole history as JSON where the user chooses. Returns the snapshot count, or None if
 /// the dialog was cancelled. The file is readable only by the user, like the database.
 #[tauri::command]
@@ -347,8 +363,7 @@ pub async fn export_history(app: tauri::AppHandle, state: State<'_, AppState>) -
     let data = transfer::export(&state.db.lock().unwrap().conn).map_err(err)?;
     let n = data.snapshots.len();
     let json = serde_json::to_vec(&data).map_err(err)?;
-    std::fs::write(&path, json).map_err(err)?;
-    crate::core::paths::restrict_file(&path).map_err(err)?;
+    write_private(&path, &json).map_err(err)?;
     tracing::info!(snapshots = n, "history exported");
     Ok(Some(n))
 }

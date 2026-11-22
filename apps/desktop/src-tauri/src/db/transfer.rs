@@ -4,6 +4,8 @@
 //! included: importing someone's file should never silently change your exclusions or retention.
 //! Import merges: a snapshot already present (same browser install, time and content hash) is
 //! skipped, current excluded-site patterns are applied, and pre-close markers are recomputed.
+//! Recorded apps are not imported: an app entry is a path the app will execute on "Launch", and a
+//! file from elsewhere must never be able to choose that path (SECURITY.md, finding H2).
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -267,7 +269,6 @@ pub fn import(conn: &mut Connection, json: &str) -> Result<ImportReport, ImportE
                 ])?;
             }
         }
-        apps::record(&tx, sid, &s.apps)?;
         report.snapshots_added += 1;
         report.tabs_added += tabs.len();
         clients.insert(s.client_id.clone());
@@ -359,13 +360,34 @@ mod tests {
         let mut b = export(&dst.conn).unwrap();
         a.exported_at = 0;
         b.exported_at = 0;
-        assert_eq!(a, b, "everything survives the round trip");
+        for s in &mut a.snapshots {
+            s.apps.clear();
+        }
+        assert_eq!(a, b, "everything except recorded apps survives the round trip");
         // Pre-close was recomputed on import, not copied blindly.
         let pre: i64 = dst
             .conn
             .query_row("SELECT count(*) FROM snapshot WHERE is_pre_close = 1", [], |r| r.get(0))
             .unwrap();
         assert_eq!(pre, 1);
+    }
+
+    #[test]
+    fn import_never_brings_in_launchable_paths() {
+        let mut data = export(&populated().conn).unwrap();
+        data.snapshots[0].apps = vec![RunningApp {
+            exe_path: "\\\\attacker\\share\\evil.exe".into(),
+            display_name: "Notes".into(),
+            app_id: None,
+            foreground: false,
+        }];
+        let mut dst = Db::open_in_memory().unwrap();
+        import(&mut dst.conn, &serde_json::to_string(&data).unwrap()).unwrap();
+        let n: i64 = dst
+            .conn
+            .query_row("SELECT count(*) FROM app_entry", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 0);
     }
 
     #[test]

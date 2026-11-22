@@ -26,11 +26,13 @@ Errors always have the shape `{"error": "<code>", "detail": "..."}` (`ErrorRespo
 
 `{"app":"tabkeeper","protocol":1,"version":"0.1.0"}`
 
+With `?nonce=<32-128 lowercase hex chars>` the response also has `"proof"`: hex HMAC-SHA256(server key, `"tabkeeper-hello:" + nonce`). A paired extension sends a fresh nonce on every probe and only uses a port whose proof matches the `serverKey` it received when pairing, so a program squatting on the port range never receives the token or any tabs (SECURITY.md, M1).
+
 ### `POST /v1/pair` (no auth, rate limited to 5 then 1 per 2s)
 
 Request `PairRequest`: `{"code":"K7MXQ4","clientId":"client-…","browser":"chrome","extensionVersion":"0.1.0"}`
 
-Response `PairResponse`: `{"token":"<64 hex chars>"}`
+Response `PairResponse`: `{"token":"<64 hex chars>","serverKey":"<64 hex chars>"}`. The server key is the same for every paired extension and changes when all data is deleted.
 
 The code is shown in the app, case-insensitive, single-use, valid for 5 minutes, and replaced after 5 wrong attempts. The app stores only SHA-256 of the token. Pairing again from the same `clientId` replaces its token.
 

@@ -3,6 +3,7 @@
 import {
   AUTH_HEADER,
   DEFAULT_PORT,
+  HELLO_PROOF_PREFIX,
   PORT_RANGE_END,
   type ErrorResponse,
   type HelloResponse,
@@ -38,10 +39,29 @@ type FetchFn = typeof fetch;
 
 export interface HttpTransportOptions {
   fetch?: FetchFn;
+  /**
+   * Key from pairing. When set, a port only counts as the app if it proves it knows this key, so a
+   * program squatting on the port range never receives the token or any tabs (SECURITY.md, M1).
+   */
+  getServerKey?(): Promise<string | undefined>;
   /** Last port that worked, tried first. */
   getCachedPort(): Promise<number | undefined>;
   setCachedPort(port: number | undefined): Promise<void>;
   probeTimeoutMs?: number;
+}
+
+function randomHex(bytes: number): string {
+  const b = new Uint8Array(bytes);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+/** HMAC-SHA256(key, "tabkeeper-hello:" + nonce) as hex; the app computes the same in Rust. */
+export async function helloProof(keyHex: string, nonce: string): Promise<string> {
+  const keyBytes = new Uint8Array((keyHex.match(/../g) ?? []).map((h) => parseInt(h, 16)));
+  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(HELLO_PROOF_PREFIX + nonce));
+  return Array.from(new Uint8Array(sig), (x) => x.toString(16).padStart(2, "0")).join("");
 }
 
 export class HttpTransport implements Transport {
@@ -54,10 +74,13 @@ export class HttpTransport implements Transport {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), this.opts.probeTimeoutMs ?? 500);
     try {
-      const r = await this.fetch(`http://127.0.0.1:${port}/v1/hello`, { signal: ctl.signal });
+      const key = await this.opts.getServerKey?.();
+      const nonce = key ? randomHex(16) : undefined;
+      const r = await this.fetch(`http://127.0.0.1:${port}/v1/hello${nonce ? `?nonce=${nonce}` : ""}`, { signal: ctl.signal });
       if (!r.ok) return false;
       const body = (await r.json()) as Partial<HelloResponse>;
-      return body.app === "tabkeeper" && body.protocol === 1;
+      if (body.app !== "tabkeeper" || body.protocol !== 1) return false;
+      return key && nonce ? body.proof === (await helloProof(key, nonce)) : true;
     } catch {
       return false;
     } finally {

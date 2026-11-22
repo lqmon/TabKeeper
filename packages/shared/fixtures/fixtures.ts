@@ -53,7 +53,8 @@ function sevenNoFaviconsRef(): SnapshotPush {
 export const valid = {
   "HelloResponse.basic": { app: "tabkeeper", protocol: 1, version: "0.1.0" } satisfies HelloResponse,
   "PairRequest.basic": { code: "K7MXQ4", clientId: "client-abc12345", browser: "firefox", extensionVersion: "0.1.0" } satisfies PairRequest,
-  "PairResponse.basic": { token: "a".repeat(64) } satisfies PairResponse,
+  "PairResponse.basic": { token: "a".repeat(64), serverKey: "c".repeat(64) } satisfies PairResponse,
+  "HelloResponse.with-proof": { app: "tabkeeper", protocol: 1, version: "0.1.0", proof: "d".repeat(64) } satisfies HelloResponse,
   "SnapshotPush.seven-tabs": seven,
   "SnapshotPush.minimal": {
     protocol: 1,
@@ -106,7 +107,8 @@ export const invalid: Record<string, unknown> = {
   "SnapshotPush.bad-session-id": { ...seven, browserSessionId: "x" },
   "SnapshotPush.favicon-not-data-url": { ...seven, favicons: [{ domain: "a.com", dataUrl: "https://a.com/favicon.ico" }] },
   "PairRequest.short-code": { code: "K7M", clientId: "client-abc12345", browser: "chrome", extensionVersion: "0.1.0" },
-  "PairResponse.short-token": { token: "abc" },
+  "PairResponse.short-token": { token: "abc", serverKey: "c".repeat(64) },
+  "PairResponse.missing-server-key": { token: "a".repeat(64) },
   "StatusResponse.heartbeat-too-fast": { paused: false, clientId: "client-abc12345", includeInternalPages: false, includePrivateWindows: false, heartbeatSeconds: 5 },
   "PauseRequest.not-bool": { paused: "yes" },
   "WsClientMessage.unknown-type": { type: "shell", cmd: "rm" },

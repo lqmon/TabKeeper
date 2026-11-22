@@ -64,6 +64,7 @@ function scheduleHeartbeat(seconds: number) {
 export function startBackground(): void {
   const store = makeStore(wrapArea(browser.storage.local), wrapArea(browser.storage.session));
   const transport = new HttpTransport({
+    getServerKey: () => store.local.get("serverKey"),
     getCachedPort: () => store.local.get("cachedPort"),
     setCachedPort: (p) => store.local.set("cachedPort", p),
   });

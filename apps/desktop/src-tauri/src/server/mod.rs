@@ -276,12 +276,36 @@ pub(crate) fn authenticate_token(st: &ServerState, token: &str) -> Result<String
     clients::by_token_hash(&db.conn, &sha256_hex(token.as_bytes()))?.ok_or_else(unauthorized)
 }
 
-async fn hello() -> Json<HelloResponse> {
-    Json(HelloResponse {
+/// Unauthenticated. With `?nonce=<hex>` it also returns a proof that this is the app the extension
+/// paired with, so a program squatting on the port cannot collect tokens or tabs (SECURITY.md, M1).
+async fn hello(State(st): State<Arc<ServerState>>, req: Request) -> Result<Json<HelloResponse>, ApiError> {
+    let nonce = req
+        .uri()
+        .query()
+        .unwrap_or("")
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("nonce="))
+        .filter(|n| is_valid_nonce(n));
+    let proof = match nonce {
+        Some(n) => {
+            let key = clients::server_key(&st.db.lock().unwrap().conn)?;
+            let key = (0..key.len())
+                .step_by(2)
+                .filter_map(|i| u8::from_str_radix(&key[i..i + 2], 16).ok())
+                .collect::<Vec<u8>>();
+            Some(crate::core::hash::to_hex(&crate::core::hash::hmac_sha256(
+                &key,
+                format!("{HELLO_PROOF_PREFIX}{n}").as_bytes(),
+            )))
+        }
+        None => None,
+    };
+    Ok(Json(HelloResponse {
         app: "tabkeeper".into(),
         protocol: PROTOCOL_VERSION,
         version: env!("CARGO_PKG_VERSION").into(),
-    })
+        proof,
+    }))
 }
 
 async fn pair(State(st): State<Arc<ServerState>>, req: Request) -> Result<Json<PairResponse>, ApiError> {
@@ -300,7 +324,7 @@ async fn pair(State(st): State<Arc<ServerState>>, req: Request) -> Result<Json<P
         return Err(ApiError::new(StatusCode::FORBIDDEN, ErrorCode::BadPairingCode, None));
     }
     let token = pairing::generate_token();
-    {
+    let server_key = {
         let db = st.db.lock().unwrap();
         clients::upsert(
             &db.conn,
@@ -310,13 +334,14 @@ async fn pair(State(st): State<Arc<ServerState>>, req: Request) -> Result<Json<P
             &p.extension_version,
             now_ms(),
         )?;
-    }
+        clients::server_key(&db.conn)?
+    };
     tracing::info!(browser = p.browser.as_str(), "extension paired");
     let _ = st.events.send(ServerEvent::Paired {
         client_id: p.client_id,
         browser: p.browser.as_str().into(),
     });
-    Ok(Json(PairResponse { token }))
+    Ok(Json(PairResponse { token, server_key }))
 }
 
 async fn status(State(st): State<Arc<ServerState>>, headers: HeaderMap) -> Result<Json<StatusResponse>, ApiError> {
