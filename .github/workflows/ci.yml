@@ -1,0 +1,100 @@
+# Lint, test and build on Linux, Windows and macOS; upload installers and extension zips.
+# Needs no secrets: builds are unsigned (see docs/release.md).
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22.04 rather than latest so the .deb and AppImage run on older glibc too.
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+
+      - name: Linux system libraries for Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file patchelf libwebkit2gtk-4.1-dev \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Lint (ESLint, tsc, rustfmt, clippy, privacy check)
+        run: pnpm lint
+
+      - name: Unit and integration tests (Vitest, cargo test)
+        run: pnpm test
+
+      - name: Build and zip the extension (Chrome and Firefox)
+        run: |
+          pnpm build:ext
+          pnpm package:ext
+
+      - name: End-to-end and screenshot passes (Chromium)
+        if: runner.os == 'Linux'
+        run: |
+          pnpm --filter @tabkeeper/extension exec playwright install --with-deps chromium
+          pnpm --filter @tabkeeper/extension test:e2e
+          pnpm --filter @tabkeeper/desktop screenshots
+
+      - name: Build installers
+        run: pnpm build
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: tabkeeper-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            apps/desktop/src-tauri/target/release/bundle/msi/*.msi
+            apps/desktop/src-tauri/target/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/release/bundle/deb/*.deb
+            apps/desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+
+      - name: Upload extension zips
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tabkeeper-extension
+          if-no-files-found: error
+          path: extension/.output/*.zip
+
+      - name: Upload screenshots
+        if: runner.os == 'Linux' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: apps/desktop/test-results/screens/

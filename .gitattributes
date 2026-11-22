@@ -1,0 +1,6 @@
+# LF everywhere so formatting checks and fixtures behave the same on Windows runners.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.icns binary
+*.ico binary

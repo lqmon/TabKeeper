@@ -8,9 +8,10 @@
 // The runtime side (no URLs in server logs) is asserted in extension/e2e/pair-and-snapshot.spec.ts.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const manifest = join(root, "apps/desktop/src-tauri/Cargo.toml");
 const failures = [];
 const fail = (msg) => failures.push(msg);
@@ -19,7 +20,7 @@ function walk(dir, exts, skip = []) {
   const out = [];
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
-    if (skip.some((s) => p.includes(s))) continue;
+    if (skip.some((s) => p.replaceAll("\\", "/").includes(s))) continue;
     if (statSync(p).isDirectory()) out.push(...walk(p, exts, skip));
     else if (exts.some((e) => p.endsWith(e))) out.push(p);
   }
@@ -66,7 +67,7 @@ if (/(src|href)=["']https?:/.test(html)) fail("apps/desktop/index.html loads som
 const ALLOWED_NETWORK_FILES = ["src/lib/transport.ts", "src/background/favicon.ts", "src/background/main.ts"];
 for (const file of walk(join(root, "extension/src"), [".ts"])) {
   const text = readFileSync(file, "utf8");
-  const r = relative(join(root, "extension"), file);
+  const r = relative(join(root, "extension"), file).replaceAll("\\", "/");
   if (NETWORK_API.test(text) && !ALLOWED_NETWORK_FILES.includes(r)) fail(`extension/${r} uses a network API outside the allowed files`);
   for (const m of text.matchAll(/\b(?:https?|wss?):\/\/([^/"'`\s:]+)/g)) {
     if (!["127.0.0.1", "tabkeeper.invalid"].includes(m[1])) fail(`extension/${r} contains a non-loopback URL: ${m[0]}`);

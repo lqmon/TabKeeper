@@ -5,6 +5,10 @@ export default defineConfig({
   srcDir: "src",
   entrypointsDir: "entrypoints",
   manifestVersion: 3,
+  zip: {
+    artifactTemplate: "tabkeeper-extension-{{version}}-{{browser}}.zip",
+    sourcesTemplate: "tabkeeper-extension-{{version}}-sources.zip",
+  },
   manifest: ({ browser }) => ({
     name: "TabKeeper",
     description: "Sends your open tabs to the TabKeeper desktop app on this computer so it can restore them after a crash.",

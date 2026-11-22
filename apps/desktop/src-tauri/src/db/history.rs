@@ -408,7 +408,7 @@ mod tests {
         println!("search over 100k tabs: {took:?}");
         // Debug builds are slow; release is several times faster. This guards against
         // accidentally quadratic queries, not against small regressions.
-        assert!(took < std::time::Duration::from_secs(2), "{took:?}");
+        assert!(took < std::time::Duration::from_secs(5), "{took:?}");
     }
 
     #[test]

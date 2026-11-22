@@ -12,7 +12,8 @@
     "postinstall": "wxt prepare",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "test:e2e": "wxt build && cargo build --manifest-path ../apps/desktop/src-tauri/Cargo.toml --example headless_server && playwright test"
+    "test:e2e": "wxt build && cargo build --manifest-path ../apps/desktop/src-tauri/Cargo.toml --example headless_server && playwright test",
+    "zip:all": "wxt zip && wxt zip -b firefox --mv3"
   },
   "dependencies": {
     "@tabkeeper/shared": "workspace:*"

@@ -1,0 +1,54 @@
+# Release checklist
+
+Releases are manual and unsigned for v1. The app never checks for updates; people download new versions themselves.
+
+## 1. Prepare
+
+- [ ] `main` is green in CI on all three OSes.
+- [ ] Bump the version in all four places (they must match):
+  - `apps/desktop/src-tauri/Cargo.toml` (`version`)
+  - `apps/desktop/src-tauri/tauri.conf.json` (`version`)
+  - `apps/desktop/package.json` and `extension/package.json` (`version`; the extension manifest takes it from here)
+- [ ] If the protocol changed: `protocol` bumped where needed, fixtures regenerated (`pnpm --filter @tabkeeper/shared fixtures:write`), `docs/protocol.md` updated.
+- [ ] If the database changed: a new `db/sql/00N_*.sql` migration (never edit a shipped one), and `migrations::tests` still pass from every prior version.
+- [ ] `docs/decisions.md` has an entry for each new decision; README status, usage and limitations are true.
+
+## 2. Verify locally
+
+```bash
+pnpm install --frozen-lockfile
+pnpm lint
+pnpm test
+pnpm --filter @tabkeeper/extension test:e2e
+pnpm --filter @tabkeeper/desktop screenshots
+```
+
+Look at the screenshots in `apps/desktop/test-results/screens/`. If the UI changed, refresh `docs/screenshots/` (1280 px wide JPEG, quality ~82; for example `sips -Z 1280 -s format jpeg -s formatOptions 82 in.png --out out.jpg` on macOS).
+
+## 3. Build
+
+CI builds everything on every push to `main`. For a release, run the workflow on the release commit (Actions → CI → Run workflow) and download its artifacts:
+
+| Artifact | Contents |
+| --- | --- |
+| `tabkeeper-macOS` | `TabKeeper_<version>_aarch64.dmg` |
+| `tabkeeper-Windows` | `TabKeeper_<version>_x64_en-US.msi`, `TabKeeper_<version>_x64-setup.exe` |
+| `tabkeeper-Linux` | `TabKeeper_<version>_amd64.deb`, `TabKeeper_<version>_amd64.AppImage` |
+| `tabkeeper-extension` | `tabkeeper-extension-<version>-chrome.zip`, `-firefox.zip`, `-sources.zip` |
+
+Locally, `pnpm build` produces the installers for the current OS in `apps/desktop/src-tauri/target/release/bundle/`, and `pnpm package:ext` the extension zips in `extension/.output/`.
+
+## 4. Manual checks on real hardware
+
+Run the README's [manual test checklist](../README.md#manual-test-checklist) on at least one machine per OS with the built installers (not `pnpm dev`): install, pair, the 7-tab restart scenario, tray, shortcuts, apps, export/import/delete, uninstall.
+
+## 5. Publish
+
+- [ ] Tag the release commit `v<version>` and push the tag.
+- [ ] Create a GitHub release for the tag, attach the installers and extension zips, and paste the changes since the last release.
+- [ ] In the release notes, repeat the unsigned-build instructions from the README (macOS: right-click → Open; Windows: More info → Run anyway).
+- [ ] Optional: submit `tabkeeper-extension-<version>-firefox.zip` (with the sources zip) to addons.mozilla.org for signing, and the Chrome zip to the Chrome Web Store. Store review is outside this checklist.
+
+## Signing (later)
+
+Builds are unsigned because CI must not need secrets. Signing and notarization (Apple Developer ID, a Windows code-signing certificate) can be added as a separate, secret-holding release workflow without changing the CI workflow.
