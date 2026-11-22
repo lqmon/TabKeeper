@@ -180,7 +180,31 @@ export interface Settings {
   stripQueryStrings: boolean;
   includeInternalPages: boolean;
   includePrivateWindows: boolean;
+  shortcutPalette: string;
+  shortcutSnapshot: string;
 }
+
+export interface RunningApp {
+  exePath: string;
+  displayName: string;
+  appId: string | null;
+  foreground: boolean;
+}
+
+export interface AppEntry extends RunningApp {
+  id: number;
+  snapshotId: number;
+}
+
+export interface ImportReport {
+  snapshotsAdded: number;
+  snapshotsSkipped: number;
+  tabsAdded: number;
+  tabsExcluded: number;
+}
+
+/** Same identity rule as RunningApp::key in Rust. */
+export const appKey = (a: RunningApp) => a.appId ?? a.exePath.toLowerCase();
 
 export interface PruneReport {
   snapshots: number;
@@ -224,4 +248,18 @@ export interface Backend {
   updateSettings(settings: Settings): Promise<Settings>;
   prunePreview(retentionDays: number, maxSnapshots: number): Promise<PruneReport>;
   recentlyClosed(): Promise<ClosedRow[]>;
+  snapshotApps(id: number): Promise<AppEntry[]>;
+  runningApps(): Promise<RunningApp[]>;
+  launchApp(entryId: number): Promise<void>;
+  /** Asks every connected browser for a snapshot; returns how many were asked. */
+  snapshotNow(): Promise<number>;
+  showMainWindow(): Promise<void>;
+  hideTrayPopover(): Promise<void>;
+  quitApp(): Promise<void>;
+  /** null when the save dialog was cancelled. */
+  exportHistory(): Promise<number | null>;
+  importHistory(): Promise<ImportReport | null>;
+  deleteAllData(confirm: "delete"): Promise<void>;
+  /** The global "open palette" shortcut fired. */
+  onOpenPalette(cb: () => void): Promise<() => void>;
 }

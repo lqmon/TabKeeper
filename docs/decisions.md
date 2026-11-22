@@ -151,9 +151,45 @@ The palette shows distinct pages, not tab rows: 100k tab rows collapse to the pa
 
 `pnpm dev:web` runs the real UI against `src/backend/mock.ts` and a deterministic seed (60 days, 7- and 40-tab sessions, restarts, missing favicons). It is loaded with a dynamic import only in web mode, so release builds do not contain it. The same mock backs the component tests and the Playwright screenshot pass.
 
-### D33. "Snapshot now" in the app cannot read tabs itself
+### D33. "Snapshot now" in the app asks the extensions over the live channel
 
-Only the extension reads tabs (D1). The app's "Snapshot now" says so and relies on the extension's next update; the popup's button sends one immediately. A push channel to request a snapshot exists (the live WebSocket) and could carry this later.
+Only the extension reads tabs (D1). The app, tray and global shortcut send `{"type":"snapshotNow"}` over each connected extension's WebSocket (Phase 5); the extension answers with a manual snapshot. With no extension connected, the app says so and the next heartbeat covers it.
+
+## Apps and platform
+
+### D34. Running apps: one adapter per OS, apps stored only when the set changes
+
+- macOS: `NSWorkspace.runningApplications` with the regular activation policy (apps with a Dock icon), through `objc2-app-kit`. No `osascript`: System Events would trigger an Automation permission prompt. Relaunch: `open -b <bundle id>`, else `open <bundle path>`. `exe_path` holds the `.app` bundle path on macOS.
+- Windows: processes that own a visible, unowned, titled top-level window (`EnumWindows` via `windows-sys`), named and located with `sysinfo`; shell processes (explorer and friends) are skipped. Relaunch starts the executable directly (CreateProcess) rather than ShellExecute, which needs no extra API surface and does the same for an `.exe`.
+- Linux: processes matched against installed `.desktop` entries (XDG data dirs, Flatpak exports). This is the same on X11 and Wayland and is best effort: there is no window list, no foreground app, and apps without a `.desktop` file are not listed. Relaunch: `gtk-launch <id>`, else the executable.
+
+Apps are machine-wide but attached to whichever browser's snapshot arrives (`app_entry.snapshot_id`). They are sampled with every snapshot, outside the database lock, and written only when the set of apps changed; a deduplicated snapshot gets its set replaced. Turned off with "Record running apps" (nothing is enumerated then). Launching logs a `restore_event` of kind `app`. The UI says plainly that only the app starts, not its documents.
+
+The Windows and Linux adapters cannot be built from macOS as part of the full crate (bundled SQLite needs the target's C headers), so they were type-checked and linted for both targets by including the real source files in a stub crate. CI builds them natively (Phase 6).
+
+### D35. The tray popover is an opaque, borderless window
+
+Window transparency on macOS needs Tauri's `macos-private-api`, which uses private Apple APIs. The popover is therefore a borderless, always-on-top window whose content fills it edge to edge (`TrayPopover fill`). It is placed centered on the tray icon, below it when the tray is at the top of the screen and above it otherwise, clamped to the monitor, and hides on blur. Linux has no popover (D16).
+
+### D36. Closing the window keeps TabKeeper running
+
+Tracking only works while the app runs, so closing the main window hides it; the tray menu's Quit exits. On macOS a Dock click reopens the window. A second launch focuses the running app (single-instance plugin) and exits.
+
+### D37. Global shortcuts are settings, applied before saving
+
+Defaults: `CmdOrCtrl+Alt+K` opens the app with the palette, `CmdOrCtrl+Alt+S` asks for a snapshot. `update_settings` registers new shortcuts with the OS first and restores the old ones if that fails, so a shortcut that cannot be registered is never saved. Empty disables one. Launch at login works the same way (autostart plugin, LaunchAgent on macOS).
+
+### D38. Export holds history, not settings; import merges
+
+The export is JSON (`format: "tabkeeper-export", version: 1`) with snapshots, tabs, apps and favicons, written with user-only permissions. Settings are left out so importing a file never silently changes exclusions or retention. Import skips snapshots already present (same install, time and content hash), applies the current excluded-site patterns, maps unknown enum values to safe defaults and recomputes pre-close markers.
+
+### D39. Delete all also forgets paired browsers
+
+"Delete all data" closes the database and removes `tabkeeper.db`, `-wal` and `-shm` (favicons are stored in the database), then opens a fresh one. Paired browsers' tokens lived in that database, so their live channels are dropped and they must pair again; settings, shortcuts and launch at login go back to defaults. The UI requires typing "delete".
+
+### D40. The `fs` plugin is not used
+
+File access for export and import happens in Rust after the dialog plugin returns a path, so the webview gets no file-system permissions at all.
 
 ## Platform
 
@@ -187,6 +223,9 @@ Tauri's `app_data_dir` is based on the bundle identifier (`dev.tabkeeper.app`). 
 | `@fontsource-variable/inter`, `@fontsource/jetbrains-mono` | UI | Fonts bundled from npm into the app (the spec forbids a CDN). |
 | `tailwindcss`, `postcss`, `autoprefixer` | UI dev | Tailwind 3 build (in the spec). |
 | `framer-motion`, `zustand`, `cmdk`, `@tanstack/react-virtual`, `@radix-ui/react-{dialog,context-menu,tooltip,switch}`, `lucide-react` | UI | All in the spec's UI stack. |
+| `objc2`, `objc2-foundation`, `objc2-app-kit` (macOS only) | Rust | Running apps via NSWorkspace (D34). |
+| `windows-sys` (Windows only), `sysinfo` (Windows and Linux) | Rust | Visible-window enumeration and process details (D34). In the spec's list (`sysinfo`). |
+| `tauri-plugin-{single-instance,window-state,autostart,global-shortcut,dialog}` | Rust | In the spec's plugin list. |
 | `@playwright/test` | extension dev | End-to-end test: built extension in Chromium against the headless server. Also needed for the Phase 4 screenshot pass. |
 | `wxt` | extension | Spec asks for a WXT project. |
 | `vitest`, `typescript`, `eslint` (+ `typescript-eslint`) | TS dev | Tests, type-check, lint. |

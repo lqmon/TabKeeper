@@ -10,6 +10,7 @@ import { backend, type RecoveryView, type RestoreOutcome } from "../../backend";
 import { plural } from "../../lib/format";
 import { useMotionSafe } from "../../lib/motion";
 import { useApp } from "../../store/app";
+import { AppsStrip } from "../apps/AppsStrip";
 import { RewindCard } from "../compare/RewindCard";
 import { headline, recoveryMessage } from "./message";
 
@@ -190,6 +191,8 @@ export function RecoverySheet() {
                 );
               })}
             </ul>
+
+            <AppsStrip snapshotId={view.baseline.id} onlyMissing />
 
             {view.suspect.length > 0 && (
               <section className="mt-6">

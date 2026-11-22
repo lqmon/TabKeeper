@@ -1,6 +1,6 @@
 # Architecture
 
-Status: covers what exists after Phase 4. Finalized in Phase 6.
+Status: covers what exists after Phase 5. Finalized in Phase 6.
 
 ```
 extension/ (WXT, MV3)            apps/desktop/src-tauri/ (Rust)            apps/desktop/src/ (React)
@@ -57,6 +57,10 @@ apps/desktop/src/
 
 Every data call goes through `Backend`, so the same components run in Tauri and in the browser harness. Motion uses `lib/motion.ts` (stiff springs; plain fades under `prefers-reduced-motion`).
 
+## Desktop shell
+
+`shell.rs` holds everything that needs a Tauri handle: the tray icon (badge while a recovery waits), its menu, the popover window (`index.html#tray`), close-to-tray, global shortcuts and launch at login. `platform/` holds the per-OS adapters behind `Platform` (open URLs, list running apps, launch an app). `db/transfer.rs` exports, imports and wipes.
+
 ## Not built yet
 
-Running apps, tray, autostart (Phase 5); packaging and CI (Phase 6).
+Packaging and CI (Phase 6).

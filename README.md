@@ -15,14 +15,15 @@ More: [light theme](docs/screenshots/timeline-light.jpg), [after "Bring them bac
 
 TabKeeper is being built in phases. This README describes the finished v1; anything below that does not work yet is listed here.
 
-| Works now (Phases 1 to 4) | Not built yet |
+| Works now (Phases 1 to 5) | Not built yet |
 | --- | --- |
-| Extension pairs with the app and sends a snapshot on every tab change (debounced), on a heartbeat, and at browser startup | Tray icon and its popover window, autostart, global shortcuts (Phase 5). The popover's view exists |
-| If the app is closed, the extension keeps up to 20 snapshots and sends them when the app is back | Running apps, export/import, delete all (Phase 5) |
-| After a browser restart, the app compares what came back with what you had, notifies you, and shows the missing tabs | Installers and releases (Phase 6) |
+| Extension pairs with the app and sends a snapshot on every tab change (debounced), on a heartbeat, and at browser startup | Installers, releases and CI (Phase 6) |
+| If the app is closed, the extension keeps up to 20 snapshots and sends them when the app is back | |
+| After a browser restart, the app compares what came back with what you had, notifies you, and shows the missing tabs | |
 | "Bring them back" reopens them through the extension (same windows, pinned tabs, tab groups) or, if the extension isn't connected, through your OS | |
 | Timeline with scrubber, compare, search across all history, settings, first-run onboarding, dark and light themes | |
 | Excluded sites, private-window filtering, query-string stripping, retention and daily pruning; pause kept in sync | |
+| Running apps recorded with snapshots and relaunchable; tray icon with popover (macOS, Windows) or menu (Linux); global shortcuts; open at login; export, import and delete all | |
 
 Tested on macOS with Chromium (automated end-to-end tests, including a real browser restart that loses 4 of 7 tabs and gets them back through the extension). Not yet tested by hand in Firefox, Edge, Brave, Arc or Opera, or on Windows and Linux. See [Manual test checklist](#manual-test-checklist).
 
@@ -148,6 +149,9 @@ Installers are written to `apps/desktop/src-tauri/target/release/bundle/`.
 
 Development helpers:
 
+- `cargo run --manifest-path apps/desktop/src-tauri/Cargo.toml --example list_apps` prints the running apps TabKeeper would record on this machine.
+- `node apps/desktop/scripts/render-tray-icons.mjs` re-renders the tray icons from their SVG source.
+
 - `TABKEEPER_DATA_DIR=/some/dir pnpm dev` keeps the app's database out of your real data directory.
 - `TABKEEPER_DATA_DIR=/tmp/tk cargo run --manifest-path apps/desktop/src-tauri/Cargo.toml --example headless_server` runs only the loopback server (no window) and prints the pairing code, which is handy when working on the extension.
 - `TABKEEPER_LOG=debug` raises the log level. Logs never include URLs or titles at the default `info` level.
@@ -161,7 +165,11 @@ Development helpers:
 - **Compare.** Shows the snapshot selected on the scrubber against what that browser has open now. Tabs that are gone appear as dashed "ghost" cards in their old places; reopen one and it turns solid.
 - **Search.** Press Ctrl+K (Cmd+K on macOS) to search every tab you've had open, across all of history.
 - **Pin and note.** Pin a snapshot to keep it forever (pinned snapshots are never pruned) and add a note such as "before the trip". Deleting a snapshot can be undone for a few seconds.
-- **Pause.** Pause tracking from the app header or the extension popup (and from the tray once Phase 5 adds it). Every paired browser follows.
+- **Pause.** Pause tracking from the app header, the tray or the extension popup. Every paired browser follows.
+- **Tray.** TabKeeper keeps running in the tray when you close its window, so it can notice a browser restart. On macOS and Windows, click the tray icon for a small panel (status, recent snapshots, pause, snapshot now); right-click for the menu. On Linux the tray icon has a menu only. The icon gets a dot when tabs are waiting to be brought back. Quit from the tray menu.
+- **Apps.** With "Record running apps" on (default), each snapshot also notes which apps were open. Under a snapshot and in the recovery sheet you can launch apps that aren't running now. That only starts the app; it does not reopen its documents or windows.
+- **Shortcuts from anywhere.** Ctrl+Alt+K (⌘⌥K on macOS) opens TabKeeper with search; Ctrl+Alt+S (⌘⌥S) asks your browsers for a snapshot. Change or turn them off in Settings. They don't work under Wayland.
+- **Your data.** Settings → Your data: export everything to a JSON file, import an export (duplicates are skipped), or delete all data (asks you to type "delete").
 - **Live status.** The dot in the header pulses green as snapshots arrive, turns amber when a browser has been quiet for more than two heartbeats, and red when nothing is connected.
 
 ## Settings worth knowing about
@@ -173,7 +181,8 @@ Development helpers:
   - `mail.example.com/u/*`: a glob over host and path
   - `re:token=`: a regular expression over the full URL
 - **Strip query strings.** Removes everything after `?` before saving. More private, but some restored pages won't load properly without their parameters.
-- **Include running apps.** Records which apps were open. Restoring an app launches it again. It does not bring back its documents or window layout.
+- **Record running apps.** Records which apps were open. Restoring an app launches it again. It does not bring back its documents or window layout.
+- **Open at login.** Starts TabKeeper in the tray when you log in (off by default).
 - **Private windows.** Ignored by default. Turn on "Allow in private" for the extension in your browser and the matching setting in TabKeeper to include them. The extension and the app both filter them, so turning on only one of the two is not enough.
 - **Snapshot interval.** How often the extension sends a heartbeat snapshot even when nothing changed (default 60 seconds, minimum 30). Tab changes are always sent within about 2 seconds.
 
@@ -182,7 +191,8 @@ Development helpers:
 - Your history is stored only on your computer. TabKeeper makes no outbound network requests, and has no analytics or crash reporting.
 - The extension talks to the app over `127.0.0.1` only, using a token created when you pair.
 - Browsing history is sensitive. Anyone with access to your user account can read the database, so consider using full-disk encryption.
-- "Delete all data" in Settings removes the database, its journal files and the favicon cache.
+- "Delete all data" in Settings removes the database, its journal files and the favicon cache, and forgets paired browsers (they need to pair again).
+- An export file contains your browsing history. It is written readable only by your user account; keep it somewhere private.
 
 Where the data lives:
 
@@ -204,7 +214,9 @@ Where the data lives:
 
 **Linux tray icon is missing.** GNOME needs the AppIndicator extension to show tray icons.
 
-**Linux (Wayland): the app list is short.** Wayland doesn't let applications list other apps' windows, so TabKeeper falls back to a best-effort process list. Browser tab history is not affected.
+**Linux: the app list is short.** On Linux TabKeeper lists running processes that have an installed `.desktop` entry, on X11 and Wayland alike (Wayland doesn't let applications list other apps' windows). Apps without a `.desktop` file don't appear, and there is no "app in front". Browser tab history is not affected.
+
+**The global shortcut does nothing.** Another app may already use it; pick a different one in Settings. Under Wayland, system-wide shortcuts are not available.
 
 ## Manual test checklist
 
@@ -231,6 +243,17 @@ Automated tests cover the logic and an end-to-end run in Playwright's Chromium o
 - [ ] Glass panels blur the gradient behind them in the system webview (WebKit on macOS/Linux, WebView2 on Windows).
 - [ ] Right-click menu, drag a card into a text editor (drops the URL), Cmd/Ctrl+K search over your own history.
 - [ ] macOS: Display settings at a scaled resolution; Windows: 125% and 150% scaling; resize to the 720x520 minimum.
+
+**Tray, apps and system (each OS)**
+- [ ] Close the window: TabKeeper keeps running in the tray; on macOS a Dock click brings it back. Quit from the tray menu exits.
+- [ ] macOS/Windows: left-click the tray icon. The panel opens next to the icon (below it on macOS, above it on Windows), and closes when you click elsewhere. Right-click shows the menu. Linux: the icon shows the menu.
+- [ ] Use "Simulate bad restore" (debug build): the tray icon gets a dot; "Bring them back" clears it.
+- [ ] Press ⌘⌥K / Ctrl+Alt+K with another app in front: TabKeeper comes forward with search open. ⌘⌥S / Ctrl+Alt+S: the browser sends a snapshot (pulse in the header).
+- [ ] Start TabKeeper a second time: the running one comes forward and no second copy stays open.
+- [ ] Turn on "Open at login", log out and in: TabKeeper starts in the tray.
+- [ ] Apps: with a few apps open, a new snapshot lists them under "Apps running then". Quit one, click its Launch: it starts. Linux on Wayland: only apps with a `.desktop` file appear.
+- [ ] Export, delete all (type "delete"), import the export: history is back; the browser has to pair again.
+- [ ] Resize and move the window, restart TabKeeper: it comes back the same size and place.
 
 **Each OS (macOS, Windows, Linux)**
 - [ ] The database is created in the location listed under Privacy, and on macOS/Linux the folder is `drwx------`.

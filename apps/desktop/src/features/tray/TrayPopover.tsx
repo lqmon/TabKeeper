@@ -7,7 +7,8 @@ import { fmtTime, plural, timeAgo } from "../../lib/format";
 import { useApp } from "../../store/app";
 import { browserName, recoveryMessage } from "../recovery/message";
 
-export function TrayPopover({ onOpenApp, onQuit }: { onOpenApp(): void; onQuit(): void }) {
+/** `fill`: inside the real tray window, which has no transparency, so the panel fills it edge to edge. */
+export function TrayPopover({ onOpenApp, onQuit, fill = false }: { onOpenApp(): void; onQuit(): void; fill?: boolean }) {
   const status = useApp((s) => s.status);
   const timeline = useApp((s) => s.timeline);
   const recovery = useApp((s) => s.recovery);
@@ -16,7 +17,7 @@ export function TrayPopover({ onOpenApp, onQuit }: { onOpenApp(): void; onQuit()
   const latest = recent[0];
   const openRecovery = recovery && recovery.recovery.status === "open" && recovery.missing.length > 0;
   return (
-    <div className="glass w-[340px] overflow-hidden rounded-[18px] text-sm">
+    <div className={fill ? "flex h-full flex-col overflow-hidden bg-elev text-sm" : "glass w-[340px] overflow-hidden rounded-[18px] text-sm"}>
       <div className="flex items-center gap-3 px-4 pb-3 pt-4">
         <Mark size={26} />
         <div className="min-w-0 flex-1">
@@ -73,7 +74,7 @@ export function TrayPopover({ onOpenApp, onQuit }: { onOpenApp(): void; onQuit()
           {status?.paused ? <Play className="h-4 w-4" aria-hidden /> : <Pause className="h-4 w-4" aria-hidden />} {status?.paused ? "Resume" : "Pause"}
         </button>
         <button className="btn justify-center" onClick={st.snapshotNow}><Camera className="h-4 w-4" aria-hidden /> Snapshot now</button>
-        <button className="btn btn-primary justify-center" onClick={onOpenApp}><AppWindow className="h-4 w-4" aria-hidden /> Open app</button>
+        <button className="btn btn-primary justify-center" onClick={onOpenApp} autoFocus><AppWindow className="h-4 w-4" aria-hidden /> Open app</button>
         <button className="btn justify-center text-muted" onClick={onQuit}><Power className="h-4 w-4" aria-hidden /> Quit</button>
       </div>
     </div>

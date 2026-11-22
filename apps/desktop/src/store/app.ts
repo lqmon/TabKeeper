@@ -100,6 +100,7 @@ export const useApp = create<State>((set, get) => ({
     const open = await backend.listRecoveries();
     if (open[0]) await get().openRecovery(open[0].id);
     await backend.onServerEvent((e) => void get().handleEvent(e));
+    await backend.onOpenPalette(() => set({ paletteOpen: true }));
   },
 
   async refresh() {
@@ -260,8 +261,15 @@ export const useApp = create<State>((set, get) => ({
   },
 
   snapshotNow() {
-    // The app cannot read tabs itself; the extension's popup or its next heartbeat sends one.
-    get().toast({ text: "Asked for a snapshot. It arrives with the browser's next update." }, 3000);
+    // The app cannot read tabs itself; it asks each connected extension over its live channel.
+    void backend.snapshotNow().then((n) =>
+      get().toast(
+        n > 0
+          ? { text: `Asked ${n === 1 ? "your browser" : `${n} browsers`} for a snapshot.` }
+          : { text: "No browser is connected right now. Its next heartbeat will save one.", tone: "warn" },
+        3000,
+      ),
+    );
   },
 
   setTheme(t) {

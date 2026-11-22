@@ -3,7 +3,9 @@
 // compare, pin/note/delete, settings and the recovery flow.
 import { buildSeed, DAY } from "./seed";
 import type {
+  AppEntry,
   Backend,
+  RunningApp,
   CompareView,
   RecoveryRow,
   RecoveryView,
@@ -31,7 +33,17 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let settings: Settings = {
   paused: false, retentionDays: 30, maxSnapshots: 2000, heartbeatSeconds: 60, notifications: true, trackApps: true,
   launchAtLogin: false, excludedPatterns: [], stripQueryStrings: false, includeInternalPages: false, includePrivateWindows: false,
+  shortcutPalette: "CmdOrCtrl+Alt+K", shortcutSnapshot: "CmdOrCtrl+Alt+S",
 };
+
+// Apps: a stable set with a couple that come and go, so "not running now" shows up.
+const APP_POOL: RunningApp[] = [
+  ["Slack", "com.tinyspeck.slackmacgap"], ["Figma", "com.figma.Desktop"], ["Visual Studio Code", "com.microsoft.VSCode"],
+  ["Terminal", "com.apple.Terminal"], ["Spotify", "com.spotify.client"], ["Notes", "com.apple.Notes"], ["Linear", "com.linear"],
+].map(([name, id]) => ({ exePath: `/Applications/${name}.app`, displayName: name!, appId: id!, foreground: false }));
+const appsFor = (snapshotId: number): AppEntry[] =>
+  APP_POOL.filter((_, i) => i < 3 || (snapshotId + i) % 3 === 0).map((a, i) => ({ ...a, id: snapshotId * 10 + i, snapshotId }));
+const RUNNING_NOW = APP_POOL.slice(0, 4);
 let paired = true;
 const recoveries: { row: RecoveryRow; baseline: SnapshotWithTabs; dismissed: Set<string> }[] = [];
 
@@ -318,6 +330,24 @@ export const mockBackend: Backend = {
       totalSnapshots: sorted.length,
     };
   },
+  snapshotApps: async (id) => (byId(id)?.snapshot.clientId === "firefox-reading" ? [] : appsFor(id)),
+  runningApps: async () => RUNNING_NOW,
+  launchApp: async () => {
+    await wait(300);
+  },
+  snapshotNow: async () => (paired ? 1 : 0),
+  showMainWindow: async () => {},
+  hideTrayPopover: async () => {},
+  quitApp: async () => {},
+  exportHistory: async () => snapshots.length,
+  importHistory: async () => ({ snapshotsAdded: 0, snapshotsSkipped: snapshots.length, tabsAdded: 0, tabsExcluded: 0 }),
+  async deleteAllData() {
+    snapshots.splice(0, snapshots.length);
+    recoveries.splice(0, recoveries.length);
+    paired = false;
+    emit({ type: "settingsChanged" });
+  },
+  onOpenPalette: async () => () => {},
   recentlyClosed: async () => [
     { clientId: "chrome-main", browser: "chrome", url: "https://www.figma.com/file/x81Kq/TabKeeper-UI", title: "TabKeeper UI – Figma", closedAt: Date.now() - 4 * 60_000 },
     { clientId: "chrome-main", browser: "chrome", url: "https://stackoverflow.com/questions/31424561/sqlite-fts5-prefix-query", title: "SQLite FTS5 prefix query - Stack Overflow", closedAt: Date.now() - 22 * 60_000 },

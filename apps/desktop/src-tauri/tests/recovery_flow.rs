@@ -371,3 +371,24 @@ async fn simulating_twice_gives_a_fresh_recovery_each_time() {
         assert_eq!(restore(app.st.clone(), req).await.unwrap().opened.len(), 4);
     }
 }
+
+#[tokio::test]
+async fn snapshot_now_reaches_connected_extensions() {
+    let app = start().await;
+    let token = pair(&app).await;
+    assert_eq!(server::ws::request_snapshots(&app.st), 0, "nobody connected yet");
+    let mut req = format!("ws://127.0.0.1:{}/v1/ws", app.addr.port())
+        .into_client_request()
+        .unwrap();
+    req.headers_mut().insert("Origin", ORIGIN.parse().unwrap());
+    let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+    ws.send(Message::Text(
+        json!({ "type": "auth", "token": token }).to_string().into(),
+    ))
+    .await
+    .unwrap();
+    let _ready = ws.next().await.unwrap().unwrap();
+    assert_eq!(server::ws::request_snapshots(&app.st), 1);
+    let m: Value = serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+    assert_eq!(m, json!({ "type": "snapshotNow" }));
+}

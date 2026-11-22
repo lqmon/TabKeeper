@@ -102,6 +102,29 @@ for (const scheme of ["dark", "light"] as const) {
   });
 }
 
+test("delete all needs the word typed, apps can be launched", async ({ page }) => {
+  const errors = await open(page, "dark");
+  // Apps strip under the newest snapshot's tabs.
+  await page.locator("#main-scroll").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(page.getByRole("heading", { name: "Apps running then" })).toBeVisible();
+  const launch = page.getByRole("button", { name: /^Launch / }).first();
+  if (await launch.count()) {
+    await launch.click();
+    await expect(page.getByText("started").first()).toBeVisible();
+  }
+  await shot(page, "apps-strip");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("button", { name: /Delete all/ }).click();
+  const confirm = page.getByRole("button", { name: "Delete everything" });
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel(/Type delete to confirm/).fill("delete");
+  await expect(confirm).toBeEnabled();
+  await shot(page, "delete-all-confirm");
+  await confirm.click();
+  await expect(page.getByText("Set up TabKeeper")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("small window 720x520 still works", async ({ page }) => {
   await page.setViewportSize({ width: 720, height: 520 });
   const errors = await open(page, "dark");

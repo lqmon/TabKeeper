@@ -2,7 +2,7 @@
 // snapshot, or run an action. Results show when the page was last open and the matched words.
 import { Command } from "cmdk";
 import { AnimatePresence, motion } from "framer-motion";
-import { Camera, Clock, GitCompare, Moon, Pause, Pin, Play, RotateCcw, Search, Settings, Sun, Unlink } from "lucide-react";
+import { Camera, Clock, Download, GitCompare, Moon, Pause, Pin, Play, RotateCcw, Search, Settings, Sun, Unlink } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { backend, type SearchHit } from "../../backend";
 import { Favicon } from "../../components/Favicon";
@@ -168,6 +168,7 @@ export function CommandPalette() {
                       <Item value="review missing tabs recovery" icon={<Unlink />} onSelect={() => run(() => useApp.setState({ recoveryOpen: true }))}>Review missing tabs</Item>
                     )}
                     <Item value="restore snapshot" icon={<RotateCcw />} onSelect={() => run(() => document.querySelector<HTMLButtonElement>("[data-restore]")?.click())}>Restore selected snapshot…</Item>
+                    <Item value="export history backup json" icon={<Download />} onSelect={() => run(() => void backend.exportHistory().then((n) => n !== null && st.toast({ text: `Exported ${n} snapshots.` })))}>Export history…</Item>
                     <Item value="open settings preferences" icon={<Settings />} onSelect={() => run(() => st.setView("settings"))} hint={<span className="kbd">⌘ ,</span>}>Open settings</Item>
                     <Item value="toggle theme dark light" icon={theme === "light" ? <Moon /> : <Sun />} onSelect={() => run(() => st.setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light"))}>
                       Switch to {document.documentElement.dataset.theme === "light" ? "dark" : "light"} theme

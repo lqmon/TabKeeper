@@ -1,6 +1,7 @@
 // Settings as grouped panels with the explanation next to each control. Changes save as you make
 // them; the retention panel previews exactly what pruning would delete before you commit to it.
-import { Bell, Database, Eye, Keyboard, MonitorSmartphone, Palette, Shield, Timer } from "lucide-react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { Bell, Database, Download, Eye, HardDrive, Keyboard, MonitorSmartphone, Palette, Power, Shield, Timer, Trash2, Upload } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { backend, type PruneReport, type Settings } from "../../backend";
 import { bytes, fmtDay, plural, timeAgo } from "../../lib/format";
@@ -120,6 +121,9 @@ export function SettingsView() {
           <Row label="Include private windows" hint={<>Also needs “Allow in private/incognito” for the extension in the browser. Both must be on.</>}>
             <Toggle checked={draft.includePrivateWindows} onChange={(v) => set("includePrivateWindows", v)} label="Include private windows" />
           </Row>
+          <Row label="Record running apps" hint="Saves which apps were open with each snapshot, so you can launch them again later. Only the app starts, not its documents or windows.">
+            <Toggle checked={draft.trackApps} onChange={(v) => set("trackApps", v)} label="Record running apps" />
+          </Row>
         </Panel>
 
         <Panel icon={<Shield />} title="Privacy">
@@ -208,10 +212,22 @@ export function SettingsView() {
           </Row>
         </Panel>
 
+        <Panel icon={<Power />} title="System">
+          <Row label="Open at login" hint="Starts TabKeeper in the tray when you log in, so no browser restart goes unnoticed.">
+            <Toggle checked={draft.launchAtLogin} onChange={(v) => set("launchAtLogin", v)} label="Open at login" />
+          </Row>
+          <p className="text-xs text-faint">Closing the window keeps TabKeeper running in the tray. Quit it from the tray menu.</p>
+        </Panel>
+
         <Panel icon={<Keyboard />} title="Shortcuts">
+          <ShortcutRow label="Open search from anywhere" value={draft.shortcutPalette} onSave={(v) => void commit({ ...draft, shortcutPalette: v })} />
+          <ShortcutRow label="Snapshot now from anywhere" value={draft.shortcutSnapshot} onSave={(v) => void commit({ ...draft, shortcutSnapshot: v })} />
+          <p className="text-xs text-faint">
+            Written like <code className="font-mono">CmdOrCtrl+Alt+K</code>; leave empty to turn off. System-wide shortcuts don't work under Wayland on Linux.
+          </p>
           {[
-            ["Search and commands", "⌘/Ctrl K"],
-            ["Step through snapshots", "← →  (timeline focused)"],
+            ["Search and commands (in the app)", "⌘/Ctrl K"],
+            ["Step through snapshots", "← →"],
             ["Jump a day", "⇧ ← / ⇧ →"],
             ["First / newest snapshot", "Home / End"],
             ["Settings", "⌘/Ctrl ,"],
@@ -220,9 +236,97 @@ export function SettingsView() {
               <span className="kbd">{k}</span>
             </Row>
           ))}
-          <p className="text-xs text-faint">System-wide shortcuts (snapshot now, open the palette from anywhere) arrive with the tray in Phase 5.</p>
         </Panel>
+
+        <DataPanel />
       </div>
     </div>
+  );
+}
+
+function ShortcutRow({ label, value, onSave }: { label: string; value: string; onSave(v: string): void }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  const id = `sc-${label}`;
+  return (
+    <Row label={label} htmlFor={id}>
+      <input
+        id={id}
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        onBlur={() => v !== value && onSave(v.trim())}
+        onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+        spellCheck={false}
+        placeholder="off"
+        className="w-44 rounded-lg border border-line/10 bg-elev px-2 py-1 font-mono text-xs"
+      />
+    </Row>
+  );
+}
+
+function DataPanel() {
+  const toast = useApp((s) => s.toast);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const exportIt = async () => {
+    try {
+      const n = await backend.exportHistory();
+      if (n !== null) toast({ text: `Exported ${plural(n, "snapshot")}. The file holds your browsing history; keep it somewhere private.` }, 5000);
+    } catch (e) {
+      toast({ text: `Export failed: ${String(e)}`, tone: "error" });
+    }
+  };
+  const importIt = async () => {
+    try {
+      const r = await backend.importHistory();
+      if (!r) return;
+      toast({ text: `Imported ${plural(r.snapshotsAdded, "snapshot")}${r.snapshotsSkipped ? `, ${r.snapshotsSkipped} already here` : ""}${r.tabsExcluded ? `, ${plural(r.tabsExcluded, "excluded tab")} left out` : ""}.` }, 5000);
+      await useApp.getState().refresh();
+    } catch (e) {
+      toast({ text: `Import failed: ${String(e)}`, tone: "error" });
+    }
+  };
+  const deleteAll = async () => {
+    await backend.deleteAllData("delete");
+    setConfirmOpen(false);
+    setTyped("");
+    useApp.setState({ snapshot: null, selectedId: null, recovery: null });
+    await useApp.getState().refresh();
+    useApp.getState().setOnboarding(true);
+    toast({ text: "All TabKeeper data was deleted. Pair your browsers again to start over." }, 5000);
+  };
+  return (
+    <Panel icon={<HardDrive />} title="Your data">
+      <Row label="Export history" hint="Every snapshot, tab and app as one JSON file. Settings are not included.">
+        <button className="btn" onClick={() => void exportIt()}><Download className="h-4 w-4" aria-hidden /> Export…</button>
+      </Row>
+      <Row label="Import history" hint="Adds snapshots from an export. Ones already here are skipped; your excluded sites are applied.">
+        <button className="btn" onClick={() => void importIt()}><Upload className="h-4 w-4" aria-hidden /> Import…</button>
+      </Row>
+      <Row label="Delete all data" hint="Removes the database, its journal files and the favicon cache, forgets paired browsers and resets settings. This cannot be undone.">
+        <button className="btn border-missing/40 text-missing hover:bg-missing/10" onClick={() => setConfirmOpen(true)}><Trash2 className="h-4 w-4" aria-hidden /> Delete all…</button>
+      </Row>
+      <Dialog.Root open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px]" />
+          <Dialog.Content className="glass fixed left-1/2 top-1/2 z-50 w-[min(440px,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-panel p-6">
+            <Dialog.Title className="text-lg font-semibold text-missing">Delete all TabKeeper data?</Dialog.Title>
+            <Dialog.Description className="mt-2 text-sm text-muted">
+              Every snapshot, tab, favicon and recorded app is removed from this computer, paired browsers must pair again, and settings go back to their defaults. Export first if you might want it back.
+            </Dialog.Description>
+            <label className="mt-4 block text-sm">
+              Type <strong className="font-mono">delete</strong> to confirm
+              <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-1 w-full rounded-lg border border-line/15 bg-elev px-3 py-2 font-mono text-sm" />
+            </label>
+            <div className="mt-5 flex justify-end gap-2">
+              <Dialog.Close className="btn">Cancel</Dialog.Close>
+              <button className="btn border-transparent bg-missing text-bg hover:bg-missing hover:brightness-110 disabled:opacity-40" disabled={typed.trim().toLowerCase() !== "delete"} onClick={() => void deleteAll()}>
+                <Trash2 className="h-4 w-4" aria-hidden /> Delete everything
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </Panel>
   );
 }

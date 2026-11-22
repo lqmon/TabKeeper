@@ -8,6 +8,7 @@ import { CardSkeletons } from "../../components/Skeleton";
 import { fmtFull, plural, timeAgo } from "../../lib/format";
 import { browserName } from "../recovery/message";
 import { useApp } from "../../store/app";
+import { AppsStrip } from "../apps/AppsStrip";
 import { TabCard } from "./TabCard";
 import { TabGrid } from "./TabGrid";
 
@@ -173,7 +174,10 @@ export function TimelineView() {
       {loading && !snapshot ? (
         <CardSkeletons />
       ) : snapshot ? (
-        <TabGrid tabs={snapshot.tabs} scrollRef={scrollRef} renderCard={(t) => <TabCard tab={t} />} />
+        <>
+          <TabGrid tabs={snapshot.tabs} scrollRef={scrollRef} renderCard={(t) => <TabCard tab={t} />} />
+          {useApp.getState().settings?.trackApps !== false && <AppsStrip snapshotId={snapshot.snapshot.id} />}
+        </>
       ) : null}
       <RestoreDialog open={restoreOpen} onOpenChange={setRestoreOpen} />
     </div>
