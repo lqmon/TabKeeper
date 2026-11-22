@@ -138,6 +138,15 @@ pub fn run() {
             commands::dismiss_missing,
             commands::restore,
             commands::simulate_bad_restore,
+            commands::timeline,
+            commands::get_snapshot,
+            commands::search,
+            commands::set_snapshot_pinned,
+            commands::set_snapshot_note,
+            commands::delete_snapshot,
+            commands::compare_snapshots,
+            commands::get_favicons,
+            commands::set_favicon_color,
         ])
         .run(tauri::generate_context!())
         .expect("error while running TabKeeper");

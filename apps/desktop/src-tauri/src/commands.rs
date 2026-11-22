@@ -169,3 +169,66 @@ pub fn simulate_bad_restore(state: State<'_, AppState>) -> CmdResult<recovery::R
         Err("only available in debug builds".into())
     }
 }
+
+// ---- Timeline, search and editing (Phase 4) ----
+
+use crate::db::history;
+
+#[tauri::command]
+pub fn timeline(state: State<'_, AppState>) -> CmdResult<Vec<history::TimelineEntry>> {
+    history::timeline(&state.db.lock().unwrap().conn).map_err(err)
+}
+
+#[tauri::command]
+pub fn get_snapshot(state: State<'_, AppState>, id: i64) -> CmdResult<Option<snapshots::SnapshotWithTabs>> {
+    let db = state.db.lock().unwrap();
+    let Some(snapshot) = snapshots::get(&db.conn, id).map_err(err)? else {
+        return Ok(None);
+    };
+    let tabs = snapshots::tabs_of(&db.conn, id).map_err(err)?;
+    Ok(Some(snapshots::SnapshotWithTabs { snapshot, tabs }))
+}
+
+#[tauri::command]
+pub fn search(state: State<'_, AppState>, query: String, limit: Option<i64>) -> CmdResult<Vec<history::SearchHit>> {
+    history::search(
+        &state.db.lock().unwrap().conn,
+        &query,
+        limit.unwrap_or(50).clamp(1, 200),
+    )
+    .map_err(err)
+}
+
+#[tauri::command]
+pub fn set_snapshot_pinned(state: State<'_, AppState>, id: i64, pinned: bool) -> CmdResult<()> {
+    history::set_pinned(&state.db.lock().unwrap().conn, id, pinned).map_err(err)
+}
+
+#[tauri::command]
+pub fn set_snapshot_note(state: State<'_, AppState>, id: i64, note: Option<String>) -> CmdResult<()> {
+    history::set_note(&state.db.lock().unwrap().conn, id, note.as_deref()).map_err(err)
+}
+
+#[tauri::command]
+pub fn delete_snapshot(state: State<'_, AppState>, id: i64) -> CmdResult<bool> {
+    history::delete_snapshot(&state.db.lock().unwrap().conn, id).map_err(err)
+}
+
+#[tauri::command]
+pub fn compare_snapshots(
+    state: State<'_, AppState>,
+    old_id: i64,
+    new_id: i64,
+) -> CmdResult<Option<history::CompareView>> {
+    history::compare(&state.db.lock().unwrap().conn, old_id, new_id).map_err(err)
+}
+
+#[tauri::command]
+pub fn get_favicons(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<Vec<history::FaviconData>> {
+    history::favicons(&state.db.lock().unwrap().conn, &ids).map_err(err)
+}
+
+#[tauri::command]
+pub fn set_favicon_color(state: State<'_, AppState>, id: i64, color: String) -> CmdResult<()> {
+    history::set_favicon_color(&state.db.lock().unwrap().conn, id, &color).map_err(err)
+}

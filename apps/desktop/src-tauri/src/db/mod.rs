@@ -2,6 +2,7 @@
 //! writes are small and fast; a pool would add complexity without a measurable win here.
 
 pub mod clients;
+pub mod history;
 pub mod migrations;
 pub mod prune;
 pub mod recently_closed;
