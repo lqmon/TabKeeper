@@ -1,30 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- TabKeeper app icon: a stack of browser tabs with a rewind arc. Original artwork. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="1024" height="1024">
+  <!-- TabKeeper app icon: three fanned browser windows and a counter-clockwise rewind arrow.
+       Original artwork; same drawing as Mark/AppIcon in src/components/Art.tsx. -->
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2A2650"/>
-      <stop offset="1" stop-color="#0E0D1C"/>
-    </linearGradient>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#A99BFF"/>
-      <stop offset="1" stop-color="#6C5CFF"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.35" r="0.6">
-      <stop offset="0" stop-color="#7C6CFF" stop-opacity="0.45"/>
-      <stop offset="1" stop-color="#7C6CFF" stop-opacity="0"/>
-    </radialGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a2550"/><stop offset="1" stop-color="#0d0c18"/></linearGradient>
+    <linearGradient id="tk-front" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b9adff"/><stop offset="1" stop-color="#6c5ce7"/></linearGradient>
   </defs>
-  <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#bg)"/>
-  <rect x="64" y="64" width="896" height="896" rx="208" fill="url(#glow)"/>
-  <rect x="65.5" y="65.5" width="893" height="893" rx="206.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
-  <!-- back tabs -->
-  <path d="M300 372 h150 a24 24 0 0 1 22 14 l18 40 H300 z" fill="#FFFFFF" fill-opacity="0.18"/>
-  <rect x="268" y="420" width="488" height="300" rx="40" fill="#FFFFFF" fill-opacity="0.10"/>
-  <!-- front tab -->
-  <path d="M252 452 h170 a28 28 0 0 1 25 15 l22 45 H252 z" fill="url(#accent)"/>
-  <rect x="232" y="500" width="520" height="300" rx="44" fill="url(#accent)"/>
-  <!-- rewind arc with arrowhead -->
-  <path d="M600 650 a110 110 0 1 1 -40 -120" fill="none" stroke="#0E0D1C" stroke-width="44" stroke-linecap="round"/>
-  <path d="M540 470 l58 66 l-86 22 z" fill="#0E0D1C"/>
-  <circle cx="492" cy="650" r="22" fill="#0E0D1C"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bg)"/>
+  <rect x="2.5" y="2.5" width="59" height="59" rx="13.5" fill="none" stroke="#fff" stroke-opacity="0.12"/>
+  <g transform="translate(4 3) scale(0.88)">
+    <rect x="22" y="8" width="36" height="28" rx="6" fill="#6c5ce7" opacity="0.3"/>
+    <rect x="15" y="15" width="38" height="30" rx="6" fill="#8b7cff" opacity="0.55"/>
+    <rect x="7" y="22" width="42" height="35" rx="7" fill="url(#tk-front)"/>
+    <path d="M7 29 V28.5 Q7 22 13.5 22 H42.5 Q49 22 49 28.5 V29 Z" fill="#000" opacity="0.18"/>
+    <rect x="11" y="24.2" width="15" height="4.8" rx="2.2" fill="#fff" opacity="0.85"/>
+    <g transform="translate(56 0) scale(-1 1)"><path d="M31.75 37.5 A7.5 7.5 0 1 0 34.1 46.2" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/>
+    <path d="M30.2 33.2 L36.2 36.1 L30.8 40.4 Z" fill="#fff"/></g>
+  </g>
 </svg>

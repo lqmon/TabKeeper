@@ -1,6 +1,6 @@
 # Architecture
 
-Status: covers what exists after Phase 3. Finalized in Phase 6.
+Status: covers what exists after Phase 4. Finalized in Phase 6.
 
 ```
 extension/ (WXT, MV3)            apps/desktop/src-tauri/ (Rust)            apps/desktop/src/ (React)
@@ -37,6 +37,26 @@ extension/ (WXT, MV3)            apps/desktop/src-tauri/ (Rust)            apps/
 
 See `apps/desktop/src-tauri/src/db/sql/001_initial.sql`. Timestamps are ms since the Unix epoch, UTC. Tab flags: bit 0 discarded, bit 1 broken, bit 2 loading. FTS5 index `tab_fts` mirrors tab title and url through triggers.
 
+## UI
+
+```
+apps/desktop/src/
+  backend/      Backend interface; tauri.ts (invoke) and mock.ts + seed.ts (web mode, tests)
+  store/        one Zustand store: timeline, selection, favicons, sheets, toasts
+  styles/       tokens.css (both themes), index.css (Tailwind layers, glass, grain)
+  components/   Art (mark, tray icons, empty state), Favicon/glyph, Ambient, LivePulse, Toasts, Skeleton
+  features/
+    timeline/   Scrubber (slider semantics), TabGrid (virtualized), TabCard, TimelineView
+    compare/    CompareView, RewindCard (ghost -> solid)
+    recovery/   RecoverySheet, RecoveryBanner, notification wording
+    palette/    CommandPalette (FTS search + actions)
+    settings/   SettingsView (grouped panels, retention preview)
+    onboarding/ three-step first run with live pairing detection
+    tray/       TrayPopover view (?view=tray); the tray window itself is Phase 5
+```
+
+Every data call goes through `Backend`, so the same components run in Tauri and in the browser harness. Motion uses `lib/motion.ts` (stiff springs; plain fades under `prefers-reduced-motion`).
+
 ## Not built yet
 
-The real UI (Phase 4); running apps, tray, autostart (Phase 5); packaging and CI (Phase 6).
+Running apps, tray, autostart (Phase 5); packaging and CI (Phase 6).

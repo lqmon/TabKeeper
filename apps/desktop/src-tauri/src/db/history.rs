@@ -113,7 +113,8 @@ pub struct SearchHit {
     pub title: String,
     pub url: String,
     pub favicon_id: Option<i64>,
-    /// [start, end) byte ranges of matches in `title` and `url`, for highlighting.
+    /// [start, end) ranges of matches in `title` and `url` in UTF-16 code units (JavaScript string
+    /// indices), for highlighting.
     pub title_matches: Vec<(usize, usize)>,
     pub url_matches: Vec<(usize, usize)>,
     /// How many snapshots contain this page.
@@ -141,6 +142,14 @@ pub fn fts_query(q: &str) -> Option<(String, Vec<String>)> {
 }
 
 fn match_ranges(text: &str, words: &[String]) -> Vec<(usize, usize)> {
+    let utf16 = |byte: usize| text[..byte].encode_utf16().count();
+    byte_ranges(text, words)
+        .into_iter()
+        .map(|(s, e)| (utf16(s), utf16(e)))
+        .collect()
+}
+
+fn byte_ranges(text: &str, words: &[String]) -> Vec<(usize, usize)> {
     let lower = text.to_lowercase();
     if lower.len() != text.len() {
         return vec![]; // case folding changed byte lengths; skip highlighting rather than misplace it
@@ -400,6 +409,17 @@ mod tests {
         // Debug builds are slow; release is several times faster. This guards against
         // accidentally quadratic queries, not against small regressions.
         assert!(took < std::time::Duration::from_secs(2), "{took:?}");
+    }
+
+    #[test]
+    fn highlight_ranges_are_utf16_indices() {
+        // "é" is 2 bytes in UTF-8 but 1 code unit in UTF-16; "😀" is 4 bytes and 2 units.
+        let r = match_ranges("Café 😀 rust", &["rust".to_string()]);
+        assert_eq!(r, vec![(8, 12)]);
+        assert_eq!(
+            "Café 😀 rust".encode_utf16().skip(8).take(4).collect::<Vec<_>>(),
+            "rust".encode_utf16().collect::<Vec<_>>()
+        );
     }
 
     #[test]

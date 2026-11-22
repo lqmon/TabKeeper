@@ -1,0 +1,181 @@
+import * as Dialog from "@radix-ui/react-dialog";
+import * as Switch from "@radix-ui/react-switch";
+import { GitCompare, Pin, RotateCcw, StickyNote, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { backend } from "../../backend";
+import { EmptyIllustration } from "../../components/Art";
+import { CardSkeletons } from "../../components/Skeleton";
+import { fmtFull, plural, timeAgo } from "../../lib/format";
+import { browserName } from "../recovery/message";
+import { useApp } from "../../store/app";
+import { TabCard } from "./TabCard";
+import { TabGrid } from "./TabGrid";
+
+export function Toggle({ checked, onChange, label, id }: { checked: boolean; onChange(v: boolean): void; label: string; id?: string }) {
+  return (
+    <Switch.Root
+      id={id}
+      checked={checked}
+      onCheckedChange={onChange}
+      aria-label={label}
+      className="relative h-5 w-9 shrink-0 rounded-full bg-line/20 transition-colors data-[state=checked]:bg-accent-strong"
+    >
+      <Switch.Thumb className="block h-4 w-4 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px]" />
+    </Switch.Root>
+  );
+}
+
+function RestoreDialog({ open, onOpenChange }: { open: boolean; onOpenChange(v: boolean): void }) {
+  const snapshot = useApp((s) => s.snapshot);
+  const toast = useApp((s) => s.toast);
+  const [openAnyway, setOpenAnyway] = useState(false);
+  const [newWindow, setNewWindow] = useState(true);
+  const [busy, setBusy] = useState(false);
+  if (!snapshot) return null;
+  const n = snapshot.tabs.length;
+  const go = async () => {
+    setBusy(true);
+    try {
+      const out = await backend.restore({ what: "snapshot", snapshotId: snapshot.snapshot.id, openAnyway, newWindow });
+      toast({
+        text: `${plural(out.opened.length, "tab")} opened${out.skipped.length ? `, ${out.skipped.length} already open` : ""}${out.failed.length ? `, ${out.failed.length} failed` : ""}.`,
+        tone: out.failed.length ? "warn" : "ok",
+      });
+      onOpenChange(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px]" />
+        <Dialog.Content className="glass fixed left-1/2 top-1/2 z-50 w-[min(440px,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-panel p-6">
+          <Dialog.Title className="text-lg font-semibold">Restore {plural(n, "tab")}?</Dialog.Title>
+          <Dialog.Description className="mt-1 text-sm text-muted">
+            From {fmtFull(snapshot.snapshot.createdAt)} in {browserName(snapshot.snapshot.browser)}.
+          </Dialog.Description>
+          <div className="mt-5 space-y-3 text-sm">
+            <label className="flex items-center justify-between gap-4">
+              <span>
+                Skip tabs that are already open
+                <span className="block text-xs text-faint">Turn off to open every tab again, even duplicates.</span>
+              </span>
+              <Toggle checked={!openAnyway} onChange={(v) => setOpenAnyway(!v)} label="Skip tabs that are already open" />
+            </label>
+            <label className="flex items-center justify-between gap-4">
+              <span>
+                Open in new windows
+                <span className="block text-xs text-faint">Keeps the original window grouping. Needs the extension connected.</span>
+              </span>
+              <Toggle checked={newWindow} onChange={setNewWindow} label="Open in new windows" />
+            </label>
+          </div>
+          <div className="mt-6 flex justify-end gap-2">
+            <Dialog.Close className="btn">Cancel</Dialog.Close>
+            <button className="btn btn-primary" onClick={() => void go()} disabled={busy}>
+              <RotateCcw className="h-4 w-4" aria-hidden /> {busy ? "Opening…" : `Restore ${n}`}
+            </button>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+function NoteField() {
+  const snap = useApp((s) => s.snapshot?.snapshot);
+  const setNote = useApp((s) => s.setNote);
+  const [value, setValue] = useState(snap?.note ?? "");
+  useEffect(() => setValue(snap?.note ?? ""), [snap?.id, snap?.note]);
+  if (!snap) return null;
+  const commit = () => value.trim() !== (snap.note ?? "") && void setNote(snap.id, value);
+  return (
+    <label className="group flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-sm text-muted focus-within:bg-line/5 hover:bg-line/5">
+      <StickyNote className="h-4 w-4 shrink-0 text-faint" aria-hidden />
+      <span className="sr-only">Note for this snapshot</span>
+      <input
+        id="snapshot-note"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") setValue(snap.note ?? "");
+        }}
+        placeholder="Add a note…"
+        className="w-full min-w-0 bg-transparent text-fg placeholder:text-faint focus:outline-none"
+      />
+    </label>
+  );
+}
+
+export function TimelineView() {
+  const snapshot = useApp((s) => s.snapshot);
+  const loading = useApp((s) => s.snapshotLoading);
+  const entries = useApp((s) => s.visible());
+  const togglePin = useApp((s) => s.togglePin);
+  const del = useApp((s) => s.deleteSnapshot);
+  const openCompare = useApp((s) => s.openCompare);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+
+  if (!entries.length) {
+    return (
+      <div className="grid h-full place-items-center p-10 text-center">
+        <div>
+          <EmptyIllustration className="mx-auto w-64" />
+          <h2 className="mt-4 text-lg font-semibold">No snapshots yet</h2>
+          <p className="mt-1 max-w-sm text-sm text-muted">Pair the browser extension and open a few tabs. Each change shows up here within a couple of seconds.</p>
+        </div>
+      </div>
+    );
+  }
+
+  const s = snapshot?.snapshot;
+  const newest = entries[entries.length - 1];
+  return (
+    <div ref={scrollRef} className="h-full overflow-y-auto px-6 pb-8 pt-5" id="main-scroll">
+      {s && (
+        <header className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-faint">
+              {browserName(s.browser)}
+              {s.isPreClose && <span className="chip border-missing/40 bg-missing/10 normal-case tracking-normal text-missing">last before a restart</span>}
+              {s.id === newest?.id && <span className="chip border-restored/40 bg-restored/10 normal-case tracking-normal text-restored">now</span>}
+            </div>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight">{fmtFull(s.createdAt)}</h1>
+            <p className="nums mt-0.5 text-sm text-muted">
+              {plural(s.tabCount, "tab")} in {plural(s.windowCount, "window")} · still open {timeAgo(s.lastSeenAt)}
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button className={`btn btn-ghost ${s.isPinned ? "text-accent" : ""}`} onClick={() => void togglePin(s.id)} aria-pressed={s.isPinned}>
+              <Pin className={`h-4 w-4 ${s.isPinned ? "fill-accent" : ""}`} aria-hidden /> {s.isPinned ? "Pinned" : "Pin"}
+            </button>
+            {newest && newest.id !== s.id && (
+              <button className="btn btn-ghost" onClick={() => openCompare(s.id, newest.id)}>
+                <GitCompare className="h-4 w-4" aria-hidden /> Compare with now
+              </button>
+            )}
+            <button className="btn btn-ghost" onClick={() => del(s.id)} aria-label="Delete this snapshot">
+              <Trash2 className="h-4 w-4" aria-hidden />
+            </button>
+            <button className="btn btn-primary" data-restore onClick={() => setRestoreOpen(true)}>
+              <RotateCcw className="h-4 w-4" aria-hidden /> Restore…
+            </button>
+          </div>
+          <div className="w-full max-w-xl">
+            <NoteField />
+          </div>
+        </header>
+      )}
+      {loading && !snapshot ? (
+        <CardSkeletons />
+      ) : snapshot ? (
+        <TabGrid tabs={snapshot.tabs} scrollRef={scrollRef} renderCard={(t) => <TabCard tab={t} />} />
+      ) : null}
+      <RestoreDialog open={restoreOpen} onOpenChange={setRestoreOpen} />
+    </div>
+  );
+}

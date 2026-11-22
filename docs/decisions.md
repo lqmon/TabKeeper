@@ -133,6 +133,28 @@ The native notification and the in-app banner only describe what happened ("Chro
 
 Available in debug builds and in web mode. It records a 7-tab session and a 3-tab session (one tab broken) for a client called `simulated-client` and evaluates recovery. Reopening for that client records a snapshot with the tabs added instead of contacting a browser, so the whole flow can be clicked through safely.
 
+## UI
+
+### D29. Design tokens are CSS variables holding RGB channels; Tailwind reads them
+
+`src/styles/tokens.css` defines every color for both themes; Tailwind maps names to `rgb(var(--x) / <alpha-value>)` so opacity modifiers work. Dark is the default and designed first; light is designed separately (warm paper background, a deeper accent, darker status colors), not inverted. One accent (violet). Status colors carry meaning: red missing, amber not loading, green restored. `src/styles/contrast.test.ts` checks WCAG AA (4.5:1) for every text/background pair in both themes. The ambient gradient sits under opaque-ish glass panels at low opacity, so it cannot pull text below those ratios.
+
+### D30. Dominant favicon colors are measured in the UI and stored once
+
+The `favicon.dominant_color` column is filled by the UI: it already has the image and a canvas, while doing it in Rust would need an image-decoding crate. The UI measures an icon the first time it loads it and stores the color with `set_favicon_color` (validated `#rrggbb`), so it is computed once per icon.
+
+### D31. Search results are capped at 100 pages instead of virtualized
+
+The palette shows distinct pages, not tab rows: 100k tab rows collapse to the pages that match, grouped in SQL. cmdk's keyboard navigation only works over rendered items, so virtualizing would break arrow keys. 100 distinct pages is more than anyone scans; more specific words narrow it. The snapshot grid, which can hold hundreds of cards, is virtualized (`@tanstack/react-virtual`).
+
+### D32. The mock backend is a dev-only module
+
+`pnpm dev:web` runs the real UI against `src/backend/mock.ts` and a deterministic seed (60 days, 7- and 40-tab sessions, restarts, missing favicons). It is loaded with a dynamic import only in web mode, so release builds do not contain it. The same mock backs the component tests and the Playwright screenshot pass.
+
+### D33. "Snapshot now" in the app cannot read tabs itself
+
+Only the extension reads tabs (D1). The app's "Snapshot now" says so and relies on the extension's next update; the popup's button sends one immediately. A push channel to request a snapshot exists (the live WebSocket) and could carry this later.
+
 ## Platform
 
 ### D16. Linux tray is a menu, not a popover
@@ -162,6 +184,9 @@ Tauri's `app_data_dir` is based on the bundle identifier (`dev.tabkeeper.app`). 
 | `ajv`, `ajv-formats` | TS dev | Schema validation of fixtures (D11). |
 | `tokio-tungstenite`, `futures-util` | Rust dev | WebSocket client for the recovery integration test (the spec lists tokio-tungstenite; axum's `ws` feature uses it on the server side). |
 | `tauri-plugin-notification` | Rust | Native recovery notification (in the spec's plugin list). |
+| `@fontsource-variable/inter`, `@fontsource/jetbrains-mono` | UI | Fonts bundled from npm into the app (the spec forbids a CDN). |
+| `tailwindcss`, `postcss`, `autoprefixer` | UI dev | Tailwind 3 build (in the spec). |
+| `framer-motion`, `zustand`, `cmdk`, `@tanstack/react-virtual`, `@radix-ui/react-{dialog,context-menu,tooltip,switch}`, `lucide-react` | UI | All in the spec's UI stack. |
 | `@playwright/test` | extension dev | End-to-end test: built extension in Chromium against the headless server. Also needed for the Phase 4 screenshot pass. |
 | `wxt` | extension | Spec asks for a WXT project. |
 | `vitest`, `typescript`, `eslint` (+ `typescript-eslint`) | TS dev | Tests, type-check, lint. |

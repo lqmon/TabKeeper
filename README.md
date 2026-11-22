@@ -6,20 +6,23 @@ Say you have 7 tabs open and close the browser by mistake. You reopen it and onl
 
 Runs on Windows, macOS and Linux. Everything stays on your machine.
 
-<!-- Screenshots (docs/screenshots/timeline.png, recovery.png) are added in Phase 4 when the real UI exists. -->
+![Timeline: tabs grouped by window over the scrubber](docs/screenshots/timeline.jpg)
+![Recovery: four tabs didn't come back](docs/screenshots/recovery.jpg)
+
+More: [light theme](docs/screenshots/timeline-light.jpg), [after "Bring them back"](docs/screenshots/recovery-done-light.jpg), [compare](docs/screenshots/compare-light.jpg), [search](docs/screenshots/palette.jpg), [settings](docs/screenshots/settings-light.jpg), [onboarding](docs/screenshots/onboarding.jpg), [tray popover](docs/screenshots/tray-light.jpg). Screenshots are from the web harness with seeded data.
 
 ## Project status
 
 TabKeeper is being built in phases. This README describes the finished v1; anything below that does not work yet is listed here.
 
-| Works now (Phases 1 to 3) | Not built yet |
+| Works now (Phases 1 to 4) | Not built yet |
 | --- | --- |
-| Extension pairs with the app and sends a snapshot on every tab change (debounced), on a heartbeat, and at browser startup | Timeline, compare, search, tray, onboarding (Phase 4) |
-| If the app is closed, the extension keeps up to 20 snapshots and sends them when the app is back | Settings screen (Phase 4). Settings below work in the backend but can't be changed from the UI yet |
-| After a browser restart, the app compares what came back with what you had, notifies you, and shows the missing tabs | The designed UI: the current window is a plain functional version (Phase 4) |
-| "Bring them back" reopens them through the extension (same windows, pinned tabs, tab groups) or, if the extension isn't connected, through your OS | Running apps, autostart, export/import, delete all (Phase 5) |
-| Excluded sites, private-window filtering, query-string stripping, retention and daily pruning | Installers and releases (Phase 6) |
-| Favicons (Chromium) and the browser's recently closed list are stored; pause kept in sync | |
+| Extension pairs with the app and sends a snapshot on every tab change (debounced), on a heartbeat, and at browser startup | Tray icon and its popover window, autostart, global shortcuts (Phase 5). The popover's view exists |
+| If the app is closed, the extension keeps up to 20 snapshots and sends them when the app is back | Running apps, export/import, delete all (Phase 5) |
+| After a browser restart, the app compares what came back with what you had, notifies you, and shows the missing tabs | Installers and releases (Phase 6) |
+| "Bring them back" reopens them through the extension (same windows, pinned tabs, tab groups) or, if the extension isn't connected, through your OS | |
+| Timeline with scrubber, compare, search across all history, settings, first-run onboarding, dark and light themes | |
+| Excluded sites, private-window filtering, query-string stripping, retention and daily pruning; pause kept in sync | |
 
 Tested on macOS with Chromium (automated end-to-end tests, including a real browser restart that loses 4 of 7 tabs and gets them back through the extension). Not yet tested by hand in Firefox, Edge, Brave, Arc or Opera, or on Windows and Linux. See [Manual test checklist](#manual-test-checklist).
 
@@ -124,7 +127,7 @@ Then load the extension as described above and pair it.
 pnpm dev:web
 ```
 
-This runs the interface in your browser (http://localhost:5173) against a mock backend, so you can work on the UI without the desktop shell. Use the "Simulate bad restore" button to see the recovery sheet. Today the mock holds one 7-tab snapshot; 60 days of fake history arrive in Phase 4.
+This runs the interface in your browser (http://localhost:5173) against a mock backend with 60 days of fake history (a Chrome profile with 7-tab and 40-tab weeks and a few restarts, and a Firefox profile), so you can work on the UI without the desktop shell. Use the "Simulate bad restore" button (flask icon) to see the recovery sheet. Add `?onboarding` to the URL to start in first-run setup, or `?view=tray` to see the tray popover.
 
 The same "Simulate bad restore" button appears in debug builds of the desktop app (`pnpm dev`). It records a fake Chrome restart under a client called "simulated"; reopening those tabs never opens a real browser.
 
@@ -138,6 +141,7 @@ The same "Simulate bad restore" button appears in debug builds of the desktop ap
 | `pnpm build` | Build installers for your current OS |
 | `pnpm test` | Run all tests (TypeScript with Vitest, then Rust with `cargo test`) |
 | `pnpm lint` | ESLint, `tsc`, `cargo fmt --check` and `cargo clippy -D warnings` |
+| `pnpm --filter @tabkeeper/desktop screenshots` | Playwright pass over every screen in both themes, a 720x520 window, 150% scale and reduced motion, on the web harness; fails on any console error. PNGs go to `apps/desktop/test-results/screens/` |
 | `pnpm --filter @tabkeeper/extension test:e2e` | Build the Chrome extension and the headless server, load the extension into Playwright's Chromium, pair it and check snapshots land in SQLite. Needs `npx playwright install chromium` once. |
 
 Installers are written to `apps/desktop/src-tauri/target/release/bundle/`.
@@ -150,14 +154,15 @@ Development helpers:
 
 ## Using it
 
-- **Timeline.** Drag the scrubber along the bottom to move through your history. Arrow keys step between snapshots.
+- **Timeline.** Every snapshot is a tick on the scrubber along the bottom; taller ticks changed more, red notches mark the last snapshot before a browser restart, pins mark pinned snapshots. Drag it, or use ← → to step, Shift+← → to jump a day, Home/End for first and newest. Hover a tick for a preview. Tabs show as cards grouped by window and tab group; right-click a card to open it, copy its URL or a Markdown link, pin the snapshot, or stop recording that site. Drag a card out to drop its URL elsewhere.
 - **Recovery.** When a browser comes back from a restart with tabs missing or broken, you get a notification ("Chrome reopened with 3 tabs. You had 7. 4 are missing.") and the app opens a sheet listing them. Nothing reopens until you click. "Bring them back" reopens all of them, "Choose which" lets you pick, and "I already have this" removes a tab from the list (useful when a site moved to a new address). Tabs that failed to open stay in the list.
   - With the extension connected, tabs reopen in the same browser with their windows, pinned state and tab groups. If the extension isn't connected, TabKeeper asks your OS to open the addresses in that browser instead; windows and groups are not recreated then, and only web and file addresses can be opened this way.
   - The app waits for the browser to finish restoring (up to 20 seconds) before comparing, so tabs that are still loading aren't reported as missing.
-- **Compare.** Pick two snapshots, or a snapshot and your current tabs, to see what was added and removed.
+- **Compare.** Shows the snapshot selected on the scrubber against what that browser has open now. Tabs that are gone appear as dashed "ghost" cards in their old places; reopen one and it turns solid.
 - **Search.** Press Ctrl+K (Cmd+K on macOS) to search every tab you've had open, across all of history.
-- **Pin.** Pin a snapshot to keep it forever. Pinned snapshots are never pruned.
-- **Pause.** Pause tracking from the tray icon or the extension popup.
+- **Pin and note.** Pin a snapshot to keep it forever (pinned snapshots are never pruned) and add a note such as "before the trip". Deleting a snapshot can be undone for a few seconds.
+- **Pause.** Pause tracking from the app header or the extension popup (and from the tray once Phase 5 adds it). Every paired browser follows.
+- **Live status.** The dot in the header pulses green as snapshots arrive, turns amber when a browser has been quiet for more than two heartbeats, and red when nothing is connected.
 
 ## Settings worth knowing about
 
@@ -219,7 +224,13 @@ Automated tests cover the logic and an end-to-end run in Playwright's Chromium o
 - [ ] Open 7 tabs (put 2 in a tab group, pin 1), wait 5 seconds, quit the browser. Start it again with session restore off (or close 4 of the restored tabs within a few seconds). Within about 20 seconds: a notification, and the app shows "4 tabs didn't come back".
 - [ ] Click "Bring them back": the 4 tabs open in the same browser, the grouped ones in a group with the same name and color, the pinned one pinned. The sheet changes to "All back".
 - [ ] Repeat, but turn the extension off in the browser's extensions page once the sheet appears, then click "Bring them back": the tabs open through the OS and the sheet says windows and groups were not restored.
-- [ ] Turn off notifications (Phase 4 settings screen; until then edit the setting through `update_settings`): a restart shows only the in-app banner.
+- [ ] Turn off notifications in Settings: a restart shows only the recovery sheet and banner in the app.
+
+**UI in the desktop app** (the screenshot pass runs in a browser, not in the Tauri window)
+- [ ] `pnpm dev` shows the timeline with real snapshots; fonts render as Inter/JetBrains Mono (no network needed).
+- [ ] Glass panels blur the gradient behind them in the system webview (WebKit on macOS/Linux, WebView2 on Windows).
+- [ ] Right-click menu, drag a card into a text editor (drops the URL), Cmd/Ctrl+K search over your own history.
+- [ ] macOS: Display settings at a scaled resolution; Windows: 125% and 150% scaling; resize to the 720x520 minimum.
 
 **Each OS (macOS, Windows, Linux)**
 - [ ] The database is created in the location listed under Privacy, and on macOS/Linux the folder is `drwx------`.

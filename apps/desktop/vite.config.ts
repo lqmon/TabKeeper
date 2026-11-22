@@ -7,5 +7,6 @@ export default defineConfig(({ mode }) => ({
   clearScreen: false,
   define: { __WEB_MODE__: JSON.stringify(mode === "web") },
   server: { port: 5173, strictPort: true, host: "localhost" },
-  build: { target: "es2022", outDir: "dist" },
+  // A desktop app loads from disk, so one ~400 kB chunk is fine.
+  build: { target: "es2022", outDir: "dist", chunkSizeWarningLimit: 800 },
 }));

@@ -121,6 +121,82 @@ export interface RestoreOutcome {
   skipped: number[];
 }
 
+export interface TimelineEntry {
+  id: number;
+  createdAt: number;
+  lastSeenAt: number;
+  browser: string;
+  clientId: string;
+  tabCount: number;
+  windowCount: number;
+  isPinned: boolean;
+  isPreClose: boolean;
+  note: string | null;
+  added: number;
+  removed: number;
+  topDomains: string[];
+}
+
+export interface SearchHit {
+  tabId: number;
+  snapshotId: number;
+  createdAt: number;
+  browser: string;
+  title: string;
+  url: string;
+  faviconId: number | null;
+  titleMatches: [number, number][];
+  urlMatches: [number, number][];
+  seenIn: number;
+}
+
+export interface CompareView {
+  old: SnapshotRow;
+  new: SnapshotRow;
+  oldTabs: TabRow[];
+  newTabs: TabRow[];
+  missing: number[];
+  extra: number[];
+  suspect: number[];
+  matched: [number, number][];
+}
+
+export interface FaviconData {
+  id: number;
+  domain: string;
+  dataUrl: string;
+  dominantColor: string | null;
+}
+
+export interface Settings {
+  paused: boolean;
+  retentionDays: number;
+  maxSnapshots: number;
+  heartbeatSeconds: number;
+  notifications: boolean;
+  trackApps: boolean;
+  launchAtLogin: boolean;
+  excludedPatterns: string[];
+  stripQueryStrings: boolean;
+  includeInternalPages: boolean;
+  includePrivateWindows: boolean;
+}
+
+export interface PruneReport {
+  snapshots: number;
+  tabs: number;
+  oldestKept: number | null;
+  totalSnapshots: number;
+}
+
+export interface ClosedRow {
+  clientId: string;
+  browser: string;
+  url: string;
+  title: string;
+  closedAt: number;
+}
+
 export interface Backend {
   getStatus(): Promise<Status>;
   latestSnapshot(): Promise<SnapshotWithTabs | null>;
@@ -135,4 +211,17 @@ export interface Backend {
   restore(request: RestoreRequest): Promise<RestoreOutcome>;
   /** Debug builds and web mode only. */
   simulateBadRestore(): Promise<RecoveryView>;
+  timeline(): Promise<TimelineEntry[]>;
+  getSnapshot(id: number): Promise<SnapshotWithTabs | null>;
+  search(query: string, limit?: number): Promise<SearchHit[]>;
+  setSnapshotPinned(id: number, pinned: boolean): Promise<void>;
+  setSnapshotNote(id: number, note: string | null): Promise<void>;
+  deleteSnapshot(id: number): Promise<boolean>;
+  compareSnapshots(oldId: number, newId: number): Promise<CompareView | null>;
+  getFavicons(ids: number[]): Promise<FaviconData[]>;
+  setFaviconColor(id: number, color: string): Promise<void>;
+  getSettings(): Promise<Settings>;
+  updateSettings(settings: Settings): Promise<Settings>;
+  prunePreview(retentionDays: number, maxSnapshots: number): Promise<PruneReport>;
+  recentlyClosed(): Promise<ClosedRow[]>;
 }

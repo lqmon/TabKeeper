@@ -1,0 +1,47 @@
+/*
+ * Design tokens. Values are RGB channels so Tailwind can apply opacity.
+ * Dark is the default and the designed-first theme; light is designed separately (not inverted):
+ * warmer paper background, deeper accent for contrast on white, darker status colors.
+ * Contrast (WCAG AA, checked in src/styles/contrast.test.ts): fg/muted/faint on bg and on elev,
+ * accent-fg on accent-strong, status colors on bg.
+ */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: 11 11 18;          /* #0b0b12 deep neutral with a little blue */
+  --elev: 21 21 31;        /* #15151f cards, solid panels */
+  --panel: 24 23 36;       /* glass base, used at ~65% over blur */
+  --line: 255 255 255;     /* borders at low alpha */
+  --highlight: 255 255 255;
+  --fg: 236 235 243;       /* #ecebf3 */
+  --muted: 166 163 184;    /* #a6a3b8 */
+  --faint: 128 125 147;    /* #807d93 */
+  --accent: 160 146 255;   /* #a092ff for text/rings on dark */
+  --accent-strong: 108 92 231; /* #6c5ce7 button fill */
+  --accent-fg: 255 255 255;
+  --missing: 255 117 133;  /* #ff7585 */
+  --suspect: 245 177 76;   /* #f5b14c */
+  --restored: 62 207 142;  /* #3ecf8e */
+  --grain-opacity: 0.045;
+  --ambient-opacity: 0.55;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: 246 244 239;       /* #f6f4ef warm paper */
+  --elev: 255 255 255;
+  --panel: 255 255 255;
+  --line: 20 18 40;
+  --highlight: 255 255 255;
+  --fg: 22 20 32;          /* #161420 */
+  --muted: 84 81 104;      /* #545168 */
+  --faint: 104 101 124;    /* #68657c */
+  --accent: 84 66 214;     /* #5442d6 */
+  --accent-strong: 84 66 214;
+  --accent-fg: 255 255 255;
+  --missing: 196 30 58;    /* #c41e3a */
+  --suspect: 160 94 0;     /* #a05e00 */
+  --restored: 14 122 80;   /* #0e7a50 */
+  --grain-opacity: 0.035;
+  --ambient-opacity: 0.35;
+}
