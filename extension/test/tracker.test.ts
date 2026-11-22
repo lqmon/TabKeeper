@@ -22,6 +22,7 @@ function setup(initialUrls = ["https://a.com"]) {
   const appStatus: StatusResponse = { paused: false, clientId: "x", includeInternalPages: false, includePrivateWindows: false, heartbeatSeconds: 60 };
   const transport: Transport & { fail?: TransportError; down: boolean } = {
     down: false,
+    wsUrl: async () => "ws://127.0.0.1:47653/v1/ws",
     pair: vi.fn(async () => ({ token: TOKEN })),
     status: vi.fn(async () => {
       if (transport.down) throw new TransportError("app_not_running", "down");
@@ -41,6 +42,8 @@ function setup(initialUrls = ["https://a.com"]) {
   };
   const readFavicon = vi.fn(async (pageUrl: string) => `data:image/png;base64,${btoa(new URL(pageUrl).hostname)}`);
   const onHeartbeatChange = vi.fn();
+  const followUps: { fn: () => void; ms: number }[] = [];
+  const onDelivered = vi.fn();
   const tracker = new Tracker({
     store,
     transport,
@@ -48,12 +51,14 @@ function setup(initialUrls = ["https://a.com"]) {
     readFavicon,
     readRecentlyClosed: async () => closed,
     onHeartbeatChange,
+    onDelivered,
+    schedule: (fn, ms) => followUps.push({ fn, ms }),
     extensionVersion: "0.1.0",
     now: () => clock,
     bufferSize: 5,
   });
   return {
-    store, local, session, sent, transport, tracker, readFavicon, appStatus, onHeartbeatChange,
+    store, local, session, sent, transport, tracker, readFavicon, appStatus, onHeartbeatChange, followUps, onDelivered,
     setTabs: (urls: string[], extra: Partial<RawTab> = {}) => (windows = [{ id: 1, focused: true, incognito: false, tabs: urls.map((u, i) => rawTab(i, u, extra)) }]),
     setClosed: (c: ClosedTab[]) => (closed = c),
     tick: (ms: number) => (clock += ms),
@@ -156,6 +161,32 @@ describe("Tracker basics", () => {
     const r = await tracker.handle({ type: "pair", code: "AAAAAA" });
     expect(r.ok).toBe(false);
     expect(!r.ok && r.error).toMatch(/wrong or expired/);
+  });
+});
+
+describe("startup settle follow-ups", () => {
+  it("a new browser session schedules quick follow-up snapshots once", async () => {
+    const { tracker, store, followUps, sent, restartBrowser } = setup();
+    await store.local.set("token", TOKEN);
+    await tracker.send("startup");
+    await tracker.send("heartbeat");
+    expect(followUps.map((f) => f.ms)).toEqual([2000, 5000, 10_000, 20_000]);
+    followUps[0]!.fn();
+    await tracker.send("heartbeat"); // wait for the queued follow-up to finish
+    expect(sent.map((s) => s.trigger)).toEqual(["startup", "heartbeat", "change", "heartbeat"]);
+    restartBrowser();
+    await tracker.send("startup");
+    expect(followUps).toHaveLength(8);
+  });
+
+  it("reports delivery so the live channel can connect", async () => {
+    const { tracker, store, onDelivered, transport } = setup();
+    await store.local.set("token", TOKEN);
+    await tracker.send("change");
+    expect(onDelivered).toHaveBeenCalledTimes(1);
+    transport.down = true;
+    await tracker.send("change");
+    expect(onDelivered).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -5,6 +5,8 @@ import { makeStore, type StorageArea } from "../lib/store";
 import { HttpTransport } from "../lib/transport";
 import { flattenClosed } from "./closed";
 import { makeFaviconReader } from "./favicon";
+import { LiveChannel, type SocketLike } from "../lib/live";
+import { reopenTabs, type TabsApi } from "./reopen";
 import type { RawGroup, RawWindow } from "./snapshot";
 import { Tracker } from "./tracker";
 
@@ -17,6 +19,41 @@ function wrapArea(area: {
   remove(k: string): Promise<void>;
 }): StorageArea {
   return { get: (k) => area.get(k), set: (i) => area.set(i), remove: (k) => area.remove(k) };
+}
+
+const tabsApi: TabsApi = {
+  async createWindow(url) {
+    const w = await browser.windows.create({ url, focused: true });
+    return { windowId: w!.id!, tabId: w!.tabs![0]!.id! };
+  },
+  async lastFocusedWindow() {
+    try {
+      const w = await browser.windows.getLastFocused({ windowTypes: ["normal"] });
+      return w.id ?? null;
+    } catch {
+      return null;
+    }
+  },
+  async createTab({ windowId, url, pinned }) {
+    const t = await browser.tabs.create({ windowId, url, pinned, active: false });
+    return t.id!;
+  },
+  async setPinned(tabId, pinned) {
+    await browser.tabs.update(tabId, { pinned });
+  },
+  sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+};
+
+// Tab groups: Chromium has tabs.group + tabGroups.update. Elsewhere tabs stay ungrouped.
+const chromeLike = browser as unknown as {
+  tabs: { group?(o: { tabIds: number[]; createProperties: { windowId: number } }): Promise<number> };
+  tabGroups?: { update(id: number, p: { title?: string; color?: string }): Promise<unknown> };
+};
+if (chromeLike.tabs.group && chromeLike.tabGroups) {
+  tabsApi.group = async (windowId, tabIds, title, color) => {
+    const id = await chromeLike.tabs.group!({ tabIds, createProperties: { windowId } });
+    await chromeLike.tabGroups!.update(id, { ...(title ? { title } : {}), ...(color ? { color } : {}) });
+  };
 }
 
 function scheduleHeartbeat(seconds: number) {
@@ -45,7 +82,14 @@ export function startBackground(): void {
       includePrivateWindows: (await store.local.get("includePrivateWindows")) ?? false,
     }, Date.now());
   };
+  const live = new LiveChannel({
+    wsUrl: () => transport.wsUrl(),
+    token: () => store.local.get("token"),
+    open: (url) => new WebSocket(url) as unknown as SocketLike,
+    reopen: (tabs, newWindow) => reopenTabs(tabsApi, tabs, newWindow),
+  });
   const tracker = new Tracker({
+    onDelivered: () => void live.ensure(),
     store,
     transport,
     readTabs,
@@ -70,11 +114,16 @@ export function startBackground(): void {
   browser.windows.onRemoved.addListener(changed);
 
   browser.runtime.onStartup.addListener(() => void tracker.send("startup"));
+  // Every service worker start (including wake-ups) tries to reopen the live channel.
+  void live.ensure();
   browser.runtime.onInstalled.addListener(() => void tracker.send("startup"));
 
   void store.local.get("heartbeatSeconds").then((s) => scheduleHeartbeat(s ?? DEFAULT_HEARTBEAT_SECONDS));
   browser.alarms.onAlarm.addListener((a) => {
-    if (a.name === HEARTBEAT_ALARM) void tracker.send("heartbeat");
+    if (a.name === HEARTBEAT_ALARM) {
+      void tracker.send("heartbeat");
+      void live.ensure();
+    }
   });
 
   browser.runtime.onMessage.addListener((msg: unknown, _sender, sendResponse: (r: PopupResponse) => void) => {

@@ -34,6 +34,8 @@ tauri-plugin-notification = "2"
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 tempfile = "3"
+# stdin commands in examples/headless_server.rs
+tokio = { version = "1", features = ["io-std", "io-util"] }
 tokio-tungstenite = "0.27"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 jsonschema = { version = "0.33", default-features = false }

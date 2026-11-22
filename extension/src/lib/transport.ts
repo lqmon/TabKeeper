@@ -30,6 +30,8 @@ export interface Transport {
   status(token: string): Promise<StatusResponse>;
   sendSnapshot(token: string, snapshot: SnapshotPush): Promise<SnapshotAck>;
   setPaused(token: string, paused: boolean): Promise<StatusResponse>;
+  /** ws:// URL of the live channel; throws app_not_running when the app cannot be found. */
+  wsUrl(): Promise<string>;
 }
 
 type FetchFn = typeof fetch;
@@ -109,6 +111,9 @@ export class HttpTransport implements Transport {
   }
   sendSnapshot(token: string, snapshot: SnapshotPush) {
     return this.request<SnapshotAck>("POST", "/v1/snapshot", token, snapshot);
+  }
+  async wsUrl() {
+    return `ws://127.0.0.1:${await this.discover()}/v1/ws`;
   }
   setPaused(token: string, paused: boolean) {
     return this.request<StatusResponse>("POST", "/v1/pause", token, { paused } satisfies PauseRequest);

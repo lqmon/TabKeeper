@@ -5,6 +5,10 @@
 //!
 //! Prints one JSON line `{"port":..,"pairingCode":".."}` once listening, then one JSON line per
 //! server event. Use a throwaway TABKEEPER_DATA_DIR: it writes a real database there.
+//!
+//! Commands on stdin, one per line (the UI's buttons, for tests):
+//!   restore-missing <recovery id>   reopen the missing tabs; prints {"restore": outcome}
+//!   simulate                        simulate a bad restore; prints {"simulated": recovery id}
 
 use std::sync::{Arc, Mutex};
 
@@ -27,6 +31,27 @@ async fn main() {
     tokio::spawn(async move {
         while let Ok(e) = rx.recv().await {
             println!("{}", serde_json::to_string(&e).unwrap());
+        }
+    });
+    let cmd_state = st.clone();
+    tokio::spawn(async move {
+        use tokio::io::AsyncBufReadExt;
+        let mut lines = tokio::io::BufReader::new(tokio::io::stdin()).lines();
+        while let Ok(Some(line)) = lines.next_line().await {
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            match parts.as_slice() {
+                ["restore-missing", id] => {
+                    let req = serde_json::from_value(serde_json::json!({ "what": "missing", "recoveryId": id.parse::<i64>().unwrap_or(0) }))
+                        .unwrap();
+                    let out = server::restore::restore(cmd_state.clone(), req).await;
+                    println!("{}", serde_json::json!({ "restore": out.map_err(|e| e.to_string()).ok() }));
+                }
+                ["simulate"] => {
+                    let id = server::restore::simulate_bad_restore(&cmd_state).map(|v| v.recovery.id).ok();
+                    println!("{}", serde_json::json!({ "simulated": id }));
+                }
+                _ => eprintln!("unknown command"),
+            }
         }
     });
     server::serve(st, listener).await.expect("serve");

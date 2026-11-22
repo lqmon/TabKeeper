@@ -26,10 +26,21 @@ export interface TrackerDeps {
   readRecentlyClosed?(): Promise<ClosedTab[]>;
   /** Called when the app changes the heartbeat interval so the alarm can be re-created. */
   onHeartbeatChange?(seconds: number): void;
+  /** Called after the app accepted a snapshot (used to (re)open the live channel). */
+  onDelivered?(): void;
+  /** Timer for the startup follow-ups; tests pass fake timers through setTimeout. */
+  schedule?(fn: () => void, ms: number): void;
   extensionVersion: string;
   now?: () => number;
   bufferSize?: number;
 }
+
+/**
+ * After a browser restart the session is still being restored for a few seconds. These extra
+ * snapshots let the app see the tab count settle (two identical snapshots in a row) instead of
+ * waiting for its 20 s timeout (decisions.md D13).
+ */
+export const STARTUP_FOLLOW_UPS_MS = [2000, 5000, 10_000, 20_000];
 
 function domainOf(url: string): string | null {
   try {
@@ -119,6 +130,10 @@ export class Tracker {
     if (await this.store.local.get("paused")) return;
 
     const session = await getSessionId(this.store);
+    if (session.isNew) {
+      const schedule = this.deps.schedule ?? ((fn, ms) => setTimeout(fn, ms));
+      for (const ms of STARTUP_FOLLOW_UPS_MS) schedule(() => void this.send("change"), ms);
+    }
     const clientId = await getClientId(this.store);
     const opts = {
       includeInternalPages: (await this.store.local.get("includeInternalPages")) ?? false,
@@ -205,6 +220,7 @@ export class Tracker {
       await this.markAccepted(push, closedSig);
       if (ack.paused) await this.store.local.set("paused", true);
       await this.store.local.set("lastResult", { at: this.now(), state: "paired", tabCount });
+      this.deps.onDelivered?.();
     } catch (e) {
       const kind = e instanceof TransportError ? e.kind : "rejected";
       if (kind === "app_not_running" || kind === "unauthorized") {
