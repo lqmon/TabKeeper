@@ -11,21 +11,21 @@ Runs on Windows, macOS and Linux. Everything stays on your machine.
 
 More: [light theme](docs/screenshots/timeline-light.jpg), [after "Bring them back"](docs/screenshots/recovery-done-light.jpg), [compare](docs/screenshots/compare-light.jpg), [search](docs/screenshots/palette.jpg), [settings](docs/screenshots/settings-light.jpg), [onboarding](docs/screenshots/onboarding.jpg), [tray popover](docs/screenshots/tray-light.jpg). Screenshots are from the web harness with seeded data.
 
-## Project status
+## Status
 
-TabKeeper is being built in phases. This README describes the finished v1; anything below that does not work yet is listed here.
+Version 0.1 (v1) is feature-complete: tab tracking with an offline buffer, recovery after a bad restart with one-click reopening, the timeline UI with search and compare, running apps, tray, shortcuts, export/import, and installers built by CI for macOS, Windows and Linux.
 
-| Works now (Phases 1 to 5) | Not built yet |
+What has been verified, and how:
+
+| Area | Verified by |
 | --- | --- |
-| Extension pairs with the app and sends a snapshot on every tab change (debounced), on a heartbeat, and at browser startup | Installers, releases and CI (Phase 6) |
-| If the app is closed, the extension keeps up to 20 snapshots and sends them when the app is back | |
-| After a browser restart, the app compares what came back with what you had, notifies you, and shows the missing tabs | |
-| "Bring them back" reopens them through the extension (same windows, pinned tabs, tab groups) or, if the extension isn't connected, through your OS | |
-| Timeline with scrubber, compare, search across all history, settings, first-run onboarding, dark and light themes | |
-| Excluded sites, private-window filtering, query-string stripping, retention and daily pruning; pause kept in sync | |
-| Running apps recorded with snapshots and relaunchable; tray icon with popover (macOS, Windows) or menu (Linux); global shortcuts; open at login; export, import and delete all | |
-
-Tested on macOS with Chromium (automated end-to-end tests, including a real browser restart that loses 4 of 7 tabs and gets them back through the extension). Not yet tested by hand in Firefox, Edge, Brave, Arc or Opera, or on Windows and Linux. See [Manual test checklist](#manual-test-checklist).
+| Protocol, storage, recovery engine, retention, exclusions, export/import | Rust and TypeScript unit and integration tests (`pnpm test`), on macOS locally and on all three OSes in CI |
+| The 7-tabs-close-the-browser-3-come-back scenario | An end-to-end test that pairs the real extension in Chromium, restarts the browser profile with 3 of 7 tabs, and reopens the missing 4 through the extension |
+| UI in both themes, small windows, 150% scale, reduced motion | Playwright screenshot pass on the web harness |
+| No outbound network, loopback only, no URLs in logs | `pnpm check:privacy` (static) and an end-to-end log check |
+| macOS installer | Built and launched locally (`pnpm build`) |
+| Windows and Linux installers | Built by CI only; Windows and Linux app adapters type-checked from macOS and built by CI, not run on real hardware yet |
+| Firefox, Edge, Brave, Arc, Opera; tray clicks; global shortcuts; open at login | Not yet tested by hand; see the [manual test checklist](#manual-test-checklist) |
 
 ## How it works
 
@@ -52,26 +52,26 @@ Tested on macOS with Chromium (automated end-to-end tests, including a real brow
 | Firefox | Supported |
 | Safari | Planned, macOS only |
 
-## Install (from a release)
+## Install (from a build)
 
-There are no releases yet; run from source (below). Once releases exist:
+There is no published release yet. Every CI run on `main` produces installers and extension zips as downloadable artifacts (Actions → CI → a run → Artifacts); releases will attach the same files (see [`docs/release.md`](docs/release.md)).
 
-1. Download the installer for your OS from the Releases page: `.dmg` (macOS), `.msi` or `.exe` (Windows), `.AppImage` or `.deb` (Linux).
+1. Download the installer for your OS: `.dmg` (macOS), `.msi` or `-setup.exe` (Windows), `.AppImage` or `.deb` (Linux), and `tabkeeper-extension-<version>-chrome.zip` or `-firefox.zip`.
 2. Start TabKeeper. The first-run screen walks you through the rest.
 3. Install the extension (see below) and enter the pairing code the app shows.
 
-Builds are unsigned for now, so your OS may warn you on first launch. On macOS, right-click the app and choose Open. On Windows, choose "More info" then "Run anyway".
+Builds are unsigned for now, so your OS may warn you on first launch. On macOS, right-click the app and choose Open. On Windows, choose "More info" then "Run anyway". The Windows installer downloads the WebView2 runtime if it is missing (Windows 10 and 11 usually have it); the app itself never goes online.
 
 ### Install the extension
 
 **Chrome, Edge, Brave, Arc, Opera**
 1. Open `chrome://extensions` (`edge://extensions` in Edge).
 2. Turn on Developer mode.
-3. Click "Load unpacked" and select `extension/.output/chrome-mv3`.
+3. Click "Load unpacked" and select `extension/.output/chrome-mv3` (from source) or the folder you unzipped `tabkeeper-extension-<version>-chrome.zip` into.
 
 **Firefox** (115 or newer)
 1. Open `about:debugging#/runtime/this-firefox`.
-2. Click "Load Temporary Add-on" and select `extension/.output/firefox-mv3/manifest.json`.
+2. Click "Load Temporary Add-on" and select `extension/.output/firefox-mv3/manifest.json` (from source) or `tabkeeper-extension-<version>-firefox.zip` itself.
 3. Open the TabKeeper popup. If it shows "Allow access to 127.0.0.1", click it: Firefox may not grant an MV3 extension's host permissions at install time.
 4. Temporary add-ons are removed when Firefox closes. A signed build is needed for permanent install.
 
@@ -85,7 +85,7 @@ Builds are unsigned for now, so your OS may warn you on first launch. On macOS, 
 
 ### Prerequisites
 
-- Node.js 20 or newer and pnpm 9 (`npm install -g pnpm@9`; recent Node versions no longer ship `corepack`)
+- Node.js 24 (or 22.18 or newer) and pnpm 9 (`npm install -g pnpm@9`; recent Node versions no longer ship `corepack`). Some scripts and tests run TypeScript files directly with Node and use `node:sqlite`, which needs these versions.
 - Rust (stable), installed with [rustup](https://rustup.rs) (or `brew install rustup && rustup default stable` on macOS)
 - Tauri 2 system dependencies for your OS:
 
@@ -122,6 +122,12 @@ pnpm dev
 
 Then load the extension as described above and pair it.
 
+To run the browser end-to-end tests and the screenshot pass, install Playwright's Chromium once:
+
+```bash
+pnpm --filter @tabkeeper/extension exec playwright install chromium
+```
+
 ### Try the UI without the desktop shell
 
 ```bash
@@ -139,19 +145,20 @@ The same "Simulate bad restore" button appears in debug builds of the desktop ap
 | `pnpm dev` | Run the desktop app in development mode |
 | `pnpm dev:web` | Run the UI in a browser with mock data |
 | `pnpm build:ext` | Build the extension for Chrome and Firefox |
-| `pnpm build` | Build installers for your current OS |
+| `pnpm package:ext` | Zip the built extension for both browsers (`extension/.output/*.zip`) |
+| `pnpm build` | Build installers for your current OS (release build, a few minutes) |
 | `pnpm test` | Run all tests (TypeScript with Vitest, then Rust with `cargo test`) |
-| `pnpm lint` | ESLint, `tsc`, `cargo fmt --check` and `cargo clippy -D warnings` |
+| `pnpm lint` | ESLint, `tsc`, `cargo fmt --check`, `cargo clippy -D warnings` and the privacy check |
+| `pnpm check:privacy` | Fails if any network client, non-loopback address, network API in the UI, or URL/title in logs appears (see `scripts/check-privacy.mjs`) |
 | `pnpm --filter @tabkeeper/desktop screenshots` | Playwright pass over every screen in both themes, a 720x520 window, 150% scale and reduced motion, on the web harness; fails on any console error. PNGs go to `apps/desktop/test-results/screens/` |
-| `pnpm --filter @tabkeeper/extension test:e2e` | Build the Chrome extension and the headless server, load the extension into Playwright's Chromium, pair it and check snapshots land in SQLite. Needs `npx playwright install chromium` once. |
+| `pnpm --filter @tabkeeper/extension test:e2e` | Build the Chrome extension and the headless server, load the extension into Playwright's Chromium, pair it, check snapshots land in SQLite, and run the browser-restart recovery scenario |
 
-Installers are written to `apps/desktop/src-tauri/target/release/bundle/`.
+Installers are written to `apps/desktop/src-tauri/target/release/bundle/` (`dmg/` and `macos/` on macOS, `msi/` and `nsis/` on Windows, `deb/` and `appimage/` on Linux).
 
 Development helpers:
 
 - `cargo run --manifest-path apps/desktop/src-tauri/Cargo.toml --example list_apps` prints the running apps TabKeeper would record on this machine.
 - `node apps/desktop/scripts/render-tray-icons.mjs` re-renders the tray icons from their SVG source.
-
 - `TABKEEPER_DATA_DIR=/some/dir pnpm dev` keeps the app's database out of your real data directory.
 - `TABKEEPER_DATA_DIR=/tmp/tk cargo run --manifest-path apps/desktop/src-tauri/Cargo.toml --example headless_server` runs only the loopback server (no window) and prints the pairing code, which is handy when working on the extension.
 - `TABKEEPER_LOG=debug` raises the log level. Logs never include URLs or titles at the default `info` level.
@@ -188,7 +195,7 @@ Development helpers:
 
 ## Privacy
 
-- Your history is stored only on your computer. TabKeeper makes no outbound network requests, and has no analytics or crash reporting.
+- Your history is stored only on your computer. TabKeeper makes no outbound network requests, has no analytics or crash reporting, and does not check for updates. `pnpm check:privacy` enforces this in every CI run (no HTTP client in the app's dependencies on any desktop OS, no network API in the UI, the extension limited to 127.0.0.1).
 - The extension talks to the app over `127.0.0.1` only, using a token created when you pair.
 - Browsing history is sensitive. Anyone with access to your user account can read the database, so consider using full-disk encryption.
 - "Delete all data" in Settings removes the database, its journal files and the favicon cache, and forgets paired browsers (they need to pair again).
@@ -220,7 +227,7 @@ Where the data lives:
 
 ## Manual test checklist
 
-Automated tests cover the logic and an end-to-end run in Playwright's Chromium on macOS. These need a person and a real browser. Use a throwaway profile, and run the app with `TABKEEPER_DATA_DIR=/tmp/tk pnpm dev` if you don't want to touch your real history.
+Automated tests cover the logic, the UI in a browser, and end-to-end runs in Playwright's Chromium (macOS locally, Linux in CI). These need a person, a real browser and, for the last groups, each OS. Run them on the installers before a release ([`docs/release.md`](docs/release.md)). Use a throwaway profile, and run the app with `TABKEEPER_DATA_DIR=/tmp/tk pnpm dev` if you don't want to touch your real history.
 
 **Each browser (Chrome, Edge, Brave, Arc, Opera, Firefox)**
 - [ ] Load the extension, pair it with the code from the app. Popup says "Connected".
@@ -228,7 +235,7 @@ Automated tests cover the logic and an end-to-end run in Playwright's Chromium o
 - [ ] Favicons show in the app for normal sites. (Playwright's Chromium does not fetch favicons, so this is not covered automatically.)
 - [ ] Quit the app, open another tab, check the popup says "App not running" and "1 snapshot is saved here". Start the app, click "Snapshot now": the buffered snapshot appears.
 - [ ] Pause in the popup: the app shows "Resume tracking". Resume in the app: within one heartbeat (60 s) the popup shows "Connected" again.
-- [ ] Close a tab, then check `recently_closed` in the database (UI arrives in Phase 4).
+- [ ] Close a tab: it shows under "Recently closed" in the app's sidebar.
 - [ ] Firefox only: if the popup shows "Allow access to 127.0.0.1", click it and pairing should then work.
 - [ ] Private window: with defaults, a private window's tabs never appear in the app.
 
@@ -277,13 +284,15 @@ Automated tests cover the logic and an end-to-end run in Playwright's Chromium o
 ## Project layout
 
 ```
-extension/            Browser extension (Chrome MV3 and Firefox)
-apps/desktop/         Tauri app: React UI in src/, Rust core in src-tauri/
+extension/            Browser extension (Chrome MV3 and Firefox), with Playwright e2e tests in e2e/
+apps/desktop/         Tauri app: React UI in src/, Rust core in src-tauri/, screenshot pass in e2e/
 packages/shared/      Protocol JSON schema (source of truth), TS types, test fixtures
-docs/                 Architecture notes, protocol, decisions, screenshots
+scripts/              check-privacy.mjs
+docs/                 Architecture, protocol, decisions, release checklist, screenshots
+.github/workflows/    CI: lint, test and build on Linux, Windows and macOS
 ```
 
-Architecture details are in `docs/architecture.md`, the extension-to-app protocol in `docs/protocol.md`, and the reasons behind major choices in `docs/decisions.md`.
+Architecture details are in [`docs/architecture.md`](docs/architecture.md), the extension-to-app protocol in [`docs/protocol.md`](docs/protocol.md), the reasons behind major choices in [`docs/decisions.md`](docs/decisions.md), and how to cut a release in [`docs/release.md`](docs/release.md).
 
 ## Tech
 
@@ -291,7 +300,7 @@ Tauri 2, Rust, SQLite (FTS5 for search), React, TypeScript, Tailwind CSS, Framer
 
 ## Contributing
 
-Open an issue before starting large changes. Before sending a pull request, run `pnpm lint` and `pnpm test`. Changes to the recovery logic need a test.
+Open an issue before starting large changes. Before sending a pull request, run `pnpm lint` and `pnpm test` (CI runs both on all three OSes, plus the browser tests on Linux). Changes to the recovery logic need a test; changes to the protocol start in the JSON schema.
 
 ## License
 
