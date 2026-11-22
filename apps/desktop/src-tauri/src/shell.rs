@@ -308,6 +308,6 @@ mod tests {
         assert_eq!((x, y), (1552.0, 494.0));
         // Second monitor to the left.
         let (x, _) = popover_position(-100.0, 0.0, 20.0, 20.0, 360.0, 540.0, (-1920.0, 0.0, 1920.0, 1080.0));
-        assert_eq!(x, -268.0);
+        assert_eq!(x, -368.0, "clamped so the whole popover stays on the left monitor");
     }
 }
