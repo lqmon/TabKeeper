@@ -1,0 +1,12 @@
+{
+  "protocol": 1,
+  "clientId": "client-abc12345",
+  "browser": "unknown",
+  "browserSessionId": "sess-bbbb2222",
+  "trigger": "startup",
+  "capturedAt": 0,
+  "buffered": true,
+  "closing": false,
+  "windows": [],
+  "tabs": []
+}

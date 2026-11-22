@@ -1,0 +1,126 @@
+{
+  "protocol": 1,
+  "clientId": "client-abc12345",
+  "browser": "chrome",
+  "browserSessionId": "sess-aaaa1111",
+  "trigger": "change",
+  "capturedAt": 1763800000000,
+  "buffered": false,
+  "closing": false,
+  "windows": [
+    {
+      "id": 1,
+      "order": 0,
+      "focused": true,
+      "incognito": false
+    },
+    {
+      "id": 2,
+      "order": 1,
+      "focused": false,
+      "incognito": false
+    }
+  ],
+  "tabs": [
+    {
+      "windowId": 1,
+      "index": 0,
+      "url": "https://mail.example.com/inbox",
+      "title": "Inbox",
+      "active": false,
+      "pinned": true,
+      "groupId": null,
+      "groupTitle": null,
+      "groupColor": null,
+      "discarded": false,
+      "status": "complete",
+      "broken": false
+    },
+    {
+      "windowId": 1,
+      "index": 1,
+      "url": "https://github.com/tauri-apps/tauri?utm_source=x",
+      "title": "tauri-apps/tauri",
+      "active": true,
+      "pinned": false,
+      "groupId": 7,
+      "groupTitle": "Work",
+      "groupColor": "blue",
+      "discarded": false,
+      "status": "complete",
+      "broken": false
+    },
+    {
+      "windowId": 1,
+      "index": 2,
+      "url": "https://docs.rs/rusqlite/latest/rusqlite/",
+      "title": "rusqlite - Rust",
+      "active": false,
+      "pinned": false,
+      "groupId": 7,
+      "groupTitle": "Work",
+      "groupColor": "blue",
+      "discarded": true,
+      "status": "unloaded",
+      "broken": false
+    },
+    {
+      "windowId": 1,
+      "index": 3,
+      "url": "https://news.ycombinator.com/",
+      "title": "Hacker News",
+      "active": false,
+      "pinned": false,
+      "discarded": false,
+      "status": "complete",
+      "broken": false
+    },
+    {
+      "windowId": 2,
+      "index": 0,
+      "url": "https://en.wikipedia.org/wiki/Time_machine#History",
+      "title": "Time machine - Wikipedia",
+      "active": true,
+      "pinned": false,
+      "discarded": false,
+      "status": "complete",
+      "broken": false
+    },
+    {
+      "windowId": 2,
+      "index": 1,
+      "url": "https://example.org/a",
+      "title": "Example A",
+      "active": false,
+      "pinned": false,
+      "discarded": false,
+      "status": "loading",
+      "broken": false
+    },
+    {
+      "windowId": 2,
+      "index": 2,
+      "url": "https://example.org/a",
+      "title": "Example A (again)",
+      "active": false,
+      "pinned": false,
+      "discarded": false,
+      "status": "complete",
+      "broken": false
+    }
+  ],
+  "favicons": [
+    {
+      "domain": "github.com",
+      "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    }
+  ],
+  "recentlyClosed": [
+    {
+      "url": "https://example.net/closed",
+      "title": "Closed one",
+      "closedAt": 1763799990000
+    }
+  ],
+  "extra": true
+}

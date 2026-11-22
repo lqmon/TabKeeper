@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "tabkeeper://protocol/v1",
+  "title": "TabKeeper extension-to-app protocol, version 1",
+  "description": "Source of truth for messages between the browser extension and the desktop app. See docs/protocol.md. Limits here must match packages/shared/src/limits.ts and src-tauri/src/protocol.rs.",
+  "$defs": {
+    "Browser": {
+      "enum": ["chrome", "edge", "brave", "firefox", "arc", "opera", "safari", "unknown"]
+    },
+    "Trigger": { "enum": ["heartbeat", "change", "startup", "manual"] },
+    "ClientId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" },
+    "SessionId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" },
+    "Url": { "type": "string", "minLength": 1, "maxLength": 32768 },
+    "Title": { "type": "string", "maxLength": 4096 },
+    "TimestampMs": { "type": "integer", "minimum": 0 },
+    "GroupColor": {
+      "enum": ["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"]
+    },
+    "Window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "order", "focused", "incognito"],
+      "properties": {
+        "id": { "type": "integer" },
+        "order": { "type": "integer", "minimum": 0 },
+        "focused": { "type": "boolean" },
+        "incognito": { "type": "boolean" }
+      }
+    },
+    "Tab": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["windowId", "index", "url", "title", "active", "pinned", "discarded", "status", "broken"],
+      "properties": {
+        "windowId": { "type": "integer" },
+        "index": { "type": "integer", "minimum": 0 },
+        "url": { "$ref": "#/$defs/Url" },
+        "title": { "$ref": "#/$defs/Title" },
+        "active": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "groupId": { "type": ["integer", "null"] },
+        "groupTitle": { "type": ["string", "null"], "maxLength": 256 },
+        "groupColor": { "oneOf": [{ "$ref": "#/$defs/GroupColor" }, { "type": "null" }] },
+        "discarded": { "type": "boolean" },
+        "status": { "enum": ["loading", "complete", "unloaded"] },
+        "broken": { "type": "boolean" }
+      }
+    },
+    "Favicon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["domain", "dataUrl"],
+      "properties": {
+        "domain": { "type": "string", "minLength": 1, "maxLength": 253 },
+        "dataUrl": { "type": "string", "pattern": "^data:image/(png|x-icon|vnd\\.microsoft\\.icon|svg\\+xml|jpeg|webp|gif);base64,", "maxLength": 65536 }
+      }
+    },
+    "ClosedTab": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "title", "closedAt"],
+      "properties": {
+        "url": { "$ref": "#/$defs/Url" },
+        "title": { "$ref": "#/$defs/Title" },
+        "closedAt": { "$ref": "#/$defs/TimestampMs" }
+      }
+    },
+    "HelloResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["app", "protocol", "version"],
+      "properties": {
+        "app": { "const": "tabkeeper" },
+        "protocol": { "const": 1 },
+        "version": { "type": "string" }
+      }
+    },
+    "PairRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "clientId", "browser", "extensionVersion"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Za-z0-9]{6}$" },
+        "clientId": { "$ref": "#/$defs/ClientId" },
+        "browser": { "$ref": "#/$defs/Browser" },
+        "extensionVersion": { "type": "string", "maxLength": 32 }
+      }
+    },
+    "PairResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["token"],
+      "properties": {
+        "token": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "SnapshotPush": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol", "clientId", "browser", "browserSessionId", "trigger", "capturedAt", "buffered", "closing", "windows", "tabs"],
+      "properties": {
+        "protocol": { "const": 1 },
+        "clientId": { "$ref": "#/$defs/ClientId" },
+        "browser": { "$ref": "#/$defs/Browser" },
+        "browserSessionId": { "$ref": "#/$defs/SessionId" },
+        "trigger": { "$ref": "#/$defs/Trigger" },
+        "capturedAt": { "$ref": "#/$defs/TimestampMs" },
+        "buffered": { "type": "boolean", "description": "True when the snapshot sat in the extension's offline buffer before being sent." },
+        "closing": { "type": "boolean", "description": "True when the debounce window included tabs removed because their window was closing. Never used as a recovery baseline (decisions.md D7)." },
+        "windows": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/Window" } },
+        "tabs": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/Tab" } },
+        "favicons": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/Favicon" } },
+        "recentlyClosed": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/ClosedTab" } }
+      }
+    },
+    "SnapshotAck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["snapshotId", "deduped", "paused"],
+      "properties": {
+        "snapshotId": { "type": ["integer", "null"], "description": "Null when tracking is paused and nothing was stored." },
+        "deduped": { "type": "boolean" },
+        "paused": { "type": "boolean" }
+      }
+    },
+    "ErrorResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error"],
+      "properties": {
+        "error": { "enum": ["unauthorized", "forbidden_origin", "forbidden_host", "bad_request", "too_large", "rate_limited", "bad_pairing_code", "internal"] },
+        "detail": { "type": "string" }
+      }
+    }
+  }
+}

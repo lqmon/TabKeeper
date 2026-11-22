@@ -1,0 +1,24 @@
+{
+  "name": "tabkeeper",
+  "private": true,
+  "packageManager": "pnpm@9.15.9",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "pnpm --filter @tabkeeper/desktop tauri dev",
+    "dev:web": "pnpm --filter @tabkeeper/desktop dev:web",
+    "build:ext": "pnpm --filter @tabkeeper/extension build:all",
+    "build": "pnpm --filter @tabkeeper/desktop tauri build",
+    "test": "pnpm -r --if-present test && pnpm test:rust",
+    "test:rust": "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
+    "lint": "pnpm -r --if-present typecheck && eslint . && pnpm lint:rust",
+    "lint:rust": "cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check && cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "globals": "^16.0.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.0"
+  }
+}

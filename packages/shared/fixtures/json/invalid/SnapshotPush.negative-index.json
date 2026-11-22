@@ -1,0 +1,53 @@
+{
+  "protocol": 1,
+  "clientId": "client-abc12345",
+  "browser": "chrome",
+  "browserSessionId": "sess-aaaa1111",
+  "trigger": "change",
+  "capturedAt": 1763800000000,
+  "buffered": false,
+  "closing": false,
+  "windows": [
+    {
+      "id": 1,
+      "order": 0,
+      "focused": true,
+      "incognito": false
+    },
+    {
+      "id": 2,
+      "order": 1,
+      "focused": false,
+      "incognito": false
+    }
+  ],
+  "tabs": [
+    {
+      "windowId": 1,
+      "index": -1,
+      "url": "https://mail.example.com/inbox",
+      "title": "Inbox",
+      "active": false,
+      "pinned": true,
+      "groupId": null,
+      "groupTitle": null,
+      "groupColor": null,
+      "discarded": false,
+      "status": "complete",
+      "broken": false
+    }
+  ],
+  "favicons": [
+    {
+      "domain": "github.com",
+      "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+    }
+  ],
+  "recentlyClosed": [
+    {
+      "url": "https://example.net/closed",
+      "title": "Closed one",
+      "closedAt": 1763799990000
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+// Hand-written mirror of schema/protocol.schema.json. Tests validate fixtures typed with these
+// interfaces against the schema, so a field added here but not in the schema (or vice versa) fails.
+
+export type Browser = "chrome" | "edge" | "brave" | "firefox" | "arc" | "opera" | "safari" | "unknown";
+export type Trigger = "heartbeat" | "change" | "startup" | "manual";
+export type GroupColor = "grey" | "blue" | "red" | "yellow" | "green" | "pink" | "purple" | "cyan" | "orange";
+export type TabStatus = "loading" | "complete" | "unloaded";
+
+export interface WindowInfo {
+  id: number;
+  order: number;
+  focused: boolean;
+  incognito: boolean;
+}
+
+export interface TabInfo {
+  windowId: number;
+  index: number;
+  url: string;
+  title: string;
+  active: boolean;
+  pinned: boolean;
+  groupId?: number | null;
+  groupTitle?: string | null;
+  groupColor?: GroupColor | null;
+  discarded: boolean;
+  status: TabStatus;
+  broken: boolean;
+}
+
+export interface Favicon {
+  domain: string;
+  dataUrl: string;
+}
+
+export interface ClosedTab {
+  url: string;
+  title: string;
+  closedAt: number;
+}
+
+export interface HelloResponse {
+  app: "tabkeeper";
+  protocol: 1;
+  version: string;
+}
+
+export interface PairRequest {
+  code: string;
+  clientId: string;
+  browser: Browser;
+  extensionVersion: string;
+}
+
+export interface PairResponse {
+  token: string;
+}
+
+export interface SnapshotPush {
+  protocol: 1;
+  clientId: string;
+  browser: Browser;
+  browserSessionId: string;
+  trigger: Trigger;
+  capturedAt: number;
+  buffered: boolean;
+  closing: boolean;
+  windows: WindowInfo[];
+  tabs: TabInfo[];
+  favicons?: Favicon[];
+  recentlyClosed?: ClosedTab[];
+}
+
+export interface SnapshotAck {
+  snapshotId: number | null;
+  deduped: boolean;
+  paused: boolean;
+}
+
+export type ErrorCode =
+  | "unauthorized"
+  | "forbidden_origin"
+  | "forbidden_host"
+  | "bad_request"
+  | "too_large"
+  | "rate_limited"
+  | "bad_pairing_code"
+  | "internal";
+
+export interface ErrorResponse {
+  error: ErrorCode;
+  detail?: string;
+}
