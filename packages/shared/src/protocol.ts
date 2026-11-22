@@ -68,6 +68,7 @@ export interface SnapshotPush {
   windows: WindowInfo[];
   tabs: TabInfo[];
   favicons?: Favicon[];
+  /** Omitted when unchanged since the last accepted snapshot. */
   recentlyClosed?: ClosedTab[];
 }
 
@@ -80,6 +81,13 @@ export interface SnapshotAck {
 export interface StatusResponse {
   paused: boolean;
   clientId: string;
+  includeInternalPages: boolean;
+  includePrivateWindows: boolean;
+  heartbeatSeconds: number;
+}
+
+export interface PauseRequest {
+  paused: boolean;
 }
 
 export type ErrorCode =

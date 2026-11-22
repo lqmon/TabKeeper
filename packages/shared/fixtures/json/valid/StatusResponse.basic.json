@@ -1,4 +1,7 @@
 {
   "paused": false,
-  "clientId": "client-abc12345"
+  "clientId": "client-abc12345",
+  "includeInternalPages": false,
+  "includePrivateWindows": true,
+  "heartbeatSeconds": 60
 }

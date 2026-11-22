@@ -1,10 +1,14 @@
-//! Pure logic with no I/O beyond what each module documents. Everything here is unit-tested
-//! without a database or a server.
+//! Logic with no database or network access: normalization, hashing, patterns, retention rules.
+//! `paths` touches the filesystem and `scheduler` drives periodic jobs; everything else is pure.
 
 pub mod favicon;
 pub mod hash;
 pub mod normalize;
 pub mod paths;
+pub mod patterns;
+pub mod policy;
+pub mod prune;
+pub mod scheduler;
 
 /// Milliseconds since the Unix epoch, UTC (decisions.md D9).
 pub fn now_ms() -> i64 {

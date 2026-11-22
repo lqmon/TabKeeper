@@ -3667,6 +3667,7 @@ dependencies = [
  "http-body-util",
  "jsonschema",
  "rand",
+ "regex",
  "rusqlite",
  "serde",
  "serde_json",

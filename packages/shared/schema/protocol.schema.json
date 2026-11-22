@@ -322,7 +322,8 @@
           "maxItems": 100,
           "items": {
             "$ref": "#/$defs/ClosedTab"
-          }
+          },
+          "description": "Browser's recently closed tabs, newest first. Omitted when unchanged since the last accepted snapshot; an empty array means the list is now empty."
         }
       }
     },
@@ -353,9 +354,13 @@
     "StatusResponse": {
       "type": "object",
       "additionalProperties": false,
+      "description": "Settings the extension must follow, owned by the app. Fetched on every heartbeat.",
       "required": [
         "paused",
-        "clientId"
+        "clientId",
+        "includeInternalPages",
+        "includePrivateWindows",
+        "heartbeatSeconds"
       ],
       "properties": {
         "paused": {
@@ -363,6 +368,29 @@
         },
         "clientId": {
           "$ref": "#/$defs/ClientId"
+        },
+        "includeInternalPages": {
+          "type": "boolean"
+        },
+        "includePrivateWindows": {
+          "type": "boolean"
+        },
+        "heartbeatSeconds": {
+          "type": "integer",
+          "minimum": 30,
+          "maximum": 3600
+        }
+      }
+    },
+    "PauseRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "paused"
+      ],
+      "properties": {
+        "paused": {
+          "type": "boolean"
         }
       }
     },

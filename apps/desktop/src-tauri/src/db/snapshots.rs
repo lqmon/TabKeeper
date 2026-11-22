@@ -160,6 +160,10 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
     let hash = hash_of(&tabs);
     let tx = conn.transaction()?;
 
+    if let Some(list) = &push.recently_closed {
+        super::recently_closed::replace(&tx, &push.client_id, list, now)?;
+    }
+
     let latest: Option<(i64, String, String, i64)> = tx
         .query_row(
             "SELECT id, browser_session_id, content_hash, created_at FROM snapshot
@@ -447,7 +451,7 @@ pub mod tests {
             }],
             tabs: urls.iter().enumerate().map(|(i, u)| tab(1, i as u32, u)).collect(),
             favicons: vec![],
-            recently_closed: vec![],
+            recently_closed: None,
         }
     }
 
@@ -656,6 +660,31 @@ pub mod tests {
             ["https://first.com", "https://second.com", "https://unlisted.com"]
         );
         assert_eq!(get(&db.conn, o.snapshot_id).unwrap().unwrap().window_count, 3);
+    }
+
+    #[test]
+    fn recently_closed_replaced_only_when_sent() {
+        let mut db = Db::open_in_memory().unwrap();
+        let closed = |u: &str, at: i64| ClosedTab {
+            url: u.into(),
+            title: u.into(),
+            closed_at: at,
+        };
+        let mut p = push("sess-aaaa1111", 1000, &["https://a.com"]);
+        p.recently_closed = Some(vec![closed("https://x.com", 900), closed("https://y.com", 950)]);
+        ingest(&mut db.conn, &p, 1000).unwrap();
+        // Deduped snapshot without the list: list unchanged.
+        ingest(&mut db.conn, &push("sess-aaaa1111", 2000, &["https://a.com"]), 2000).unwrap();
+        let rows = crate::db::recently_closed::list(&db.conn, 10).unwrap();
+        assert_eq!(
+            rows.iter().map(|r| r.url.as_str()).collect::<Vec<_>>(),
+            ["https://y.com", "https://x.com"]
+        );
+        // Empty list clears it, even on a deduped snapshot.
+        let mut p = push("sess-aaaa1111", 3000, &["https://a.com"]);
+        p.recently_closed = Some(vec![]);
+        assert!(ingest(&mut db.conn, &p, 3000).unwrap().deduped);
+        assert!(crate::db::recently_closed::list(&db.conn, 10).unwrap().is_empty());
     }
 
     #[test]

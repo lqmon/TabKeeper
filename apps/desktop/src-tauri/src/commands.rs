@@ -6,8 +6,10 @@ use std::sync::atomic::Ordering;
 use serde::Serialize;
 use tauri::State;
 
-use crate::db::{clients, settings, snapshots};
+use crate::core::now_ms;
+use crate::db::{clients, prune, recently_closed, settings, snapshots};
 use crate::server::pairing::PairingCode;
+use crate::server::ServerEvent;
 use crate::AppState;
 
 type CmdResult<T> = Result<T, String>;
@@ -56,12 +58,53 @@ pub fn rotate_pairing_code(state: State<'_, AppState>) -> PairingCode {
 
 #[tauri::command]
 pub fn set_paused(state: State<'_, AppState>, paused: bool) -> CmdResult<bool> {
-    let db = state.db.lock().unwrap();
-    let mut s = settings::load(&db.conn).map_err(err)?;
-    s.paused = paused;
-    settings::save(&db.conn, &s).map_err(err)?;
-    tracing::info!(paused, "tracking pause changed");
+    crate::server::set_paused(&state.server, paused).map_err(err)?;
     Ok(paused)
+}
+
+#[tauri::command]
+pub fn get_settings(state: State<'_, AppState>) -> CmdResult<settings::Settings> {
+    settings::load(&state.db.lock().unwrap().conn).map_err(err)
+}
+
+/// Saves validated settings. `paused` goes through `set_paused` so its event fires.
+#[tauri::command]
+pub fn update_settings(state: State<'_, AppState>, settings: settings::Settings) -> CmdResult<settings::Settings> {
+    settings.validate()?;
+    let paused_changed = {
+        let db = state.db.lock().unwrap();
+        let old = settings::load(&db.conn).map_err(err)?;
+        settings::save(&db.conn, &settings).map_err(err)?;
+        old.paused != settings.paused
+    };
+    if paused_changed {
+        crate::server::set_paused(&state.server, settings.paused).map_err(err)?;
+    }
+    let _ = state.server.events.send(ServerEvent::SettingsChanged);
+    Ok(settings)
+}
+
+/// "This is what would be deleted" for the retention settings, before saving them.
+#[tauri::command]
+pub fn prune_preview(
+    state: State<'_, AppState>,
+    retention_days: u32,
+    max_snapshots: u32,
+) -> CmdResult<prune::PruneReport> {
+    let db = state.db.lock().unwrap();
+    prune::preview(&db.conn, retention_days, max_snapshots, now_ms()).map_err(err)
+}
+
+#[tauri::command]
+pub fn prune_now(state: State<'_, AppState>) -> CmdResult<prune::PruneReport> {
+    let mut db = state.db.lock().unwrap();
+    let s = settings::load(&db.conn).map_err(err)?;
+    prune::prune(&mut db.conn, s.retention_days, s.max_snapshots, now_ms()).map_err(err)
+}
+
+#[tauri::command]
+pub fn recently_closed(state: State<'_, AppState>) -> CmdResult<Vec<recently_closed::ClosedRow>> {
+    recently_closed::list(&state.db.lock().unwrap().conn, 100).map_err(err)
 }
 
 #[tauri::command]

@@ -9,6 +9,7 @@ import type {
   PairResponse,
   SnapshotAck,
   SnapshotPush,
+  PauseRequest,
   StatusResponse,
 } from "../src/protocol.ts";
 
@@ -41,6 +42,12 @@ const seven: SnapshotPush = {
   recentlyClosed: [{ url: "https://example.net/closed", title: "Closed one", closedAt: 1763799990000 }],
 };
 
+// Favicons omitted: Rust drops an empty favicon list when re-serializing, so [] would not round-trip.
+function sevenNoFaviconsRef(): SnapshotPush {
+  const { favicons: _omit, ...rest } = seven;
+  return rest;
+}
+
 export const valid = {
   "HelloResponse.basic": { app: "tabkeeper", protocol: 1, version: "0.1.0" } satisfies HelloResponse,
   "PairRequest.basic": { code: "K7MXQ4", clientId: "client-abc12345", browser: "firefox", extensionVersion: "0.1.0" } satisfies PairRequest,
@@ -60,7 +67,9 @@ export const valid = {
   } satisfies SnapshotPush,
   "SnapshotAck.stored": { snapshotId: 42, deduped: false, paused: false } satisfies SnapshotAck,
   "SnapshotAck.paused": { snapshotId: null, deduped: false, paused: true } satisfies SnapshotAck,
-  "StatusResponse.basic": { paused: false, clientId: "client-abc12345" } satisfies StatusResponse,
+  "StatusResponse.basic": { paused: false, clientId: "client-abc12345", includeInternalPages: false, includePrivateWindows: true, heartbeatSeconds: 60 } satisfies StatusResponse,
+  "PauseRequest.basic": { paused: true } satisfies PauseRequest,
+  "SnapshotPush.recently-closed-cleared": { ...sevenNoFaviconsRef(), recentlyClosed: [] } satisfies SnapshotPush,
   "ErrorResponse.unauthorized": { error: "unauthorized", detail: "missing token" } satisfies ErrorResponse,
 } as const;
 
@@ -79,4 +88,6 @@ export const invalid: Record<string, unknown> = {
   "SnapshotPush.favicon-not-data-url": { ...seven, favicons: [{ domain: "a.com", dataUrl: "https://a.com/favicon.ico" }] },
   "PairRequest.short-code": { code: "K7M", clientId: "client-abc12345", browser: "chrome", extensionVersion: "0.1.0" },
   "PairResponse.short-token": { token: "abc" },
+  "StatusResponse.heartbeat-too-fast": { paused: false, clientId: "client-abc12345", includeInternalPages: false, includePrivateWindows: false, heartbeatSeconds: 5 },
+  "PauseRequest.not-bool": { paused: "yes" },
 };

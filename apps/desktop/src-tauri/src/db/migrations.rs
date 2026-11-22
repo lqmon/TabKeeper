@@ -5,7 +5,10 @@
 
 use rusqlite::Connection;
 
-pub const MIGRATIONS: &[&str] = &[include_str!("sql/001_initial.sql")];
+pub const MIGRATIONS: &[&str] = &[
+    include_str!("sql/001_initial.sql"),
+    include_str!("sql/002_recently_closed.sql"),
+];
 
 pub fn current_version(conn: &Connection) -> rusqlite::Result<u32> {
     conn.query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -73,6 +76,7 @@ mod tests {
             "kv",
             "client",
             "tab_fts",
+            "recently_closed",
             "snapshot_created_at",
             "tab_snapshot_id",
             "tab_normalized_url",
@@ -93,6 +97,27 @@ mod tests {
             migrate(&mut c).unwrap();
             assert_eq!(tables(&c), want, "upgrading from v{start}");
         }
+    }
+
+    #[test]
+    fn upgrade_keeps_existing_rows() {
+        let mut c = Connection::open_in_memory().unwrap();
+        migrate_to(&mut c, 1).unwrap();
+        c.execute_batch(
+            "INSERT INTO snapshot(id,created_at,last_seen_at,source,browser,client_id,browser_session_id,trigger,tab_count,window_count,content_hash)
+               VALUES (7,1,1,'extension','firefox','c','s','change',0,0,'h');
+             INSERT INTO kv VALUES ('settings','{\"paused\":true}');",
+        )
+        .unwrap();
+        migrate(&mut c).unwrap();
+        let n: i64 = c
+            .query_row("SELECT count(*) FROM snapshot WHERE id = 7", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 1);
+        let v: String = c
+            .query_row("SELECT value FROM kv WHERE key='settings'", [], |r| r.get(0))
+            .unwrap();
+        assert!(v.contains("paused"));
     }
 
     #[test]

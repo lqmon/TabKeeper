@@ -40,6 +40,29 @@ impl Default for Settings {
     }
 }
 
+impl Settings {
+    /// Rejects values the UI must never be able to store. Pattern errors name each bad entry.
+    pub fn validate(&self) -> Result<(), String> {
+        if !(1..=3650).contains(&self.retention_days) {
+            return Err("retention must be between 1 and 3650 days".into());
+        }
+        if !(10..=1_000_000).contains(&self.max_snapshots) {
+            return Err("max snapshots must be between 10 and 1,000,000".into());
+        }
+        if !(crate::protocol::MIN_HEARTBEAT_SECONDS..=crate::protocol::MAX_HEARTBEAT_SECONDS)
+            .contains(&self.heartbeat_seconds)
+        {
+            return Err("snapshot interval must be between 30 seconds and 1 hour".into());
+        }
+        if self.excluded_patterns.len() > 1000 {
+            return Err("too many excluded patterns (max 1000)".into());
+        }
+        crate::core::patterns::compile(&self.excluded_patterns)
+            .map(|_| ())
+            .map_err(|errs| errs.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "))
+    }
+}
+
 const KEY: &str = "settings";
 
 pub fn load(conn: &Connection) -> DbResult<Settings> {
@@ -76,6 +99,31 @@ mod tests {
         };
         save(&db.conn, &s).unwrap();
         assert_eq!(load(&db.conn).unwrap(), s);
+    }
+
+    #[test]
+    fn validation() {
+        assert!(Settings::default().validate().is_ok());
+        for bad in [
+            Settings {
+                retention_days: 0,
+                ..Default::default()
+            },
+            Settings {
+                max_snapshots: 1,
+                ..Default::default()
+            },
+            Settings {
+                heartbeat_seconds: 5,
+                ..Default::default()
+            },
+            Settings {
+                excluded_patterns: vec!["re:(".into()],
+                ..Default::default()
+            },
+        ] {
+            assert!(bad.validate().is_err(), "{bad:?}");
+        }
     }
 
     #[test]

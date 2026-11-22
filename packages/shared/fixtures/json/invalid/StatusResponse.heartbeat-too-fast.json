@@ -1,0 +1,7 @@
+{
+  "paused": false,
+  "clientId": "client-abc12345",
+  "includeInternalPages": false,
+  "includePrivateWindows": false,
+  "heartbeatSeconds": 5
+}

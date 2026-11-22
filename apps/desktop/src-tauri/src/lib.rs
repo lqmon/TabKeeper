@@ -43,6 +43,7 @@ pub fn run() {
     let db = Arc::new(Mutex::new(db));
     let server = ServerState::new(db.clone());
 
+    let db_for_jobs = db.clone();
     let state = AppState {
         db,
         server: server.clone(),
@@ -70,6 +71,8 @@ pub fn run() {
                 }
             });
 
+            tauri::async_runtime::spawn(core::scheduler::run(db_for_jobs.clone()));
+
             let handle = app.handle().clone();
             let mut rx = server.events.subscribe();
             tauri::async_runtime::spawn(async move {
@@ -91,6 +94,11 @@ pub fn run() {
             commands::rotate_pairing_code,
             commands::set_paused,
             commands::get_favicon,
+            commands::get_settings,
+            commands::update_settings,
+            commands::prune_preview,
+            commands::prune_now,
+            commands::recently_closed,
         ])
         .run(tauri::generate_context!())
         .expect("error while running TabKeeper");

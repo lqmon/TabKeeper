@@ -25,6 +25,7 @@ use tokio::sync::broadcast;
 
 use crate::core::hash::sha256_hex;
 use crate::core::now_ms;
+use crate::core::policy::IngestPolicy;
 use crate::db::{clients, settings, snapshots, Db};
 use crate::protocol::*;
 use pairing::Pairing;
@@ -44,7 +45,16 @@ pub enum ServerEvent {
         tab_count: usize,
     },
     #[serde(rename_all = "camelCase")]
-    Paired { client_id: String, browser: String },
+    Paired {
+        client_id: String,
+        browser: String,
+    },
+    /// Tracking was paused or resumed, from the app or an extension popup.
+    #[serde(rename_all = "camelCase")]
+    PausedChanged {
+        paused: bool,
+    },
+    SettingsChanged,
 }
 
 pub struct ServerState {
@@ -246,14 +256,47 @@ async fn pair(State(st): State<Arc<ServerState>>, req: Request) -> Result<Json<P
 
 async fn status(State(st): State<Arc<ServerState>>, headers: HeaderMap) -> Result<Json<StatusResponse>, ApiError> {
     let client_id = authenticate(&st, &headers)?;
-    let paused = settings::load(&st.db.lock().unwrap().conn)?.paused;
-    Ok(Json(StatusResponse { paused, client_id }))
+    let s = settings::load(&st.db.lock().unwrap().conn)?;
+    Ok(Json(status_for(&s, client_id)))
+}
+
+fn status_for(s: &settings::Settings, client_id: String) -> StatusResponse {
+    StatusResponse {
+        paused: s.paused,
+        client_id,
+        include_internal_pages: s.include_internal_pages,
+        include_private_windows: s.include_private_windows,
+        heartbeat_seconds: s.heartbeat_seconds,
+    }
+}
+
+/// Sets the shared pause flag. Every place that changes it goes through here so the tray, the UI
+/// and every paired extension agree.
+pub fn set_paused(st: &ServerState, paused: bool) -> Result<settings::Settings, crate::db::DbError> {
+    let s = {
+        let db = st.db.lock().unwrap();
+        let mut s = settings::load(&db.conn)?;
+        s.paused = paused;
+        settings::save(&db.conn, &s)?;
+        s
+    };
+    tracing::info!(paused, "tracking pause changed");
+    let _ = st.events.send(ServerEvent::PausedChanged { paused });
+    Ok(s)
+}
+
+async fn pause(State(st): State<Arc<ServerState>>, req: Request) -> Result<Json<StatusResponse>, ApiError> {
+    let (parts, body) = req.into_parts();
+    let client_id = authenticate(&st, &parts.headers)?;
+    let p: PauseRequest = read_json(body, &parts.headers, MAX_PAIR_BODY).await?;
+    let s = set_paused(&st, p.paused)?;
+    Ok(Json(status_for(&s, client_id)))
 }
 
 async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Json<SnapshotAck>, ApiError> {
     let (parts, body) = req.into_parts();
     let client_id = authenticate(&st, &parts.headers)?;
-    let push: SnapshotPush = read_json(body, &parts.headers, MAX_BODY_BYTES).await?;
+    let mut push: SnapshotPush = read_json(body, &parts.headers, MAX_BODY_BYTES).await?;
     push.validate().map_err(ApiError::bad_request)?;
     if push.client_id != client_id {
         // A token only lets an install write its own history.
@@ -269,7 +312,8 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
         let mut db = db.lock().unwrap();
         let now = now_ms();
         clients::touch(&db.conn, &client_id, now)?;
-        if settings::load(&db.conn)?.paused {
+        let s = settings::load(&db.conn)?;
+        if s.paused {
             return Ok((
                 SnapshotAck {
                     snapshot_id: None,
@@ -279,6 +323,10 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
                 None,
             ));
         }
+        // Settings are validated on save, so patterns compile; if they somehow do not, store nothing
+        // rather than store a site the user asked to exclude.
+        let policy = IngestPolicy::from_settings(&s).map_err(|_| ApiError::internal())?;
+        policy.apply(&mut push);
         let o = snapshots::ingest(&mut db.conn, &push, now)?;
         let event = ServerEvent::SnapshotStored {
             snapshot_id: o.snapshot_id,
@@ -330,6 +378,7 @@ pub fn router(st: Arc<ServerState>) -> Router {
         .route("/v1/pair", post(pair))
         .route("/v1/status", get(status))
         .route("/v1/snapshot", post(snapshot))
+        .route("/v1/pause", post(pause))
         .fallback(not_found)
         .layer(middleware::from_fn_with_state(st.clone(), guard))
         .with_state(st)

@@ -193,8 +193,9 @@ pub struct SnapshotPush {
     pub tabs: Vec<TabInfo>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub favicons: Vec<Favicon>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub recently_closed: Vec<ClosedTab>,
+    /// `None` means unchanged since the last accepted snapshot; `Some(vec![])` means now empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recently_closed: Option<Vec<ClosedTab>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -210,6 +211,15 @@ pub struct SnapshotAck {
 pub struct StatusResponse {
     pub paused: bool,
     pub client_id: String,
+    pub include_internal_pages: bool,
+    pub include_private_windows: bool,
+    pub heartbeat_seconds: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PauseRequest {
+    pub paused: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -256,6 +266,21 @@ impl PairRequest {
     }
 }
 
+pub const MIN_HEARTBEAT_SECONDS: u32 = 30;
+pub const MAX_HEARTBEAT_SECONDS: u32 = 3600;
+
+impl StatusResponse {
+    pub fn validate(&self) -> Result<(), String> {
+        if !is_id(&self.client_id) {
+            return Err("bad clientId".into());
+        }
+        if !(MIN_HEARTBEAT_SECONDS..=MAX_HEARTBEAT_SECONDS).contains(&self.heartbeat_seconds) {
+            return Err("heartbeatSeconds out of range".into());
+        }
+        Ok(())
+    }
+}
+
 impl SnapshotPush {
     /// Checks the limits from the schema that serde does not enforce.
     pub fn validate(&self) -> Result<(), String> {
@@ -280,7 +305,11 @@ impl SnapshotPush {
         if self.favicons.len() > MAX_FAVICONS_PER_SNAPSHOT {
             return Err("too many favicons".into());
         }
-        if self.recently_closed.len() > MAX_RECENTLY_CLOSED {
+        if self
+            .recently_closed
+            .as_ref()
+            .is_some_and(|r| r.len() > MAX_RECENTLY_CLOSED)
+        {
             return Err("too many recentlyClosed".into());
         }
         for t in &self.tabs {
@@ -294,7 +323,7 @@ impl SnapshotPush {
                 return Err("group title too long".into());
             }
         }
-        for c in &self.recently_closed {
+        for c in self.recently_closed.iter().flatten() {
             if c.url.is_empty() || c.url.len() > MAX_URL_LENGTH || c.title.len() > MAX_TITLE_LENGTH {
                 return Err("recentlyClosed entry out of bounds".into());
             }
@@ -373,13 +402,8 @@ mod tests {
             }),
             "SnapshotPush" => go::<SnapshotPush>(v, |s| s.validate()),
             "SnapshotAck" => go::<SnapshotAck>(v, |_| Ok(())),
-            "StatusResponse" => go::<StatusResponse>(v, |s| {
-                if is_id(&s.client_id) {
-                    Ok(())
-                } else {
-                    Err("bad clientId".into())
-                }
-            }),
+            "StatusResponse" => go::<StatusResponse>(v, |s| s.validate()),
+            "PauseRequest" => go::<PauseRequest>(v, |_| Ok(())),
             "ErrorResponse" => go::<ErrorResponse>(v, |_| Ok(())),
             other => panic!("fixture for unknown def {other}; add it to roundtrip()"),
         }

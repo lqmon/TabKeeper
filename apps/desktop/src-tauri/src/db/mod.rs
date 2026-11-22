@@ -3,6 +3,8 @@
 
 pub mod clients;
 pub mod migrations;
+pub mod prune;
+pub mod recently_closed;
 pub mod settings;
 pub mod snapshots;
 
@@ -58,6 +60,8 @@ impl Db {
     }
 
     fn init(&mut self) -> DbResult<()> {
+        // Only takes effect on a new database (before the first table); lets pruning give space back.
+        self.conn.pragma_update(None, "auto_vacuum", "INCREMENTAL")?;
         self.conn.pragma_update(None, "journal_mode", "WAL")?;
         self.conn.pragma_update(None, "foreign_keys", true)?;
         self.conn.pragma_update(None, "synchronous", "NORMAL")?;

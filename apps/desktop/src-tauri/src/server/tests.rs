@@ -199,7 +199,10 @@ async fn pairing_flow_issues_working_token() {
     let token = paired(&st).await;
     let (s, v, _) = send(&st, Req::get("/v1/status").token(&token)).await;
     assert_eq!(s, StatusCode::OK);
-    assert_eq!(v, json!({ "paused": false, "clientId": "client-test-1" }));
+    assert_eq!(
+        v,
+        json!({ "paused": false, "clientId": "client-test-1", "includeInternalPages": false, "includePrivateWindows": false, "heartbeatSeconds": 60 })
+    );
     // The token itself is not stored.
     let stored: String = st
         .db
@@ -362,6 +365,73 @@ async fn snapshot_stored_then_deduped_and_event_emitted() {
         }
         e => panic!("unexpected {e:?}"),
     }
+}
+
+#[tokio::test]
+async fn pause_from_extension_is_shared_and_announced() {
+    let st = state();
+    let token = paired(&st).await;
+    let mut rx = st.events.subscribe();
+    let (s, v, _) = send(&st, Req::post("/v1/pause", &json!({ "paused": true })).token(&token)).await;
+    assert_eq!(s, StatusCode::OK);
+    assert_eq!(v["paused"], true);
+    assert!(matches!(
+        rx.recv().await.unwrap(),
+        ServerEvent::PausedChanged { paused: true }
+    ));
+    let (_, v, _) = send(&st, Req::get("/v1/status").token(&token)).await;
+    assert_eq!(v["paused"], true);
+    let body = snapshot_body("sess-aaaa1111", &["https://a.com"]);
+    let (_, v, _) = send(&st, Req::post("/v1/snapshot", &body).token(&token)).await;
+    assert_eq!(v["paused"], true);
+    // Unauthenticated pause is refused.
+    let (s, _, _) = send(&st, Req::post("/v1/pause", &json!({ "paused": false }))).await;
+    assert_eq!(s, StatusCode::UNAUTHORIZED);
+    let (s, _, _) = send(&st, Req::post("/v1/pause", &json!({ "paused": "no" })).token(&token)).await;
+    assert_eq!(s, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn excluded_sites_and_private_windows_never_reach_disk() {
+    let st = state();
+    let token = paired(&st).await;
+    {
+        let db = st.db.lock().unwrap();
+        let s = settings::Settings {
+            excluded_patterns: vec!["bank.com".into(), "re:token=".into()],
+            ..Default::default()
+        };
+        settings::save(&db.conn, &s).unwrap();
+    }
+    let mut body = snapshot_body(
+        "sess-aaaa1111",
+        &[
+            "https://www.bank.com/acct",
+            "https://ok.com/cb?token=1",
+            "https://news.com/",
+        ],
+    );
+    body["windows"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "id": 2, "order": 1, "focused": false, "incognito": true }));
+    let mut private_tab = body["tabs"][0].clone();
+    private_tab["windowId"] = json!(2);
+    private_tab["url"] = json!("https://private.example/");
+    body["tabs"].as_array_mut().unwrap().push(private_tab);
+    body["recentlyClosed"] = json!([{ "url": "https://bank.com/x", "title": "x", "closedAt": 1 }]);
+    let (s, v, _) = send(&st, Req::post("/v1/snapshot", &body).token(&token)).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let db = st.db.lock().unwrap();
+    let urls: Vec<String> = db
+        .conn
+        .prepare("SELECT url FROM tab UNION ALL SELECT url FROM recently_closed")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect();
+    assert_eq!(urls, vec!["https://news.com/".to_string()]);
 }
 
 #[tokio::test]
