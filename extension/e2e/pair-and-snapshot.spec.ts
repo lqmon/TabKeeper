@@ -14,16 +14,16 @@ const here = dirname(fileURLToPath(import.meta.url));
 const extPath = resolve(here, "../.output/chrome-mv3");
 const serverBin = resolve(here, "../../apps/desktop/src-tauri/target/debug/examples/headless_server");
 
-interface Ev { type: string; tabCount?: number; snapshotId?: number; deduped?: boolean }
+interface Ev { type: string; tabCount?: number; snapshotId?: number; deduped?: boolean; paused?: boolean }
 
 let server: ChildProcessWithoutNullStreams;
 let dataDir: string;
 let ctx: BrowserContext;
 const events: Ev[] = [];
 let info: { port: number; pairingCode: string };
+let extId: string;
 
-test.beforeAll(async () => {
-  dataDir = mkdtempSync(join(tmpdir(), "tabkeeper-e2e-"));
+async function startServer(): Promise<void> {
   server = spawn(serverBin, [], { env: { ...process.env, TABKEEPER_DATA_DIR: dataDir } });
   if (process.env.TABKEEPER_E2E_LOGS) server.stderr.on("data", (d) => process.stderr.write(`[server] ${d}`));
   const lines = createInterface({ input: server.stdout });
@@ -36,6 +36,23 @@ test.beforeAll(async () => {
       } else events.push(JSON.parse(l));
     });
   });
+}
+
+async function stopServer(): Promise<void> {
+  const exited = new Promise((r) => server.once("exit", r));
+  server.kill();
+  await exited;
+}
+
+// A 16x16 solid PNG, served as each test site's favicon.
+const FAVICON_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGklEQVR42mP8z8BQz0AEYBxVSF+FAAAiEwH/1rXltgAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+test.beforeAll(async () => {
+  dataDir = mkdtempSync(join(tmpdir(), "tabkeeper-e2e-"));
+  await startServer();
 
   ctx = await chromium.launchPersistentContext("", {
     channel: "chromium",
@@ -44,7 +61,11 @@ test.beforeAll(async () => {
   });
   await ctx.route("https://*.test/**", (route) => {
     const u = new URL(route.request().url());
-    return route.fulfill({ contentType: "text/html", body: `<title>Page ${u.hostname}${u.pathname}</title><h1>${u.href}</h1>` });
+    if (u.pathname === "/favicon.png") return route.fulfill({ contentType: "image/png", body: FAVICON_PNG });
+    return route.fulfill({
+      contentType: "text/html",
+      body: `<link rel="icon" href="/favicon.png"><title>Page ${u.hostname}${u.pathname}</title><h1>${u.href}</h1>`,
+    });
   });
 });
 
@@ -67,7 +88,8 @@ async function waitForEvent(pred: (e: Ev) => boolean, timeout = 15_000): Promise
 test("pairs through the popup and records tab snapshots", async () => {
   let [sw] = ctx.serviceWorkers();
   sw ??= await ctx.waitForEvent("serviceworker");
-  const extId = new URL(sw.url()).host;
+  // Remember the id: the service worker is stopped when idle and then not listed.
+  extId = new URL(sw.url()).host;
 
   for (const u of ["https://alpha.test/one", "https://beta.test/two?utm_source=x", "https://gamma.test/three"]) {
     const p = await ctx.newPage();
@@ -120,4 +142,67 @@ test("rejects requests from a web page origin", async () => {
   }, info.port);
   // Either the server's 403 or the browser's CORS/private-network block; never a readable 200.
   expect(result).not.toBe("status 200");
+});
+
+function db() {
+  return new DatabaseSync(join(dataDir, "tabkeeper.db"), { readOnly: true });
+}
+
+async function openPopup() {
+  const popup = await ctx.newPage();
+  await popup.goto(`chrome-extension://${extId}/popup.html`);
+  return popup;
+}
+
+test("buffers while the app is down and delivers when it is back", async () => {
+  await stopServer();
+  const page = await ctx.newPage();
+  await page.goto("https://delta.test/while-offline");
+  const popup = await openPopup();
+  // The debounced change snapshot fails and lands in the buffer.
+  await expect(async () => {
+    await popup.reload();
+    await expect(popup.locator("#headline")).toHaveText("App not running", { timeout: 1000 });
+    await expect(popup.locator("#detail")).toContainText("saved here", { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+
+  await startServer(); // same data dir, so the token is still valid
+  const before = events.length;
+  await popup.click("#snapshot");
+  await waitForEvent((e) => events.indexOf(e) >= before && e.type === "snapshotStored");
+  await expect(popup.locator("#headline")).toHaveText("Connected");
+
+  const d = db();
+  const buffered = d
+    .prepare("SELECT s.source FROM snapshot s JOIN tab t ON t.snapshot_id = s.id WHERE t.url = 'https://delta.test/while-offline' ORDER BY s.id")
+    .all() as { source: string }[];
+  expect(buffered[0]!.source).toBe("buffered");
+  d.close();
+});
+
+test("never stores Chromium's generic globe as a favicon", async () => {
+  // Chromium under Playwright does not fetch page favicons (tab.favIconUrl stays null), so
+  // `_favicon/` answers every page with its generic globe. The extension must recognize that and
+  // send nothing; real favicon capture is on the README's manual checklist.
+  const popup = await openPopup();
+  const before = events.length;
+  await popup.click("#snapshot");
+  await waitForEvent((e) => events.indexOf(e) >= before && e.type === "snapshotStored");
+  const d = db();
+  const n = (d.prepare("SELECT count(*) AS n FROM favicon").get() as { n: number }).n;
+  d.close();
+  expect(n).toBe(0);
+});
+
+test("pausing in the popup pauses the app", async () => {
+  const popup = await openPopup();
+  const before = events.length;
+  await popup.check("#paused");
+  await waitForEvent((e) => events.indexOf(e) >= before && e.type === "pausedChanged");
+  const d = db();
+  const row = d.prepare("SELECT value FROM kv WHERE key = 'settings'").get() as { value: string };
+  d.close();
+  expect(JSON.parse(row.value).paused).toBe(true);
+  await popup.uncheck("#paused");
+  await waitForEvent((e) => events.indexOf(e) > before && e.type === "pausedChanged" && e.paused === false);
 });

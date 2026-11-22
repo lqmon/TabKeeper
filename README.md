@@ -12,16 +12,17 @@ Runs on Windows, macOS and Linux. Everything stays on your machine.
 
 TabKeeper is being built in phases. This README describes the finished v1; anything below that does not work yet is listed here.
 
-| Works now (Phase 1) | Not built yet |
+| Works now (Phases 1 and 2) | Not built yet |
 | --- | --- |
-| Extension pairs with the app and sends a snapshot on every tab change (debounced), every minute, and at browser startup | Offline buffer, favicons, recently closed list (Phase 2) |
-| App stores snapshots in SQLite, skips duplicates, marks the last snapshot before each browser restart | Excluded domains, retention and pruning (Phase 2) |
-| Pause from the app or the extension popup | Recovery sheet, reopening tabs, notifications (Phase 3) |
-| A basic window listing the latest snapshot | Timeline, compare, search, tray, onboarding, settings (Phase 4) |
-| | Running apps, autostart, export/import, delete all (Phase 5) |
-| | Installers and releases (Phase 6) |
+| Extension pairs with the app and sends a snapshot on every tab change (debounced), on a heartbeat, and at browser startup | Recovery sheet, reopening tabs, notifications (Phase 3) |
+| If the app is closed, the extension keeps up to 20 snapshots and sends them when the app is back | Timeline, compare, search, tray, onboarding (Phase 4) |
+| App skips duplicate snapshots and marks the last snapshot before each browser restart | Settings screen (Phase 4). Settings below work in the backend but can't be changed from the UI yet |
+| Favicons (Chromium) and the browser's recently closed list are stored | Running apps, autostart, export/import, delete all (Phase 5) |
+| Excluded sites, private-window filtering, query-string stripping, retention and daily pruning | Installers and releases (Phase 6) |
+| Pause from the app or the extension popup, kept in sync | |
+| A basic window listing the latest snapshot | |
 
-Tested on macOS with Chromium (automated end-to-end test). Not yet tested by hand in Firefox, Edge, Brave, Arc or Opera, or on Windows and Linux.
+Tested on macOS with Chromium (automated end-to-end test). Not yet tested by hand in Firefox, Edge, Brave, Arc or Opera, or on Windows and Linux. See [Manual test checklist](#manual-test-checklist).
 
 ## How it works
 
@@ -158,10 +159,15 @@ Development helpers:
 ## Settings worth knowing about
 
 - **Retention.** Snapshots are kept for 30 days by default (up to 2000). Pinned snapshots and the latest pre-close snapshot per browser are always kept.
-- **Excluded domains.** Add sites you never want stored (banking, email, health). These URLs are dropped before they reach the database.
+- **Excluded domains.** Add sites you never want stored (banking, email, health). These URLs are dropped before they reach the database, along with their favicons and recently-closed entries. Excluding a site does not delete history already stored. One pattern per line:
+  - `bank.com`: that domain and all its subdomains
+  - `*.health.*`: a glob over the host name
+  - `mail.example.com/u/*`: a glob over host and path
+  - `re:token=`: a regular expression over the full URL
 - **Strip query strings.** Removes everything after `?` before saving. More private, but some restored pages won't load properly without their parameters.
 - **Include running apps.** Records which apps were open. Restoring an app launches it again. It does not bring back its documents or window layout.
-- **Private windows.** Ignored by default. Turn on "Allow in private" for the extension in your browser and the matching setting in TabKeeper to include them.
+- **Private windows.** Ignored by default. Turn on "Allow in private" for the extension in your browser and the matching setting in TabKeeper to include them. The extension and the app both filter them, so turning on only one of the two is not enough.
+- **Snapshot interval.** How often the extension sends a heartbeat snapshot even when nothing changed (default 60 seconds, minimum 30). Tab changes are always sent within about 2 seconds.
 
 ## Privacy
 
@@ -180,7 +186,7 @@ Where the data lives:
 
 ## Troubleshooting
 
-**The extension says "App not running".** Start the desktop app. Snapshots taken in the meantime are buffered and sent when it connects.
+**The extension says "App not running".** Start the desktop app. The extension keeps up to 20 snapshots in the meantime (the popup shows how many) and sends them when it connects, or when you click "Snapshot now".
 
 **Pairing fails.** The code is shown in the app and expires after 5 minutes; 5 wrong attempts also replace it. Click "New code" in the app to get a fresh one. Make sure no other program is using ports 47653 to 47663 (the port in use is written to a file named `port` in the data directory).
 
@@ -192,6 +198,24 @@ Where the data lives:
 
 **Linux (Wayland): the app list is short.** Wayland doesn't let applications list other apps' windows, so TabKeeper falls back to a best-effort process list. Browser tab history is not affected.
 
+## Manual test checklist
+
+Automated tests cover the logic and an end-to-end run in Playwright's Chromium on macOS. These need a person and a real browser. Use a throwaway profile, and run the app with `TABKEEPER_DATA_DIR=/tmp/tk pnpm dev` if you don't want to touch your real history.
+
+**Each browser (Chrome, Edge, Brave, Arc, Opera, Firefox)**
+- [ ] Load the extension, pair it with the code from the app. Popup says "Connected".
+- [ ] Open 3 tabs. Within about 2 seconds the app shows a snapshot with those 3 tabs.
+- [ ] Favicons show in the app for normal sites. (Playwright's Chromium does not fetch favicons, so this is not covered automatically.)
+- [ ] Quit the app, open another tab, check the popup says "App not running" and "1 snapshot is saved here". Start the app, click "Snapshot now": the buffered snapshot appears.
+- [ ] Pause in the popup: the app shows "Resume tracking". Resume in the app: within one heartbeat (60 s) the popup shows "Connected" again.
+- [ ] Close a tab, then check `recently_closed` in the database (UI arrives in Phase 4).
+- [ ] Firefox only: if the popup shows "Allow access to 127.0.0.1", click it and pairing should then work.
+- [ ] Private window: with defaults, a private window's tabs never appear in the app.
+
+**Each OS (macOS, Windows, Linux)**
+- [ ] The database is created in the location listed under Privacy, and on macOS/Linux the folder is `drwx------`.
+- [ ] Ports: start something on 47653 first (`python3 -m http.server 47653 --bind 127.0.0.1`); the app falls back to 47654 and the extension still finds it.
+
 ## Known limitations
 
 - Only URLs are restored. Scroll position, form contents, and login state are not.
@@ -200,6 +224,8 @@ Where the data lives:
 - App restore relaunches the app only.
 - Safari support is not finished.
 - Arc reports itself as Chrome to extensions, so Arc history is labeled "Chrome".
+- Favicons in Firefox come from `tab.favIconUrl`; when that is a web address Firefox may fetch it (usually from its cache). Chromium browsers read their own favicon cache and fetch nothing.
+- Changing an app setting such as the snapshot interval reaches the extension on its next heartbeat, so it can take up to a minute.
 
 ## Project layout
 

@@ -54,3 +54,20 @@ describe("buildTabs", () => {
     expect(buildTabs(windows, [], opts).tabs[0]!.broken).toBe(true);
   });
 });
+
+describe("closed tabs", async () => {
+  const { flattenClosed, toMs } = await import("../src/background/closed");
+  const opts = { includeInternalPages: false, includePrivateWindows: false };
+  it("converts Chrome seconds to ms and keeps Firefox ms", () => {
+    expect(toMs(1_763_800_000, 0)).toBe(1_763_800_000_000);
+    expect(toMs(1_763_800_000_123, 0)).toBe(1_763_800_000_123);
+  });
+  it("flattens closed windows, drops junk and private tabs", () => {
+    const list = flattenClosed([
+      { lastModified: 2, tab: { url: "https://a.com", title: "A" } },
+      { lastModified: 1, window: { tabs: [{ url: "https://b.com", title: "B" }, { url: "chrome://newtab/" }] } },
+      { lastModified: 1, tab: { url: "https://secret.com", incognito: true } },
+    ], opts, 0);
+    expect(list.map((c) => [c.url, c.closedAt])).toEqual([["https://a.com", 2000], ["https://b.com", 1000]]);
+  });
+});

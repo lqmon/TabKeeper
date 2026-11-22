@@ -29,7 +29,10 @@ export function viewFor(s: PopupState, now: number): PopupView {
   if (s.state === "app_not_running") {
     return {
       headline: "App not running",
-      detail: "Start the TabKeeper desktop app. Tracking resumes when it connects.",
+      detail:
+        s.buffered > 0
+          ? `Start the TabKeeper desktop app. ${s.buffered} snapshot${s.buffered === 1 ? " is" : "s are"} saved here and will be sent when it connects.`
+          : "Start the TabKeeper desktop app. Tracking resumes when it connects.",
       tone: "warn",
       showPairing: false,
       showActions: true,

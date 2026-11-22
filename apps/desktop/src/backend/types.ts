@@ -69,7 +69,9 @@ export interface SnapshotWithTabs {
 
 export type ServerEvent =
   | { type: "snapshotStored"; snapshotId: number; clientId: string; deduped: boolean; newSession: boolean; tabCount: number }
-  | { type: "paired"; clientId: string; browser: string };
+  | { type: "paired"; clientId: string; browser: string }
+  | { type: "pausedChanged"; paused: boolean }
+  | { type: "settingsChanged" };
 
 export interface Backend {
   getStatus(): Promise<Status>;

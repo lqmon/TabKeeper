@@ -1,3 +1,5 @@
+import type { SnapshotPush } from "@tabkeeper/shared";
+
 // Typed access to extension storage. MV3 service workers are killed at any time, so anything that
 // must outlive one event lives here, never in module variables.
 //
@@ -19,18 +21,36 @@ export interface LastResult {
   error?: string;
 }
 
+export interface FaviconCacheEntry {
+  /** Short signature of the data URL the app last accepted for this domain. */
+  sig: string;
+  at: number;
+}
+
 interface LocalSchema {
   clientId: string;
   token: string;
   cachedPort: number;
+  /** Mirrors the app's pause flag (the app owns it; see Tracker.syncConfig). */
   paused: boolean;
+  /** A pause change made in the popup that has not reached the app yet. */
+  pausePending: boolean;
   lastResult: LastResult;
+  // Copies of app settings, refreshed from /v1/status.
   includeInternalPages: boolean;
   includePrivateWindows: boolean;
+  heartbeatSeconds: number;
+  /** Snapshots the app has not received yet, oldest first (offline buffer). */
+  buffer: SnapshotPush[];
+  faviconCache: Record<string, FaviconCacheEntry>;
+  /** Signature of the recently-closed list the app last accepted. */
+  recentlyClosedSig: string;
 }
 
 interface SessionSchema {
   sessionId: string;
+  /** Last real URL seen per tab id, for "about:blank where a real URL was before". Tab ids reset on restart, like storage.session. */
+  lastRealUrls: Record<string, string>;
 }
 
 function typed<S>(area: StorageArea) {

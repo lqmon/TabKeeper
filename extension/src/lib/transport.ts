@@ -8,6 +8,7 @@ import {
   type HelloResponse,
   type PairRequest,
   type PairResponse,
+  type PauseRequest,
   type SnapshotAck,
   type SnapshotPush,
   type StatusResponse,
@@ -28,6 +29,7 @@ export interface Transport {
   pair(req: PairRequest): Promise<PairResponse>;
   status(token: string): Promise<StatusResponse>;
   sendSnapshot(token: string, snapshot: SnapshotPush): Promise<SnapshotAck>;
+  setPaused(token: string, paused: boolean): Promise<StatusResponse>;
 }
 
 type FetchFn = typeof fetch;
@@ -107,5 +109,8 @@ export class HttpTransport implements Transport {
   }
   sendSnapshot(token: string, snapshot: SnapshotPush) {
     return this.request<SnapshotAck>("POST", "/v1/snapshot", token, snapshot);
+  }
+  setPaused(token: string, paused: boolean) {
+    return this.request<StatusResponse>("POST", "/v1/pause", token, { paused } satisfies PauseRequest);
   }
 }

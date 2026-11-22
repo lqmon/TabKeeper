@@ -1,15 +1,27 @@
 // Wires the Tracker to the real browser APIs.
-import type { PopupRequest, PopupResponse } from "../lib/messages";
 import { browser } from "wxt/browser";
+import type { PopupRequest, PopupResponse } from "../lib/messages";
 import { makeStore, type StorageArea } from "../lib/store";
 import { HttpTransport } from "../lib/transport";
+import { flattenClosed } from "./closed";
+import { makeFaviconReader } from "./favicon";
 import type { RawGroup, RawWindow } from "./snapshot";
 import { Tracker } from "./tracker";
 
 const HEARTBEAT_ALARM = "heartbeat";
+const DEFAULT_HEARTBEAT_SECONDS = 60;
 
-function wrapArea(area: { get(k: string): Promise<Record<string, unknown>>; set(i: Record<string, unknown>): Promise<void>; remove(k: string): Promise<void> }): StorageArea {
+function wrapArea(area: {
+  get(k: string): Promise<Record<string, unknown>>;
+  set(i: Record<string, unknown>): Promise<void>;
+  remove(k: string): Promise<void>;
+}): StorageArea {
   return { get: (k) => area.get(k), set: (i) => area.set(i), remove: (k) => area.remove(k) };
+}
+
+function scheduleHeartbeat(seconds: number) {
+  // Chrome's minimum alarm period is 30 seconds.
+  void browser.alarms.create(HEARTBEAT_ALARM, { periodInMinutes: Math.max(30, seconds) / 60 });
 }
 
 export function startBackground(): void {
@@ -25,7 +37,23 @@ export function startBackground(): void {
     const groups = tg ? await tg.query({}).catch(() => []) : [];
     return { windows, groups };
   };
-  const tracker = new Tracker(store, transport, readTabs, browser.runtime.getManifest().version);
+  const readRecentlyClosed = async () => {
+    if (!browser.sessions?.getRecentlyClosed) return [];
+    const sessions = await browser.sessions.getRecentlyClosed({ maxResults: 25 });
+    return flattenClosed(sessions as never, {
+      includeInternalPages: (await store.local.get("includeInternalPages")) ?? false,
+      includePrivateWindows: (await store.local.get("includePrivateWindows")) ?? false,
+    }, Date.now());
+  };
+  const tracker = new Tracker({
+    store,
+    transport,
+    readTabs,
+    readRecentlyClosed,
+    readFavicon: makeFaviconReader(import.meta.env.BROWSER !== "firefox", (p) => browser.runtime.getURL(p as never)),
+    onHeartbeatChange: scheduleHeartbeat,
+    extensionVersion: browser.runtime.getManifest().version,
+  });
   const changed = () => tracker.onChange();
 
   browser.tabs.onCreated.addListener(changed);
@@ -44,7 +72,7 @@ export function startBackground(): void {
   browser.runtime.onStartup.addListener(() => void tracker.send("startup"));
   browser.runtime.onInstalled.addListener(() => void tracker.send("startup"));
 
-  void browser.alarms.create(HEARTBEAT_ALARM, { periodInMinutes: 1 });
+  void store.local.get("heartbeatSeconds").then((s) => scheduleHeartbeat(s ?? DEFAULT_HEARTBEAT_SECONDS));
   browser.alarms.onAlarm.addListener((a) => {
     if (a.name === HEARTBEAT_ALARM) void tracker.send("heartbeat");
   });

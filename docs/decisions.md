@@ -89,6 +89,26 @@ Edge and Opera are identified from `navigator.userAgentData.brands`, Brave from 
 
 `storage.session` is also cleared when the extension is reloaded, updated or re-enabled. The app then sees a new session id with all the same tabs. The recovery engine finds nothing missing and stays silent.
 
+### D19. The offline buffer protects each session's last snapshot
+
+The extension keeps up to 20 undelivered snapshots in `storage.local`. Consecutive identical snapshots collapse into the earliest one, so hours of identical heartbeats while the app is closed take one slot. When the buffer is full, the oldest entry goes, except the last non-closing snapshot of each browser session: that one is the app's future recovery baseline, and losing it would make the "app was closed when the browser crashed" case unrecoverable. Favicons are not buffered; they are re-sent once the app is reachable. A buffered snapshot the app rejects as invalid is dropped so it cannot block the queue.
+
+### D20. The app owns pause and the filter settings
+
+Pause, "include internal pages", "include private windows" and the heartbeat interval live in the app's settings. The extension keeps a copy, refreshes it from `GET /v1/status` on every heartbeat and startup, and pushes a popup pause with `POST /v1/pause`. A pause made in the popup while the app is unreachable takes effect locally at once and is sent when the app is back (`pausePending`). A paused extension still heartbeats `/v1/status`, which is how it learns it was resumed from the app (within one heartbeat).
+
+### D21. Excluded patterns apply to new snapshots only
+
+Patterns are applied on ingest, so excluded URLs never reach the database. Adding a pattern does not rewrite history already stored; deleting matching history is a separate, explicit action (Phase 4 settings UI). Patterns: plain domain (matches subdomains), host glob, host/path glob, or `re:` regex. The `regex` crate is used because user patterns must not be able to hang ingest: it guarantees linear-time matching.
+
+### D22. "about:blank after a real URL" is tracked per tab id within a browser session
+
+The extension stores the last real URL per tab id in `storage.session`. Tab ids are reset when the browser restarts, as is `storage.session`, so this catches tabs that go blank during a session (crashed renderer, failed restore of a single tab). Tabs that come back blank after a full browser restart are caught by the recovery engine instead: their old URL is missing from the new session.
+
+### D23. Chromium's generic globe is not a favicon
+
+`_favicon/` returns a generic globe for any page it has no icon for. The extension fetches the globe once (for `https://tabkeeper.invalid/`) and treats identical results as "no favicon", so the UI shows its generated glyph rather than a column of globes.
+
 ## Platform
 
 ### D16. Linux tray is a menu, not a popover
@@ -111,10 +131,12 @@ Tauri's `app_data_dir` is based on the bundle identifier (`dev.tabkeeper.app`). 
 | `rand` | Rust | Pairing codes and tokens from the OS CSPRNG. |
 | `url` | Rust | URL parsing for normalization. Hand-rolled parsing of hosts, ports and IDNs is a bug farm. |
 | `thiserror` | Rust | Error enums without boilerplate. |
+| `regex` (default features off, std + perf + unicode-case/perl) | Rust | `re:` exclusion patterns with guaranteed linear-time matching (D21). |
 | `tower` (util only) | Rust dev | `ServiceExt::oneshot` to drive the axum router in tests without opening a socket. |
 | `jsonschema` (no default features) | Rust dev | Validates Rust-serialized messages against the shared schema (D11). |
 | `tempfile` | Rust dev | Throwaway databases in tests. |
 | `ajv`, `ajv-formats` | TS dev | Schema validation of fixtures (D11). |
+| `@playwright/test` | extension dev | End-to-end test: built extension in Chromium against the headless server. Also needed for the Phase 4 screenshot pass. |
 | `wxt` | extension | Spec asks for a WXT project. |
 | `vitest`, `typescript`, `eslint` (+ `typescript-eslint`) | TS dev | Tests, type-check, lint. |
 

@@ -40,7 +40,13 @@ Send the token in `x-tabkeeper-token`. Missing or unknown token: 401 `unauthoriz
 
 #### `GET /v1/status`
 
-`{"paused":false,"clientId":"client-…"}`
+`{"paused":false,"clientId":"client-…","includeInternalPages":false,"includePrivateWindows":false,"heartbeatSeconds":60}`
+
+The app owns these settings; the extension fetches them on every heartbeat and startup (decisions.md D20).
+
+#### `POST /v1/pause`
+
+Request `{"paused":true}`, response as `/v1/status`. Pausing from the extension popup pauses the app and every other paired browser.
 
 #### `POST /v1/snapshot`
 
@@ -55,9 +61,12 @@ Request `SnapshotPush`: a full snapshot of every normal window and its tabs, not
 | `buffered` | Sent late from the extension's offline buffer. |
 | `closing` | The debounce window included tabs removed because their window closed. Never a recovery baseline. |
 | `tabs[].broken` | Extension's broken-tab detection (error page, blank after a real URL, …). |
-| `favicons` | Optional 32px images as data URLs, once per domain. |
+| `favicons` | Optional 32px images as data URLs, sent once per domain (again after a week, or after re-pairing). |
+| `recentlyClosed` | The browser's recently closed tabs, newest first. Omitted when unchanged; `[]` means empty. |
 
 Limits: body 8 MiB (413 `too_large`), 5000 tabs, 500 windows, URL 32 KiB, title 4 KiB, favicon data URL 64 KiB. Violations: 400 `bad_request`.
+
+Before storing, the app drops tabs in private windows (unless enabled), tabs/favicons/closed tabs matching excluded patterns, and strips query strings if that setting is on.
 
 Response `SnapshotAck`: `{"snapshotId":42,"deduped":false,"paused":false}`. When tracking is paused the app stores nothing and replies `{"snapshotId":null,"paused":true,…}`.
 
