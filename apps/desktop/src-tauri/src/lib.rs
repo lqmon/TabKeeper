@@ -147,6 +147,9 @@ pub fn run() {
             commands::compare_snapshots,
             commands::get_favicons,
             commands::set_favicon_color,
+            commands::snapshot_apps,
+            commands::running_apps,
+            commands::launch_app,
         ])
         .run(tauri::generate_context!())
         .expect("error while running TabKeeper");

@@ -1,10 +1,32 @@
-//! Linux: run the browser binary found on PATH with the URLs as arguments, else `xdg-open` per URL.
+//! Linux. Browsers: the browser binary on PATH with the URLs as arguments, else `xdg-open` per URL.
+//! Running apps: processes whose executable matches an installed `.desktop` entry. This works the
+//! same on X11 and Wayland but is best effort: Wayland does not let other programs list windows, so
+//! there is no "which window is in front" and apps without a `.desktop` file are not listed.
+//! Apps relaunch with `gtk-launch <desktop id>`, else by running the executable.
 //! Not verified on real hardware yet (README manual checklist).
 
-use super::{spawn, Platform};
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use sysinfo::{ProcessesToUpdate, System};
+
+use super::{is_safe_id, spawn, Platform, RunningApp};
+use crate::core::apps::{dedupe, parse_desktop_entry, DesktopEntry};
 use crate::protocol::Browser;
 
-pub struct Linux;
+pub struct Linux {
+    /// None if sysinfo cannot read processes here; then no apps are reported.
+    sys: Mutex<Option<System>>,
+}
+
+impl Default for Linux {
+    fn default() -> Self {
+        Linux {
+            sys: Mutex::new(System::new().ok()),
+        }
+    }
+}
 
 fn binaries(b: Browser) -> &'static [&'static str] {
     match b {
@@ -23,6 +45,42 @@ fn on_path(bin: &str) -> bool {
         .unwrap_or(false)
 }
 
+fn application_dirs() -> Vec<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let data_home = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| home.map(|h| h.join(".local/share")));
+    let data_dirs = std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".into());
+    data_home
+        .into_iter()
+        .chain(data_dirs.split(':').map(PathBuf::from))
+        .chain([PathBuf::from("/var/lib/flatpak/exports/share")])
+        .map(|d| d.join("applications"))
+        .collect()
+}
+
+/// exec basename -> entry. Earlier directories win, as in the XDG spec.
+fn desktop_entries() -> HashMap<String, DesktopEntry> {
+    let mut by_exec = HashMap::new();
+    for dir in application_dirs() {
+        let Ok(read) = std::fs::read_dir(&dir) else { continue };
+        for f in read.flatten() {
+            let path = f.path();
+            if path.extension().is_none_or(|e| e != "desktop") {
+                continue;
+            }
+            let id = path.file_name().unwrap().to_string_lossy().to_string();
+            if let Some(e) = std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|t| parse_desktop_entry(&id, &t))
+            {
+                by_exec.entry(e.exec_name.clone()).or_insert(e);
+            }
+        }
+    }
+    by_exec
+}
+
 impl Platform for Linux {
     fn open_urls(&self, browser: Browser, urls: &[String]) -> Result<(), String> {
         if let Some(bin) = binaries(browser).iter().find(|b| on_path(b)) {
@@ -32,5 +90,51 @@ impl Platform for Linux {
             spawn("xdg-open", std::slice::from_ref(u))?;
         }
         Ok(())
+    }
+
+    fn running_apps(&self) -> Vec<RunningApp> {
+        let entries = desktop_entries();
+        let own = std::process::id();
+        let mut guard = self.sys.lock().unwrap();
+        let Some(sys) = guard.as_mut() else { return vec![] };
+        sys.refresh_processes(ProcessesToUpdate::All, true);
+        let mut out = vec![];
+        for (pid, p) in sys.processes() {
+            if pid.as_u32() == own {
+                continue;
+            }
+            let exe_name = p
+                .exe()
+                .and_then(|e| e.file_name())
+                .map(|n| n.to_string_lossy().to_string());
+            let name = p.name().to_string_lossy().to_string();
+            let Some(e) = exe_name
+                .as_ref()
+                .and_then(|n| entries.get(n))
+                .or_else(|| entries.get(&name))
+            else {
+                continue;
+            };
+            out.push(RunningApp {
+                exe_path: p.exe().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(),
+                display_name: e.name.clone(),
+                app_id: Some(e.id.clone()),
+                foreground: false,
+            });
+        }
+        dedupe(out)
+    }
+
+    fn launch_app(&self, app: &RunningApp) -> Result<(), String> {
+        if let Some(id) = app.app_id.as_deref().filter(|id| is_safe_id(id)) {
+            if on_path("gtk-launch") {
+                return spawn("gtk-launch", &[id.trim_end_matches(".desktop").to_string()]);
+            }
+        }
+        let path = std::path::Path::new(&app.exe_path);
+        if path.is_absolute() && path.is_file() {
+            return spawn(&app.exe_path, &[]);
+        }
+        Err(format!("{} can't be found any more", app.display_name))
     }
 }

@@ -232,3 +232,46 @@ pub fn get_favicons(state: State<'_, AppState>, ids: Vec<i64>) -> CmdResult<Vec<
 pub fn set_favicon_color(state: State<'_, AppState>, id: i64, color: String) -> CmdResult<()> {
     history::set_favicon_color(&state.db.lock().unwrap().conn, id, &color).map_err(err)
 }
+
+// ---- Running apps (Phase 5) ----
+
+use crate::core::apps::RunningApp;
+use crate::db::apps;
+
+#[tauri::command]
+pub fn snapshot_apps(state: State<'_, AppState>, id: i64) -> CmdResult<Vec<apps::AppEntry>> {
+    apps::apps_of(&state.db.lock().unwrap().conn, id).map_err(err)
+}
+
+/// What is running right now, for "was open then, not running now".
+#[tauri::command]
+pub async fn running_apps(state: State<'_, AppState>) -> CmdResult<Vec<RunningApp>> {
+    let st = state.server.clone();
+    tokio::task::spawn_blocking(move || st.platform.running_apps())
+        .await
+        .map_err(err)
+}
+
+/// Launches an app recorded in a snapshot. Only the app starts; its documents are not restored.
+#[tauri::command]
+pub async fn launch_app(state: State<'_, AppState>, entry_id: i64) -> CmdResult<()> {
+    let entry = apps::get(&state.db.lock().unwrap().conn, entry_id)
+        .map_err(err)?
+        .ok_or("app not found")?;
+    let st = state.server.clone();
+    let app = entry.app.clone();
+    let result = tokio::task::spawn_blocking(move || st.platform.launch_app(&app))
+        .await
+        .map_err(err)?;
+    let db = state.db.lock().unwrap();
+    recovery::log_restore(
+        &db.conn,
+        now_ms(),
+        Some(entry.snapshot_id),
+        None,
+        recovery::RestoreKind::App,
+        result.as_ref().err().map(String::as_str),
+    )
+    .map_err(err)?;
+    result
+}

@@ -1,6 +1,7 @@
 //! Logic with no database or network access: normalization, hashing, patterns, retention rules.
 //! `paths` touches the filesystem and `scheduler` drives periodic jobs; everything else is pure.
 
+pub mod apps;
 pub mod favicon;
 pub mod hash;
 pub mod normalize;

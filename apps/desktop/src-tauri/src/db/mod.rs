@@ -1,6 +1,7 @@
 //! SQLite storage. One connection, owned by [`Db`], guarded by a mutex in the app state. All
 //! writes are small and fast; a pool would add complexity without a measurable win here.
 
+pub mod apps;
 pub mod clients;
 pub mod history;
 pub mod migrations;

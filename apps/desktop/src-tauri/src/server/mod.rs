@@ -374,7 +374,16 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
 
     let session_id = push.browser_session_id.clone();
     let db = st.db.clone();
+    let apps_st = st.clone();
     let (ack, event, hash) = tokio::task::spawn_blocking(move || -> Result<_, ApiError> {
+        // Enumerate apps before taking the database lock (it can take tens of ms on Windows and
+        // Linux), and not at all when app tracking is off.
+        let track_apps = settings::load(&db.lock().unwrap().conn)?.track_apps;
+        let running = if track_apps {
+            Some(apps_st.platform.running_apps())
+        } else {
+            None
+        };
         let mut db = db.lock().unwrap();
         let now = now_ms();
         clients::touch(&db.conn, &client_id, now)?;
@@ -395,6 +404,10 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
         let policy = IngestPolicy::from_settings(&s).map_err(|_| ApiError::internal())?;
         policy.apply(&mut push);
         let o = snapshots::ingest(&mut db.conn, &push, now)?;
+        if let Some(running) = running.filter(|_| s.track_apps) {
+            // Apps are machine-wide; they ride along with whichever browser's snapshot arrives.
+            crate::db::apps::record(&db.conn, o.snapshot_id, &running)?;
+        }
         let event = ServerEvent::SnapshotStored {
             snapshot_id: o.snapshot_id,
             client_id,

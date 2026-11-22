@@ -1,6 +1,6 @@
-//! OS-specific adapters behind one trait, one implementation per OS. Phase 3 needs only
-//! "open these URLs in this browser" (the fallback when the extension cannot reopen tabs);
-//! running apps, app launching and autostart are added in Phase 5.
+//! OS-specific adapters behind one trait, one implementation per OS: opening URLs in a browser
+//! (the fallback when the extension cannot reopen tabs), listing user-facing running apps, and
+//! launching an app again. Autostart, tray and shortcuts use Tauri plugins instead.
 //!
 //! Nothing here goes through a shell: programs are spawned directly with the URLs as separate
 //! arguments, and only http(s) and file URLs are accepted, so a URL can never become a flag or a
@@ -19,9 +19,29 @@ use url::Url;
 
 use crate::protocol::Browser;
 
+pub use crate::core::apps::RunningApp;
+
 pub trait Platform: Send + Sync {
     /// Opens `urls` in `browser` (or the default browser when it cannot be found).
     fn open_urls(&self, browser: Browser, urls: &[String]) -> Result<(), String>;
+
+    /// User-facing apps that are running now (not background services), deduped.
+    fn running_apps(&self) -> Vec<RunningApp> {
+        vec![]
+    }
+
+    /// Starts the app again. Only the app: its documents and windows are not restored.
+    fn launch_app(&self, _app: &RunningApp) -> Result<(), String> {
+        Err("launching apps is not supported on this OS".into())
+    }
+}
+
+/// Bundle ids, desktop ids: letters, digits and . - _ only, so they can never be read as options.
+pub fn is_safe_id(id: &str) -> bool {
+    !id.is_empty()
+        && !id.starts_with('-')
+        && id.len() < 256
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
 /// Only web pages and local files are handed to the OS. Anything else (javascript:, custom
@@ -45,9 +65,9 @@ pub fn current() -> Box<dyn Platform> {
     #[cfg(target_os = "macos")]
     return Box::new(macos::MacOs);
     #[cfg(windows)]
-    return Box::new(windows::Windows);
+    return Box::new(windows::Windows::default());
     #[cfg(target_os = "linux")]
-    return Box::new(linux::Linux);
+    return Box::new(linux::Linux::default());
     #[allow(unreachable_code)]
     Box::new(Unsupported)
 }
@@ -62,6 +82,25 @@ impl Platform for Unsupported {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn safe_ids() {
+        assert!(is_safe_id("com.google.Chrome"));
+        assert!(is_safe_id("org.gnome.Nautilus.desktop"));
+        assert!(!is_safe_id("-a"));
+        assert!(!is_safe_id("a b"));
+        assert!(!is_safe_id("a;rm"));
+    }
+
+    #[test]
+    fn this_os_lists_apps_without_panicking() {
+        // Real call against the machine running the tests. On macOS and Windows a desktop session
+        // has at least one app; CI may run headless, so only the shape is checked.
+        let apps = current().running_apps();
+        for a in &apps {
+            assert!(!a.display_name.is_empty());
+        }
+    }
 
     #[test]
     fn only_web_and_file_urls_are_launchable() {
