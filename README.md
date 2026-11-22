@@ -23,7 +23,8 @@ What has been verified, and how:
 | The 7-tabs-close-the-browser-3-come-back scenario | An end-to-end test that pairs the real extension in Chromium, restarts the browser profile with 3 of 7 tabs, and reopens the missing 4 through the extension |
 | UI in both themes, small windows, 150% scale, reduced motion | Playwright screenshot pass on the web harness |
 | No outbound network, loopback only, no URLs in logs | `pnpm check:privacy` (static) and an end-to-end log check |
-| macOS installer | Built and launched locally (`pnpm build`) |
+| macOS installer | Built locally with `pnpm build`; the app inside the `.dmg` starts, migrates its database and serves the extension |
+| README commands from a fresh clone | `pnpm install`, `pnpm build:ext`, `pnpm test`, `pnpm lint` and the extension e2e suite run in a new clone on macOS. One e2e run there had a single failure that did not happen again in 5 later runs; CI retries a failed browser test once and reports it as flaky |
 | Windows and Linux installers | Built by CI only; Windows and Linux app adapters type-checked from macOS and built by CI, not run on real hardware yet |
 | Firefox, Edge, Brave, Arc, Opera; tray clicks; global shortcuts; open at login | Not yet tested by hand; see the [manual test checklist](#manual-test-checklist) |
 

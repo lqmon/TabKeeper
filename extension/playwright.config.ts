@@ -6,5 +6,8 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
   workers: 1,
+  // One retry in CI only. Playwright still reports a test that needed it as "flaky", so it stays
+  // visible. A single unexplained failure was seen once on a first run after a fresh build.
+  retries: process.env.CI ? 1 : 0,
   reporter: "list",
 });
