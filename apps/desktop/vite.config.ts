@@ -6,6 +6,6 @@ export default defineConfig(({ mode }) => ({
   plugins: [react()],
   clearScreen: false,
   define: { __WEB_MODE__: JSON.stringify(mode === "web") },
-  server: { port: 5173, strictPort: true, host: "127.0.0.1" },
+  server: { port: 5173, strictPort: true, host: "localhost" },
   build: { target: "es2022", outDir: "dist" },
 }));

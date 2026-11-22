@@ -13,7 +13,10 @@ use tabkeeper_lib::server::{self, ServerState};
 
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::fmt().with_writer(std::io::stderr).with_target(false).init();
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_target(false)
+        .init();
     let dir = tabkeeper_lib::core::paths::data_dir().expect("set TABKEEPER_DATA_DIR");
     let db = Db::open(&dir).expect("open database");
     let st = ServerState::new(Arc::new(Mutex::new(db)));

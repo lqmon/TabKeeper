@@ -57,7 +57,9 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 match server::bind().await {
                     Ok((listener, port)) => {
-                        if let Err(e) = std::fs::write(&port_file, port.to_string()) {
+                        let written = std::fs::write(&port_file, port.to_string())
+                            .and_then(|_| core::paths::restrict_file(&port_file));
+                        if let Err(e) = written {
                             tracing::warn!(error = %e, "could not write port file");
                         }
                         if let Err(e) = server::serve(st, listener).await {

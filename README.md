@@ -6,9 +6,22 @@ Say you have 7 tabs open and close the browser by mistake. You reopen it and onl
 
 Runs on Windows, macOS and Linux. Everything stays on your machine.
 
-<!-- Replace with real screenshots from docs/screenshots/ once the UI is built -->
-![Timeline view](docs/screenshots/timeline.png)
-![Recovery sheet](docs/screenshots/recovery.png)
+<!-- Screenshots (docs/screenshots/timeline.png, recovery.png) are added in Phase 4 when the real UI exists. -->
+
+## Project status
+
+TabKeeper is being built in phases. This README describes the finished v1; anything below that does not work yet is listed here.
+
+| Works now (Phase 1) | Not built yet |
+| --- | --- |
+| Extension pairs with the app and sends a snapshot on every tab change (debounced), every minute, and at browser startup | Offline buffer, favicons, recently closed list (Phase 2) |
+| App stores snapshots in SQLite, skips duplicates, marks the last snapshot before each browser restart | Excluded domains, retention and pruning (Phase 2) |
+| Pause from the app or the extension popup | Recovery sheet, reopening tabs, notifications (Phase 3) |
+| A basic window listing the latest snapshot | Timeline, compare, search, tray, onboarding, settings (Phase 4) |
+| | Running apps, autostart, export/import, delete all (Phase 5) |
+| | Installers and releases (Phase 6) |
+
+Tested on macOS with Chromium (automated end-to-end test). Not yet tested by hand in Firefox, Edge, Brave, Arc or Opera, or on Windows and Linux.
 
 ## How it works
 
@@ -37,6 +50,8 @@ Runs on Windows, macOS and Linux. Everything stays on your machine.
 
 ## Install (from a release)
 
+There are no releases yet; run from source (below). Once releases exist:
+
 1. Download the installer for your OS from the Releases page: `.dmg` (macOS), `.msi` or `.exe` (Windows), `.AppImage` or `.deb` (Linux).
 2. Start TabKeeper. The first-run screen walks you through the rest.
 3. Install the extension (see below) and enter the pairing code the app shows.
@@ -50,10 +65,11 @@ Builds are unsigned for now, so your OS may warn you on first launch. On macOS, 
 2. Turn on Developer mode.
 3. Click "Load unpacked" and select `extension/.output/chrome-mv3`.
 
-**Firefox**
+**Firefox** (115 or newer)
 1. Open `about:debugging#/runtime/this-firefox`.
 2. Click "Load Temporary Add-on" and select `extension/.output/firefox-mv3/manifest.json`.
-3. Temporary add-ons are removed when Firefox closes. A signed build is needed for permanent install.
+3. Open the TabKeeper popup. If it shows "Allow access to 127.0.0.1", click it: Firefox may not grant an MV3 extension's host permissions at install time.
+4. Temporary add-ons are removed when Firefox closes. A signed build is needed for permanent install.
 
 ### Pair the extension with the app
 
@@ -65,8 +81,8 @@ Builds are unsigned for now, so your OS may warn you on first launch. On macOS, 
 
 ### Prerequisites
 
-- Node.js 20 or newer and pnpm 9 or newer
-- Rust (stable), installed with [rustup](https://rustup.rs)
+- Node.js 20 or newer and pnpm 9 (`npm install -g pnpm@9`; recent Node versions no longer ship `corepack`)
+- Rust (stable), installed with [rustup](https://rustup.rs) (or `brew install rustup && rustup default stable` on macOS)
 - Tauri 2 system dependencies for your OS:
 
 **macOS**
@@ -108,7 +124,7 @@ Then load the extension as described above and pair it.
 pnpm dev:web
 ```
 
-This runs the interface in your browser against a mock backend with 60 days of fake history, so you can click around and test the recovery flow without installing anything. Use the "Simulate bad restore" control to see the recovery sheet.
+This runs the interface in your browser (http://localhost:5173) against a mock backend, so you can work on the UI without the desktop shell. Today the mock holds one 7-tab snapshot; the 60 days of fake history and the "Simulate bad restore" control arrive in Phases 3 and 4.
 
 ### Useful commands
 
@@ -118,10 +134,17 @@ This runs the interface in your browser against a mock backend with 60 days of f
 | `pnpm dev:web` | Run the UI in a browser with mock data |
 | `pnpm build:ext` | Build the extension for Chrome and Firefox |
 | `pnpm build` | Build installers for your current OS |
-| `pnpm test` | Run all tests (Rust and TypeScript) |
-| `pnpm lint` | Lint and type-check everything |
+| `pnpm test` | Run all tests (TypeScript with Vitest, then Rust with `cargo test`) |
+| `pnpm lint` | ESLint, `tsc`, `cargo fmt --check` and `cargo clippy -D warnings` |
+| `pnpm --filter @tabkeeper/extension test:e2e` | Build the Chrome extension and the headless server, load the extension into Playwright's Chromium, pair it and check snapshots land in SQLite. Needs `npx playwright install chromium` once. |
 
 Installers are written to `apps/desktop/src-tauri/target/release/bundle/`.
+
+Development helpers:
+
+- `TABKEEPER_DATA_DIR=/some/dir pnpm dev` keeps the app's database out of your real data directory.
+- `TABKEEPER_DATA_DIR=/tmp/tk cargo run --manifest-path apps/desktop/src-tauri/Cargo.toml --example headless_server` runs only the loopback server (no window) and prints the pairing code, which is handy when working on the extension.
+- `TABKEEPER_LOG=debug` raises the log level. Logs never include URLs or titles at the default `info` level.
 
 ## Using it
 
@@ -159,7 +182,7 @@ Where the data lives:
 
 **The extension says "App not running".** Start the desktop app. Snapshots taken in the meantime are buffered and sent when it connects.
 
-**Pairing fails.** The code is shown in the app and expires after a few minutes. Open the pairing screen again to get a new one. Make sure no other program is using ports 47653 to 47663.
+**Pairing fails.** The code is shown in the app and expires after 5 minutes; 5 wrong attempts also replace it. Click "New code" in the app to get a fresh one. Make sure no other program is using ports 47653 to 47663 (the port in use is written to a file named `port` in the data directory).
 
 **Nothing is being recorded.** Check that tracking isn't paused (tray icon), and that the tabs aren't on an excluded domain. Browser-internal pages such as `chrome://` and the new tab page are skipped by design.
 
@@ -176,13 +199,14 @@ Where the data lives:
 - Private/incognito windows are off by default and can't be tracked in browsers that don't allow extensions there.
 - App restore relaunches the app only.
 - Safari support is not finished.
+- Arc reports itself as Chrome to extensions, so Arc history is labeled "Chrome".
 
 ## Project layout
 
 ```
 extension/            Browser extension (Chrome MV3 and Firefox)
 apps/desktop/         Tauri app: React UI in src/, Rust core in src-tauri/
-packages/shared/      Protocol types and schema shared by both sides
+packages/shared/      Protocol JSON schema (source of truth), TS types, test fixtures
 docs/                 Architecture notes, protocol, decisions, screenshots
 ```
 

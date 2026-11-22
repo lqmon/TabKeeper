@@ -30,7 +30,7 @@ Browsers cannot set custom headers on `new WebSocket()`. Putting the token in th
 
 ### D5. Pairing
 
-The app shows a 6-character code (no ambiguous characters: no 0/O/1/I) valid for 5 minutes. The extension sends it with its `client_id`; the app replies with a 32-byte random token (hex). Only a SHA-256 of the token is stored. 5 wrong codes in a row invalidate the current code and a new one is shown, so the 31^6 space cannot be brute forced in the window.
+The app shows a 6-character code (no ambiguous characters: no 0/O/1/I) valid for 5 minutes. The extension sends it with its `client_id`; the app replies with a 32-byte random token (hex). Only a SHA-256 of the token is stored. 5 wrong codes invalidate the current code and a new one is shown, and pairing requests are rate limited (burst 5, then one per 2 seconds), so the 32^6 (about 10^9) code space cannot be brute forced in the window.
 
 ## Data model
 

@@ -1,0 +1,71 @@
+# Extension-to-app protocol (v1)
+
+The source of truth is [`packages/shared/schema/protocol.schema.json`](../packages/shared/schema/protocol.schema.json). This page explains it; if the two disagree, the schema wins and this page is a bug.
+
+## Transport
+
+- HTTP/1.1 on `127.0.0.1`, first free port in 47653–47663. The app writes the chosen port to `<data dir>/port`.
+- The extension finds the app by calling `GET /v1/hello` on each port in the range (the last working port first).
+- JSON bodies, `content-type: application/json`.
+
+## Request checks (every route)
+
+| Check | Rejection |
+| --- | --- |
+| `Host` is `127.0.0.1:<port>` or `localhost:<port>` | 403 `forbidden_host` |
+| `Origin`, if present, is `chrome-extension://…` or `moz-extension://…`; if absent, the method is GET | 403 `forbidden_origin` |
+| Global rate limit (burst 60, 20/s) | 429 `rate_limited` |
+
+Why a missing `Origin` is allowed on GET: see decisions.md D3.
+
+Errors always have the shape `{"error": "<code>", "detail": "..."}` (`ErrorResponse`).
+
+## Routes
+
+### `GET /v1/hello` (no auth)
+
+`{"app":"tabkeeper","protocol":1,"version":"0.1.0"}`
+
+### `POST /v1/pair` (no auth, rate limited to 5 then 1 per 2s)
+
+Request `PairRequest`: `{"code":"K7MXQ4","clientId":"client-…","browser":"chrome","extensionVersion":"0.1.0"}`
+
+Response `PairResponse`: `{"token":"<64 hex chars>"}`
+
+The code is shown in the app, case-insensitive, single-use, valid for 5 minutes, and replaced after 5 wrong attempts. The app stores only SHA-256 of the token. Pairing again from the same `clientId` replaces its token.
+
+### Authenticated routes
+
+Send the token in `x-tabkeeper-token`. Missing or unknown token: 401 `unauthorized`.
+
+#### `GET /v1/status`
+
+`{"paused":false,"clientId":"client-…"}`
+
+#### `POST /v1/snapshot`
+
+Request `SnapshotPush`: a full snapshot of every normal window and its tabs, not a delta. Key fields:
+
+| Field | Meaning |
+| --- | --- |
+| `clientId` | Per-install id. Must match the token's client, else 403. |
+| `browserSessionId` | Random id kept in `storage.session`; a new one means the browser restarted. |
+| `trigger` | `startup` (first snapshot of a session), `change` (debounced tab event), `heartbeat` (alarm), `manual`. |
+| `capturedAt` | Capture time, ms since epoch. Stored as the snapshot time (clamped to now). |
+| `buffered` | Sent late from the extension's offline buffer. |
+| `closing` | The debounce window included tabs removed because their window closed. Never a recovery baseline. |
+| `tabs[].broken` | Extension's broken-tab detection (error page, blank after a real URL, …). |
+| `favicons` | Optional 32px images as data URLs, once per domain. |
+
+Limits: body 8 MiB (413 `too_large`), 5000 tabs, 500 windows, URL 32 KiB, title 4 KiB, favicon data URL 64 KiB. Violations: 400 `bad_request`.
+
+Response `SnapshotAck`: `{"snapshotId":42,"deduped":false,"paused":false}`. When tracking is paused the app stores nothing and replies `{"snapshotId":null,"paused":true,…}`.
+
+## Changing the protocol
+
+1. Edit the schema.
+2. Mirror it in `packages/shared/src/protocol.ts` and `apps/desktop/src-tauri/src/protocol.rs`.
+3. Add fixtures in `packages/shared/fixtures/fixtures.ts`, run `pnpm --filter @tabkeeper/shared fixtures:write`.
+4. `pnpm test` runs both sides against the fixtures.
+
+Breaking changes bump `protocol`.
