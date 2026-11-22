@@ -9,4 +9,10 @@ export const tauriBackend: Backend = {
   setPaused: (paused) => invoke("set_paused", { paused }),
   getFavicon: (id) => invoke("get_favicon", { id }),
   onServerEvent: (cb) => listen<ServerEvent>("server-event", (e) => cb(e.payload)),
+  listRecoveries: () => invoke("list_recoveries"),
+  getRecovery: (id) => invoke("get_recovery", { id }),
+  dismissRecovery: (id) => invoke("dismiss_recovery", { id }),
+  dismissMissing: (recoveryId, tabId) => invoke("dismiss_missing", { recoveryId, tabId }),
+  restore: (request) => invoke("restore", { request }),
+  simulateBadRestore: () => invoke("simulate_bad_restore"),
 };

@@ -109,6 +109,30 @@ The extension stores the last real URL per tab id in `storage.session`. Tab ids 
 
 `_favicon/` returns a generic globe for any page it has no icon for. The extension fetches the globe once (for `https://tabkeeper.invalid/`) and treats identical results as "no favicon", so the UI shows its generated glyph rather than a column of globes.
 
+## Recovery
+
+### D24. Recovery compares against the latest non-closing snapshot of the previous session, live
+
+The baseline is the newest `is_pre_close` snapshot of the same extension install from an earlier browser session (by capture time, so late buffered snapshots are placed correctly). The comparison is recomputed every time the sheet asks, against that install's newest snapshot, so tabs reopened by any means drop out, and a recovery with nothing left becomes `resolved` on its own. Only the recovery row (client, new session, status) and "I already have this" choices (per baseline snapshot and normalized URL) are stored.
+
+### D25. Duplicate matching: exact URL first, then normalized URL
+
+Missing tabs are a multiset difference on normalized URLs. When several copies share a normalized URL, copies with the exact same original URL are paired first (preferring the same window and index), then the rest by normalized URL. Without the first pass, `page?utm_source=x` could pair with the plain `page` that came back and report the plain one as missing, which looks wrong to the user even though the count is right.
+
+### D26. Reopen goes through the extension when its live channel is up, otherwise the OS, never both
+
+The extension keeps a WebSocket to `/v1/ws` (opened after each delivered snapshot, on every heartbeat and whenever the service worker starts). The app pings it every 20 s; in Chromium that traffic keeps the MV3 service worker alive while connected. A reopen command goes over the socket and waits for per-tab results. If no socket is connected at click time, the app opens the URLs itself (`platform::Platform`). If a socket took the command but did not answer (timeout or disconnect), the app reports those tabs as failed instead of falling back, because some may already be open and a fallback would open them twice. The failed tabs stay in the missing list.
+
+The OS fallback cannot recreate windows, pinned state or tab groups, and the sheet says so when it was used. It only accepts http(s) and file URLs and never runs a shell: `open -a <App>` on macOS, the browser's executable (or `rundll32 url.dll,FileProtocolHandler`) on Windows, the browser binary on PATH (or `xdg-open`) on Linux. Windows and Linux paths are not verified on real hardware yet.
+
+### D27. Notifications never act
+
+The native notification and the in-app banner only describe what happened ("Chrome reopened with 3 tabs. You had 7. 4 are missing."). Tauri's desktop notifications do not deliver click events reliably on all three OSes, so the notification has no buttons; the app shows the recovery sheet the next time its window is opened (or immediately, if it is open). Turned off with the Notifications setting.
+
+### D28. "Simulate bad restore" uses a fake client that never opens a browser
+
+Available in debug builds and in web mode. It records a 7-tab session and a 3-tab session (one tab broken) for a client called `simulated-client` and evaluates recovery. Reopening for that client records a snapshot with the tabs added instead of contacting a browser, so the whole flow can be clicked through safely.
+
 ## Platform
 
 ### D16. Linux tray is a menu, not a popover
@@ -136,6 +160,8 @@ Tauri's `app_data_dir` is based on the bundle identifier (`dev.tabkeeper.app`). 
 | `jsonschema` (no default features) | Rust dev | Validates Rust-serialized messages against the shared schema (D11). |
 | `tempfile` | Rust dev | Throwaway databases in tests. |
 | `ajv`, `ajv-formats` | TS dev | Schema validation of fixtures (D11). |
+| `tokio-tungstenite`, `futures-util` | Rust dev | WebSocket client for the recovery integration test (the spec lists tokio-tungstenite; axum's `ws` feature uses it on the server side). |
+| `tauri-plugin-notification` | Rust | Native recovery notification (in the spec's plugin list). |
 | `@playwright/test` | extension dev | End-to-end test: built extension in Chromium against the headless server. Also needed for the Phase 4 screenshot pass. |
 | `wxt` | extension | Spec asks for a WXT project. |
 | `vitest`, `typescript`, `eslint` (+ `typescript-eslint`) | TS dev | Tests, type-check, lint. |

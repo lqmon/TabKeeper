@@ -360,3 +360,14 @@ async fn simulate_bad_restore_and_simulated_reopen() {
         "simulation never opens a real browser"
     );
 }
+
+#[tokio::test]
+async fn simulating_twice_gives_a_fresh_recovery_each_time() {
+    let app = start().await;
+    for _ in 0..2 {
+        let v = server::restore::simulate_bad_restore(&app.st).unwrap();
+        let req: RestoreRequest =
+            serde_json::from_value(json!({ "what": "missing", "recoveryId": v.recovery.id })).unwrap();
+        assert_eq!(restore(app.st.clone(), req).await.unwrap().opened.len(), 4);
+    }
+}

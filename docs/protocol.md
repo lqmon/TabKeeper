@@ -70,6 +70,16 @@ Before storing, the app drops tabs in private windows (unless enabled), tabs/fav
 
 Response `SnapshotAck`: `{"snapshotId":42,"deduped":false,"paused":false}`. When tracking is paused the app stores nothing and replies `{"snapshotId":null,"paused":true,…}`.
 
+### `GET /v1/ws` (WebSocket, live channel)
+
+Used by the app to ask the extension to reopen tabs (decisions.md D26). Message shapes: `WsClientMessage` and `WsServerMessage` in the schema.
+
+1. The extension connects (its `Origin` must be an extension origin) and sends `{"type":"auth","token":"<token>"}` as the first frame, within 5 seconds. Anything else closes the socket.
+2. The app answers `{"type":"ready"}`, then sends `{"type":"ping"}` every 20 seconds; the extension replies `{"type":"pong"}`.
+3. To reopen tabs the app sends `{"type":"reopen","commandId":3,"newWindow":false,"tabs":[{"url":"…","pinned":true,"windowKey":0,"groupTitle":"Work","groupColor":"blue"}]}`. The extension opens them one at a time and replies `{"type":"result","commandId":3,"results":[{"url":"…","ok":true},{"url":"…","ok":false,"error":"…"}]}`, results in the same order as `tabs`.
+
+One live socket per extension install; a new connection replaces the old one.
+
 ## Changing the protocol
 
 1. Edit the schema.

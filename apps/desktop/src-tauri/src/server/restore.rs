@@ -422,7 +422,7 @@ pub fn simulate_bad_restore(st: &ServerState) -> Result<rec::RecoveryView, Strin
     let mut db = st.db.lock().unwrap();
     let e = |e: crate::db::DbError| e.to_string();
     snapshots::ingest(&mut db.conn, &simulated_push(&old_session, now - 90_000, &before), now).map_err(e)?;
-    snapshots::ingest(&mut db.conn, &simulated_push(&new_session, now - 1_000, &after), now).map_err(e)?;
+    snapshots::ingest(&mut db.conn, &simulated_push(&new_session, now, &after), now).map_err(e)?;
     let v = rec::evaluate(&db.conn, SIMULATED_CLIENT_ID, &new_session, now)
         .map_err(e)?
         .ok_or("simulation produced no recovery")?;

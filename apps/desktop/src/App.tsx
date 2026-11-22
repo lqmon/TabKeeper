@@ -1,21 +1,35 @@
 // Phase 1 UI: connection status, pairing code, and the latest snapshot. Phase 4 replaces this
 // with the timeline, scrubber and recovery views.
-import { useCallback, useEffect, useState } from "react";
-import { backend, FLAG_BROKEN, FLAG_DISCARDED, type SnapshotWithTabs, type Status } from "./backend";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { backend, FLAG_BROKEN, FLAG_DISCARDED, type RecoveryView, type ServerEvent, type SnapshotWithTabs, type Status } from "./backend";
+import { RecoveryBanner } from "./features/recovery/RecoveryBanner";
+import { RecoverySheet } from "./features/recovery/RecoverySheet";
 import { domainOf, groupByWindow, timeAgo } from "./lib";
+
+// "Simulate bad restore" is for development: web mode and debug builds of the app.
+const SHOW_SIMULATE = __WEB_MODE__ || import.meta.env.DEV;
 
 export function App() {
   const [status, setStatus] = useState<Status | null>(null);
   const [latest, setLatest] = useState<SnapshotWithTabs | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState<RecoveryView | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const recoveryId = useRef<number | null>(null);
+  useEffect(() => {
+    recoveryId.current = recovery?.recovery.id ?? null;
+  }, [recovery]);
   const [, setTick] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
-      const [s, l] = await Promise.all([backend.getStatus(), backend.latestSnapshot()]);
+      const [s, l, open] = await Promise.all([backend.getStatus(), backend.latestSnapshot(), backend.listRecoveries()]);
       setStatus(s);
       setLatest(l);
       setError(null);
+      // Keep the recovery being worked on up to date, else pick up the newest open one.
+      const id = recoveryId.current ?? open[0]?.id;
+      if (id !== undefined) setRecovery(await backend.getRecovery(id));
     } catch (e) {
       setError(String(e));
     }
@@ -24,7 +38,15 @@ export function App() {
   useEffect(() => {
     void refresh();
     let unlisten: (() => void) | undefined;
-    void backend.onServerEvent(() => void refresh()).then((u) => (unlisten = u));
+    const onEvent = async (e: ServerEvent) => {
+      if (e.type === "recoveryAvailable") {
+        // Open straight into the recovery sheet; nothing is reopened until the user clicks.
+        setRecovery(await backend.getRecovery(e.recoveryId));
+        setSheetOpen(true);
+      }
+      await refresh();
+    };
+    void backend.onServerEvent((e) => void onEvent(e)).then((u) => (unlisten = u));
     // Re-render every few seconds so relative times and the pairing countdown stay current.
     const t = setInterval(() => setTick((n) => n + 1), 5000);
     return () => {
@@ -37,6 +59,17 @@ export function App() {
     if (!status) return;
     await backend.setPaused(!status.paused);
     await refresh();
+  };
+
+  const reopenFromBanner = async () => {
+    if (!recovery) return;
+    setSheetOpen(true);
+  };
+
+  const simulate = async () => {
+    const v = await backend.simulateBadRestore();
+    setRecovery(v);
+    setSheetOpen(true);
   };
 
   const newCode = async () => {
@@ -61,6 +94,21 @@ export function App() {
       </header>
 
       {error && <p className="error">Backend error: {error}</p>}
+
+      {recovery && recovery.recovery.status === "open" && !sheetOpen && (
+        <RecoveryBanner view={recovery} onReview={() => setSheetOpen(true)} onReopen={() => void reopenFromBanner()} />
+      )}
+      {recovery && sheetOpen && (
+        <RecoverySheet
+          key={recovery.recovery.id}
+          view={recovery}
+          onChange={(v) => setRecovery(v)}
+          onClose={() => {
+            setSheetOpen(false);
+            void refresh();
+          }}
+        />
+      )}
 
       {status && (
         <section className="pairing" aria-label="Pairing">
@@ -103,6 +151,13 @@ export function App() {
           </>
         )}
       </section>
+
+      {SHOW_SIMULATE && (
+        <p>
+          <button onClick={() => void simulate()}>Simulate bad restore</button>{" "}
+          <span className="muted">Development only: fakes a Chrome restart that lost 4 of 7 tabs. Nothing opens in a real browser.</span>
+        </p>
+      )}
 
       {status && (
         <footer className="muted">

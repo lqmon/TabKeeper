@@ -1,6 +1,6 @@
 # Architecture
 
-Status: covers what exists after Phase 2. Finalized in Phase 6.
+Status: covers what exists after Phase 3. Finalized in Phase 6.
 
 ```
 extension/ (WXT, MV3)            apps/desktop/src-tauri/ (Rust)            apps/desktop/src/ (React)
@@ -22,6 +22,13 @@ extension/ (WXT, MV3)            apps/desktop/src-tauri/ (Rust)            apps/
 
 `core`, `db`, `protocol` and `server` do not use Tauri. They are unit-tested with an in-memory database and `tower::oneshot`, and `examples/headless_server.rs` runs the server without a GUI for the extension end-to-end test. `lib.rs` and `commands.rs` are the only Tauri-aware files.
 
+## Recovery
+
+1. `snapshots::ingest` reports `new_session` when a snapshot arrives with a browser session id this install has not used before, and recomputes which snapshot of each earlier session is the pre-close one.
+2. `server::recovery::on_snapshot` starts a `core::settle::Settle` for that install. The extension sends follow-up snapshots 2, 5, 10 and 20 s after its session starts; two identical ones in a row (a deduped snapshot) settle it, or a 20 s timer does.
+3. `db::recovery::evaluate` compares the pre-close baseline with the newest snapshot (`core::recovery::compare`). If anything is missing or broken it stores a `recovery` row and `ServerEvent::RecoveryAvailable` goes out; the Tauri shell turns it into a native notification and the UI opens the recovery sheet.
+4. "Bring them back" calls `server::restore::restore`, which sends a reopen command over the extension's live WebSocket (`server::ws`) or, if none is connected, asks `platform::Platform` to open the URLs. Each tab's outcome goes to `restore_event`. The extension's next snapshot makes the reopened tabs drop out of the live comparison.
+
 ## Retention
 
 `core::prune::plan` is a pure function over snapshot metadata: keep pinned snapshots, the latest pre-close and the latest snapshot per extension install; delete what was last seen before the retention window, then oldest-first above the count cap. `core::scheduler` runs it on launch and every 24 hours; `prune_preview` answers "what would be deleted" for the settings screen.
@@ -32,4 +39,4 @@ See `apps/desktop/src-tauri/src/db/sql/001_initial.sql`. Timestamps are ms since
 
 ## Not built yet
 
-Recovery engine, settle detection, notifications, reopen via extension or OS (Phase 3); the real UI (Phase 4); running apps, tray, autostart (Phase 5); packaging and CI (Phase 6).
+The real UI (Phase 4); running apps, tray, autostart (Phase 5); packaging and CI (Phase 6).

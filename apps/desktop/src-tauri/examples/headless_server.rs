@@ -41,13 +41,20 @@ async fn main() {
             let parts: Vec<&str> = line.split_whitespace().collect();
             match parts.as_slice() {
                 ["restore-missing", id] => {
-                    let req = serde_json::from_value(serde_json::json!({ "what": "missing", "recoveryId": id.parse::<i64>().unwrap_or(0) }))
-                        .unwrap();
+                    let req = serde_json::from_value(
+                        serde_json::json!({ "what": "missing", "recoveryId": id.parse::<i64>().unwrap_or(0) }),
+                    )
+                    .unwrap();
                     let out = server::restore::restore(cmd_state.clone(), req).await;
-                    println!("{}", serde_json::json!({ "restore": out.map_err(|e| e.to_string()).ok() }));
+                    println!(
+                        "{}",
+                        serde_json::json!({ "restore": out.map_err(|e| e.to_string()).ok() })
+                    );
                 }
                 ["simulate"] => {
-                    let id = server::restore::simulate_bad_restore(&cmd_state).map(|v| v.recovery.id).ok();
+                    let id = server::restore::simulate_bad_restore(&cmd_state)
+                        .map(|v| v.recovery.id)
+                        .ok();
                     println!("{}", serde_json::json!({ "simulated": id }));
                 }
                 _ => eprintln!("unknown command"),

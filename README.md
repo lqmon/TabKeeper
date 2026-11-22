@@ -12,17 +12,16 @@ Runs on Windows, macOS and Linux. Everything stays on your machine.
 
 TabKeeper is being built in phases. This README describes the finished v1; anything below that does not work yet is listed here.
 
-| Works now (Phases 1 and 2) | Not built yet |
+| Works now (Phases 1 to 3) | Not built yet |
 | --- | --- |
-| Extension pairs with the app and sends a snapshot on every tab change (debounced), on a heartbeat, and at browser startup | Recovery sheet, reopening tabs, notifications (Phase 3) |
-| If the app is closed, the extension keeps up to 20 snapshots and sends them when the app is back | Timeline, compare, search, tray, onboarding (Phase 4) |
-| App skips duplicate snapshots and marks the last snapshot before each browser restart | Settings screen (Phase 4). Settings below work in the backend but can't be changed from the UI yet |
-| Favicons (Chromium) and the browser's recently closed list are stored | Running apps, autostart, export/import, delete all (Phase 5) |
+| Extension pairs with the app and sends a snapshot on every tab change (debounced), on a heartbeat, and at browser startup | Timeline, compare, search, tray, onboarding (Phase 4) |
+| If the app is closed, the extension keeps up to 20 snapshots and sends them when the app is back | Settings screen (Phase 4). Settings below work in the backend but can't be changed from the UI yet |
+| After a browser restart, the app compares what came back with what you had, notifies you, and shows the missing tabs | The designed UI: the current window is a plain functional version (Phase 4) |
+| "Bring them back" reopens them through the extension (same windows, pinned tabs, tab groups) or, if the extension isn't connected, through your OS | Running apps, autostart, export/import, delete all (Phase 5) |
 | Excluded sites, private-window filtering, query-string stripping, retention and daily pruning | Installers and releases (Phase 6) |
-| Pause from the app or the extension popup, kept in sync | |
-| A basic window listing the latest snapshot | |
+| Favicons (Chromium) and the browser's recently closed list are stored; pause kept in sync | |
 
-Tested on macOS with Chromium (automated end-to-end test). Not yet tested by hand in Firefox, Edge, Brave, Arc or Opera, or on Windows and Linux. See [Manual test checklist](#manual-test-checklist).
+Tested on macOS with Chromium (automated end-to-end tests, including a real browser restart that loses 4 of 7 tabs and gets them back through the extension). Not yet tested by hand in Firefox, Edge, Brave, Arc or Opera, or on Windows and Linux. See [Manual test checklist](#manual-test-checklist).
 
 ## How it works
 
@@ -125,7 +124,9 @@ Then load the extension as described above and pair it.
 pnpm dev:web
 ```
 
-This runs the interface in your browser (http://localhost:5173) against a mock backend, so you can work on the UI without the desktop shell. Today the mock holds one 7-tab snapshot; the 60 days of fake history and the "Simulate bad restore" control arrive in Phases 3 and 4.
+This runs the interface in your browser (http://localhost:5173) against a mock backend, so you can work on the UI without the desktop shell. Use the "Simulate bad restore" button to see the recovery sheet. Today the mock holds one 7-tab snapshot; 60 days of fake history arrive in Phase 4.
+
+The same "Simulate bad restore" button appears in debug builds of the desktop app (`pnpm dev`). It records a fake Chrome restart under a client called "simulated"; reopening those tabs never opens a real browser.
 
 ### Useful commands
 
@@ -150,7 +151,9 @@ Development helpers:
 ## Using it
 
 - **Timeline.** Drag the scrubber along the bottom to move through your history. Arrow keys step between snapshots.
-- **Recovery.** When tabs go missing, a sheet shows what's gone. "Bring them back" reopens all of it, "Choose which" lets you pick.
+- **Recovery.** When a browser comes back from a restart with tabs missing or broken, you get a notification ("Chrome reopened with 3 tabs. You had 7. 4 are missing.") and the app opens a sheet listing them. Nothing reopens until you click. "Bring them back" reopens all of them, "Choose which" lets you pick, and "I already have this" removes a tab from the list (useful when a site moved to a new address). Tabs that failed to open stay in the list.
+  - With the extension connected, tabs reopen in the same browser with their windows, pinned state and tab groups. If the extension isn't connected, TabKeeper asks your OS to open the addresses in that browser instead; windows and groups are not recreated then, and only web and file addresses can be opened this way.
+  - The app waits for the browser to finish restoring (up to 20 seconds) before comparing, so tabs that are still loading aren't reported as missing.
 - **Compare.** Pick two snapshots, or a snapshot and your current tabs, to see what was added and removed.
 - **Search.** Press Ctrl+K (Cmd+K on macOS) to search every tab you've had open, across all of history.
 - **Pin.** Pin a snapshot to keep it forever. Pinned snapshots are never pruned.
@@ -212,8 +215,16 @@ Automated tests cover the logic and an end-to-end run in Playwright's Chromium o
 - [ ] Firefox only: if the popup shows "Allow access to 127.0.0.1", click it and pairing should then work.
 - [ ] Private window: with defaults, a private window's tabs never appear in the app.
 
+**Recovery, each browser**
+- [ ] Open 7 tabs (put 2 in a tab group, pin 1), wait 5 seconds, quit the browser. Start it again with session restore off (or close 4 of the restored tabs within a few seconds). Within about 20 seconds: a notification, and the app shows "4 tabs didn't come back".
+- [ ] Click "Bring them back": the 4 tabs open in the same browser, the grouped ones in a group with the same name and color, the pinned one pinned. The sheet changes to "All back".
+- [ ] Repeat, but turn the extension off in the browser's extensions page once the sheet appears, then click "Bring them back": the tabs open through the OS and the sheet says windows and groups were not restored.
+- [ ] Turn off notifications (Phase 4 settings screen; until then edit the setting through `update_settings`): a restart shows only the in-app banner.
+
 **Each OS (macOS, Windows, Linux)**
 - [ ] The database is created in the location listed under Privacy, and on macOS/Linux the folder is `drwx------`.
+- [ ] OS fallback opens URLs in the right browser (macOS `open -a`, Windows browser executable, Linux browser binary or `xdg-open`). Only macOS is verified so far.
+- [ ] The recovery notification appears (macOS asks for notification permission the first time).
 - [ ] Ports: start something on 47653 first (`python3 -m http.server 47653 --bind 127.0.0.1`); the app falls back to 47654 and the extension still finds it.
 
 ## Known limitations
@@ -226,6 +237,8 @@ Automated tests cover the logic and an end-to-end run in Playwright's Chromium o
 - Arc reports itself as Chrome to extensions, so Arc history is labeled "Chrome".
 - Favicons in Firefox come from `tab.favIconUrl`; when that is a web address Firefox may fetch it (usually from its cache). Chromium browsers read their own favicon cache and fetch nothing.
 - Changing an app setting such as the snapshot interval reaches the extension on its next heartbeat, so it can take up to a minute.
+- Firefox may suspend the extension's background page, which closes its live connection to the app; reopening then falls back to the OS until the extension wakes up again (next tab change or heartbeat).
+- Clicking the recovery notification does not open the app on every OS; open TabKeeper and the sheet is waiting.
 
 ## Project layout
 

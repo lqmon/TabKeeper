@@ -71,7 +71,55 @@ export type ServerEvent =
   | { type: "snapshotStored"; snapshotId: number; clientId: string; deduped: boolean; newSession: boolean; tabCount: number }
   | { type: "paired"; clientId: string; browser: string }
   | { type: "pausedChanged"; paused: boolean }
-  | { type: "settingsChanged" };
+  | { type: "settingsChanged" }
+  | {
+      type: "recoveryAvailable";
+      recoveryId: number;
+      clientId: string;
+      browser: string;
+      tabsBefore: number;
+      tabsNow: number;
+      missing: number;
+      suspect: number;
+    }
+  | { type: "restoreFinished"; recoveryId: number | null; opened: number; failed: number; via: string }
+  | { type: "extensionLink"; clientId: string; connected: boolean };
+
+export interface RecoveryRow {
+  id: number;
+  createdAt: number;
+  clientId: string;
+  browser: string;
+  sessionId: string;
+  status: "open" | "dismissed" | "resolved";
+}
+
+export interface RecoveryView {
+  recovery: RecoveryRow;
+  baseline: SnapshotRow;
+  current: SnapshotRow;
+  missing: TabRow[];
+  suspect: TabRow[];
+  extra: TabRow[];
+  dismissed: TabRow[];
+  matched: [number, number][];
+}
+
+export interface RestoreRequest {
+  what: "missing" | "tabs" | "snapshot";
+  recoveryId?: number;
+  snapshotId?: number;
+  tabIds?: number[];
+  openAnyway?: boolean;
+  newWindow?: boolean;
+}
+
+export interface RestoreOutcome {
+  via: "extension" | "system" | "simulated" | "none";
+  opened: number[];
+  failed: { tabId: number; url: string; error: string }[];
+  skipped: number[];
+}
 
 export interface Backend {
   getStatus(): Promise<Status>;
@@ -80,4 +128,11 @@ export interface Backend {
   setPaused(paused: boolean): Promise<boolean>;
   getFavicon(id: number): Promise<string | null>;
   onServerEvent(cb: (e: ServerEvent) => void): Promise<() => void>;
+  listRecoveries(): Promise<RecoveryRow[]>;
+  getRecovery(id: number): Promise<RecoveryView | null>;
+  dismissRecovery(id: number): Promise<void>;
+  dismissMissing(recoveryId: number, tabId: number): Promise<RecoveryView | null>;
+  restore(request: RestoreRequest): Promise<RestoreOutcome>;
+  /** Debug builds and web mode only. */
+  simulateBadRestore(): Promise<RecoveryView>;
 }
