@@ -1,0 +1,352 @@
+//! Loopback HTTP server the extension talks to (decisions.md D1-D5).
+//!
+//! Every request passes [`guard`]: Host must be this server on loopback (DNS rebinding), Origin
+//! must be a browser extension, and the global rate limit must allow it. Authenticated routes
+//! then check the token. Bodies are read with an explicit cap so oversized requests get a
+//! protocol-shaped 413 instead of a plain-text one.
+
+pub mod pairing;
+pub mod ratelimit;
+
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::{Arc, Mutex};
+
+use axum::body::{to_bytes, Body};
+use axum::extract::{Request, State};
+use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde::de::DeserializeOwned;
+use tokio::net::TcpListener;
+use tokio::sync::broadcast;
+
+use crate::core::hash::sha256_hex;
+use crate::core::now_ms;
+use crate::db::{clients, settings, snapshots, Db};
+use crate::protocol::*;
+use pairing::Pairing;
+use ratelimit::TokenBucket;
+
+const MAX_PAIR_BODY: usize = 4 * 1024;
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum ServerEvent {
+    #[serde(rename_all = "camelCase")]
+    SnapshotStored {
+        snapshot_id: i64,
+        client_id: String,
+        deduped: bool,
+        new_session: bool,
+        tab_count: usize,
+    },
+    #[serde(rename_all = "camelCase")]
+    Paired { client_id: String, browser: String },
+}
+
+pub struct ServerState {
+    pub db: Arc<Mutex<Db>>,
+    pub pairing: Mutex<Pairing>,
+    pub port: AtomicU16,
+    pub events: broadcast::Sender<ServerEvent>,
+    limiter: Mutex<TokenBucket>,
+    pair_limiter: Mutex<TokenBucket>,
+}
+
+impl ServerState {
+    pub fn new(db: Arc<Mutex<Db>>) -> Arc<Self> {
+        let (events, _) = broadcast::channel(64);
+        Arc::new(ServerState {
+            db,
+            pairing: Mutex::new(Pairing::new()),
+            port: AtomicU16::new(0),
+            events,
+            // Heartbeats are once a minute and change bursts are debounced, so 20/s sustained
+            // with a burst of 60 is far above legitimate use.
+            limiter: Mutex::new(TokenBucket::new(60, 20.0)),
+            pair_limiter: Mutex::new(TokenBucket::new(5, 0.5)),
+        })
+    }
+}
+
+#[derive(Debug)]
+pub struct ApiError {
+    status: StatusCode,
+    code: ErrorCode,
+    detail: Option<String>,
+}
+
+impl ApiError {
+    fn new(status: StatusCode, code: ErrorCode, detail: impl Into<Option<String>>) -> Self {
+        ApiError {
+            status,
+            code,
+            detail: detail.into(),
+        }
+    }
+    fn bad_request(detail: impl Into<String>) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, ErrorCode::BadRequest, Some(detail.into()))
+    }
+    fn internal() -> Self {
+        Self::new(StatusCode::INTERNAL_SERVER_ERROR, ErrorCode::Internal, None)
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (
+            self.status,
+            Json(ErrorResponse {
+                error: self.code,
+                detail: self.detail,
+            }),
+        )
+            .into_response()
+    }
+}
+
+impl From<crate::db::DbError> for ApiError {
+    fn from(e: crate::db::DbError) -> Self {
+        tracing::error!(error = %e, "database error");
+        ApiError::internal()
+    }
+}
+
+pub fn is_extension_origin(origin: &str) -> bool {
+    let rest = origin
+        .strip_prefix("chrome-extension://")
+        .or_else(|| origin.strip_prefix("moz-extension://"));
+    matches!(rest, Some(id) if !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+}
+
+fn is_loopback_host(host: &str, port: u16) -> bool {
+    host == format!("127.0.0.1:{port}") || host == format!("localhost:{port}")
+}
+
+fn cors_headers(h: &mut HeaderMap, origin: &HeaderValue) {
+    h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
+    h.insert(header::VARY, HeaderValue::from_static("Origin"));
+    h.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, POST"),
+    );
+    h.insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static("content-type, x-tabkeeper-token"),
+    );
+    h.insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
+}
+
+async fn guard(State(st): State<Arc<ServerState>>, req: Request, next: Next) -> Response {
+    let port = st.port.load(Ordering::Relaxed);
+    let host_ok = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .is_some_and(|h| is_loopback_host(h, port));
+    if !host_ok {
+        return ApiError::new(StatusCode::FORBIDDEN, ErrorCode::ForbiddenHost, None).into_response();
+    }
+    let Some(origin) = req
+        .headers()
+        .get(header::ORIGIN)
+        .filter(|o| o.to_str().is_ok_and(is_extension_origin))
+        .cloned()
+    else {
+        return ApiError::new(StatusCode::FORBIDDEN, ErrorCode::ForbiddenOrigin, None).into_response();
+    };
+    if !st.limiter.lock().unwrap().try_take() {
+        return ApiError::new(StatusCode::TOO_MANY_REQUESTS, ErrorCode::RateLimited, None).into_response();
+    }
+    let mut resp = if req.method() == Method::OPTIONS {
+        StatusCode::NO_CONTENT.into_response()
+    } else {
+        next.run(req).await
+    };
+    cors_headers(resp.headers_mut(), &origin);
+    resp
+}
+
+async fn read_json<T: DeserializeOwned>(body: Body, headers: &HeaderMap, limit: usize) -> Result<T, ApiError> {
+    let too_large = || ApiError::new(StatusCode::PAYLOAD_TOO_LARGE, ErrorCode::TooLarge, None);
+    let declared = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse::<usize>().ok());
+    if declared.is_some_and(|n| n > limit) {
+        return Err(too_large());
+    }
+    let bytes = to_bytes(body, limit).await.map_err(|_| too_large())?;
+    serde_json::from_slice(&bytes).map_err(|e| ApiError::bad_request(format!("invalid JSON: {e}")))
+}
+
+/// Resolves the token header to a client id.
+fn authenticate(st: &ServerState, headers: &HeaderMap) -> Result<String, ApiError> {
+    let unauthorized = || ApiError::new(StatusCode::UNAUTHORIZED, ErrorCode::Unauthorized, None);
+    let token = headers
+        .get(AUTH_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .filter(|t| t.len() == 64)
+        .ok_or_else(unauthorized)?;
+    let db = st.db.lock().unwrap();
+    clients::by_token_hash(&db.conn, &sha256_hex(token.as_bytes()))?.ok_or_else(unauthorized)
+}
+
+async fn hello() -> Json<HelloResponse> {
+    Json(HelloResponse {
+        app: "tabkeeper".into(),
+        protocol: PROTOCOL_VERSION,
+        version: env!("CARGO_PKG_VERSION").into(),
+    })
+}
+
+async fn pair(State(st): State<Arc<ServerState>>, req: Request) -> Result<Json<PairResponse>, ApiError> {
+    if !st.pair_limiter.lock().unwrap().try_take() {
+        return Err(ApiError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            ErrorCode::RateLimited,
+            None,
+        ));
+    }
+    let (parts, body) = req.into_parts();
+    let p: PairRequest = read_json(body, &parts.headers, MAX_PAIR_BODY).await?;
+    p.validate().map_err(ApiError::bad_request)?;
+    if !st.pairing.lock().unwrap().try_consume(&p.code) {
+        tracing::warn!("pairing attempt with wrong or expired code");
+        return Err(ApiError::new(StatusCode::FORBIDDEN, ErrorCode::BadPairingCode, None));
+    }
+    let token = pairing::generate_token();
+    {
+        let db = st.db.lock().unwrap();
+        clients::upsert(
+            &db.conn,
+            &p.client_id,
+            p.browser.as_str(),
+            &sha256_hex(token.as_bytes()),
+            &p.extension_version,
+            now_ms(),
+        )?;
+    }
+    tracing::info!(browser = p.browser.as_str(), "extension paired");
+    let _ = st.events.send(ServerEvent::Paired {
+        client_id: p.client_id,
+        browser: p.browser.as_str().into(),
+    });
+    Ok(Json(PairResponse { token }))
+}
+
+async fn status(State(st): State<Arc<ServerState>>, headers: HeaderMap) -> Result<Json<StatusResponse>, ApiError> {
+    let client_id = authenticate(&st, &headers)?;
+    let paused = settings::load(&st.db.lock().unwrap().conn)?.paused;
+    Ok(Json(StatusResponse { paused, client_id }))
+}
+
+async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Json<SnapshotAck>, ApiError> {
+    let (parts, body) = req.into_parts();
+    let client_id = authenticate(&st, &parts.headers)?;
+    let push: SnapshotPush = read_json(body, &parts.headers, MAX_BODY_BYTES).await?;
+    push.validate().map_err(ApiError::bad_request)?;
+    if push.client_id != client_id {
+        // A token only lets an install write its own history.
+        return Err(ApiError::new(
+            StatusCode::FORBIDDEN,
+            ErrorCode::Unauthorized,
+            Some("clientId does not match token".into()),
+        ));
+    }
+
+    let db = st.db.clone();
+    let (ack, event) = tokio::task::spawn_blocking(move || -> Result<_, ApiError> {
+        let mut db = db.lock().unwrap();
+        let now = now_ms();
+        clients::touch(&db.conn, &client_id, now)?;
+        if settings::load(&db.conn)?.paused {
+            return Ok((
+                SnapshotAck {
+                    snapshot_id: None,
+                    deduped: false,
+                    paused: true,
+                },
+                None,
+            ));
+        }
+        let o = snapshots::ingest(&mut db.conn, &push, now)?;
+        let event = ServerEvent::SnapshotStored {
+            snapshot_id: o.snapshot_id,
+            client_id,
+            deduped: o.deduped,
+            new_session: o.new_session,
+            tab_count: push.tabs.len(),
+        };
+        Ok((
+            SnapshotAck {
+                snapshot_id: Some(o.snapshot_id),
+                deduped: o.deduped,
+                paused: false,
+            },
+            Some(event),
+        ))
+    })
+    .await
+    .map_err(|_| ApiError::internal())??;
+
+    if let Some(ServerEvent::SnapshotStored {
+        snapshot_id,
+        deduped,
+        new_session,
+        tab_count,
+        ..
+    }) = &event
+    {
+        // Counts and ids only: URLs and titles never go to logs at info level.
+        tracing::info!(snapshot_id, deduped, new_session, tab_count, "snapshot received");
+    }
+    if let Some(e) = event {
+        let _ = st.events.send(e);
+    }
+    Ok(Json(ack))
+}
+
+async fn not_found() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_FOUND,
+        ErrorCode::BadRequest,
+        Some("no such route".into()),
+    )
+}
+
+pub fn router(st: Arc<ServerState>) -> Router {
+    Router::new()
+        .route("/v1/hello", get(hello))
+        .route("/v1/pair", post(pair))
+        .route("/v1/status", get(status))
+        .route("/v1/snapshot", post(snapshot))
+        .fallback(not_found)
+        .layer(middleware::from_fn_with_state(st.clone(), guard))
+        .with_state(st)
+}
+
+/// Binds the first free port in `DEFAULT_PORT..=PORT_RANGE_END` on 127.0.0.1.
+pub async fn bind() -> std::io::Result<(TcpListener, u16)> {
+    let mut last_err = None;
+    for port in DEFAULT_PORT..=PORT_RANGE_END {
+        match TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port))).await {
+            Ok(l) => return Ok((l, port)),
+            Err(e) => last_err = Some(e),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| std::io::Error::other("no ports in range")))
+}
+
+pub async fn serve(st: Arc<ServerState>, listener: TcpListener) -> std::io::Result<()> {
+    let port = listener.local_addr()?.port();
+    st.port.store(port, Ordering::Relaxed);
+    tracing::info!(port, "loopback server listening on 127.0.0.1");
+    axum::serve(listener, router(st)).await
+}
+
+#[cfg(test)]
+mod tests;

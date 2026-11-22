@@ -1,0 +1,472 @@
+//! Rust mirror of `packages/shared/schema/protocol.schema.json`.
+//!
+//! The schema is the source of truth. `tests::fixtures_*` load the shared JSON fixtures, round-trip
+//! them through these types and validate the output against the schema, so a field that exists on
+//! one side only fails a test (decisions.md D11).
+//!
+//! serde enforces structure (`deny_unknown_fields`, enums). Length and count limits that serde
+//! cannot express are checked in [`SnapshotPush::validate`].
+
+use serde::{Deserialize, Serialize};
+
+pub const PROTOCOL_VERSION: u32 = 1;
+pub const DEFAULT_PORT: u16 = 47653;
+pub const PORT_RANGE_END: u16 = 47663;
+pub const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+pub const MAX_TABS_PER_SNAPSHOT: usize = 5000;
+pub const MAX_WINDOWS_PER_SNAPSHOT: usize = 500;
+pub const MAX_FAVICONS_PER_SNAPSHOT: usize = 500;
+pub const MAX_RECENTLY_CLOSED: usize = 100;
+pub const MAX_URL_LENGTH: usize = 32768;
+pub const MAX_TITLE_LENGTH: usize = 4096;
+pub const MAX_FAVICON_DATA_URL_LENGTH: usize = 65536;
+pub const AUTH_HEADER: &str = "x-tabkeeper-token";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Browser {
+    Chrome,
+    Edge,
+    Brave,
+    Firefox,
+    Arc,
+    Opera,
+    Safari,
+    Unknown,
+}
+
+impl Browser {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Browser::Chrome => "chrome",
+            Browser::Edge => "edge",
+            Browser::Brave => "brave",
+            Browser::Firefox => "firefox",
+            Browser::Arc => "arc",
+            Browser::Opera => "opera",
+            Browser::Safari => "safari",
+            Browser::Unknown => "unknown",
+        }
+    }
+    pub fn parse(s: &str) -> Browser {
+        serde_json::from_value(serde_json::Value::String(s.to_owned())).unwrap_or(Browser::Unknown)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Trigger {
+    Heartbeat,
+    Change,
+    Startup,
+    Manual,
+}
+
+impl Trigger {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Trigger::Heartbeat => "heartbeat",
+            Trigger::Change => "change",
+            Trigger::Startup => "startup",
+            Trigger::Manual => "manual",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GroupColor {
+    Grey,
+    Blue,
+    Red,
+    Yellow,
+    Green,
+    Pink,
+    Purple,
+    Cyan,
+    Orange,
+}
+
+impl GroupColor {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GroupColor::Grey => "grey",
+            GroupColor::Blue => "blue",
+            GroupColor::Red => "red",
+            GroupColor::Yellow => "yellow",
+            GroupColor::Green => "green",
+            GroupColor::Pink => "pink",
+            GroupColor::Purple => "purple",
+            GroupColor::Cyan => "cyan",
+            GroupColor::Orange => "orange",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TabStatus {
+    Loading,
+    Complete,
+    Unloaded,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WindowInfo {
+    pub id: i64,
+    pub order: u32,
+    pub focused: bool,
+    pub incognito: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TabInfo {
+    pub window_id: i64,
+    pub index: u32,
+    pub url: String,
+    pub title: String,
+    pub active: bool,
+    pub pinned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_id: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_color: Option<GroupColor>,
+    pub discarded: bool,
+    pub status: TabStatus,
+    pub broken: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Favicon {
+    pub domain: String,
+    pub data_url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClosedTab {
+    pub url: String,
+    pub title: String,
+    pub closed_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HelloResponse {
+    pub app: String,
+    pub protocol: u32,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PairRequest {
+    pub code: String,
+    pub client_id: String,
+    pub browser: Browser,
+    pub extension_version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PairResponse {
+    pub token: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SnapshotPush {
+    pub protocol: u32,
+    pub client_id: String,
+    pub browser: Browser,
+    pub browser_session_id: String,
+    pub trigger: Trigger,
+    pub captured_at: i64,
+    pub buffered: bool,
+    pub closing: bool,
+    pub windows: Vec<WindowInfo>,
+    pub tabs: Vec<TabInfo>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub favicons: Vec<Favicon>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recently_closed: Vec<ClosedTab>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SnapshotAck {
+    pub snapshot_id: Option<i64>,
+    pub deduped: bool,
+    pub paused: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct StatusResponse {
+    pub paused: bool,
+    pub client_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    Unauthorized,
+    ForbiddenOrigin,
+    ForbiddenHost,
+    BadRequest,
+    TooLarge,
+    RateLimited,
+    BadPairingCode,
+    Internal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ErrorResponse {
+    pub error: ErrorCode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+fn is_id(s: &str) -> bool {
+    (8..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+pub fn is_valid_client_id(s: &str) -> bool {
+    is_id(s)
+}
+
+impl PairRequest {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.code.len() != 6 || !self.code.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return Err("code must be 6 alphanumeric characters".into());
+        }
+        if !is_id(&self.client_id) {
+            return Err("bad clientId".into());
+        }
+        if self.extension_version.len() > 32 {
+            return Err("extensionVersion too long".into());
+        }
+        Ok(())
+    }
+}
+
+impl SnapshotPush {
+    /// Checks the limits from the schema that serde does not enforce.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.protocol != PROTOCOL_VERSION {
+            return Err(format!("unsupported protocol {}", self.protocol));
+        }
+        if !is_id(&self.client_id) {
+            return Err("bad clientId".into());
+        }
+        if !is_id(&self.browser_session_id) {
+            return Err("bad browserSessionId".into());
+        }
+        if self.captured_at < 0 {
+            return Err("capturedAt must be >= 0".into());
+        }
+        if self.tabs.len() > MAX_TABS_PER_SNAPSHOT {
+            return Err(format!("more than {MAX_TABS_PER_SNAPSHOT} tabs"));
+        }
+        if self.windows.len() > MAX_WINDOWS_PER_SNAPSHOT {
+            return Err(format!("more than {MAX_WINDOWS_PER_SNAPSHOT} windows"));
+        }
+        if self.favicons.len() > MAX_FAVICONS_PER_SNAPSHOT {
+            return Err("too many favicons".into());
+        }
+        if self.recently_closed.len() > MAX_RECENTLY_CLOSED {
+            return Err("too many recentlyClosed".into());
+        }
+        for t in &self.tabs {
+            if t.url.is_empty() || t.url.len() > MAX_URL_LENGTH {
+                return Err("tab url empty or too long".into());
+            }
+            if t.title.len() > MAX_TITLE_LENGTH {
+                return Err("tab title too long".into());
+            }
+            if t.group_title.as_ref().is_some_and(|g| g.len() > 256) {
+                return Err("group title too long".into());
+            }
+        }
+        for c in &self.recently_closed {
+            if c.url.is_empty() || c.url.len() > MAX_URL_LENGTH || c.title.len() > MAX_TITLE_LENGTH {
+                return Err("recentlyClosed entry out of bounds".into());
+            }
+        }
+        for f in &self.favicons {
+            if f.domain.is_empty() || f.domain.len() > 253 {
+                return Err("bad favicon domain".into());
+            }
+            if f.data_url.len() > MAX_FAVICON_DATA_URL_LENGTH
+                || crate::core::favicon::parse_data_url(&f.data_url).is_none()
+            {
+                return Err("bad favicon dataUrl".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+    use std::path::PathBuf;
+
+    fn shared_dir() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../packages/shared")
+    }
+
+    fn schema() -> Value {
+        let raw = std::fs::read_to_string(shared_dir().join("schema/protocol.schema.json")).expect("schema file");
+        serde_json::from_str(&raw).unwrap()
+    }
+
+    fn validator(def: &str) -> jsonschema::Validator {
+        let mut s = schema();
+        s.as_object_mut()
+            .unwrap()
+            .insert("$ref".into(), Value::String(format!("#/$defs/{def}")));
+        jsonschema::validator_for(&s).expect("compile schema")
+    }
+
+    fn fixtures(kind: &str) -> Vec<(String, String, Value)> {
+        let dir = shared_dir().join("fixtures/json").join(kind);
+        let mut out = vec![];
+        for entry in std::fs::read_dir(&dir).expect("fixtures dir; run pnpm --filter @tabkeeper/shared fixtures:write")
+        {
+            let path = entry.unwrap().path();
+            let name = path.file_stem().unwrap().to_string_lossy().to_string();
+            let def = name.split('.').next().unwrap().to_string();
+            let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            out.push((def, name, v));
+        }
+        assert!(!out.is_empty());
+        out
+    }
+
+    /// Deserialize into the Rust type, run its validation, serialize back.
+    fn roundtrip(def: &str, v: &Value) -> Result<Value, String> {
+        fn go<T: serde::de::DeserializeOwned + Serialize>(
+            v: &Value,
+            check: impl Fn(&T) -> Result<(), String>,
+        ) -> Result<Value, String> {
+            let t: T = serde_json::from_value(v.clone()).map_err(|e| e.to_string())?;
+            check(&t)?;
+            Ok(serde_json::to_value(&t).unwrap())
+        }
+        match def {
+            "HelloResponse" => go::<HelloResponse>(v, |_| Ok(())),
+            "PairRequest" => go::<PairRequest>(v, |p| p.validate()),
+            "PairResponse" => go::<PairResponse>(v, |p| {
+                if p.token.len() == 64 && p.token.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    Ok(())
+                } else {
+                    Err("bad token".into())
+                }
+            }),
+            "SnapshotPush" => go::<SnapshotPush>(v, |s| s.validate()),
+            "SnapshotAck" => go::<SnapshotAck>(v, |_| Ok(())),
+            "StatusResponse" => go::<StatusResponse>(v, |s| {
+                if is_id(&s.client_id) {
+                    Ok(())
+                } else {
+                    Err("bad clientId".into())
+                }
+            }),
+            "ErrorResponse" => go::<ErrorResponse>(v, |_| Ok(())),
+            other => panic!("fixture for unknown def {other}; add it to roundtrip()"),
+        }
+    }
+
+    #[test]
+    fn fixtures_valid_roundtrip_and_match_schema() {
+        for (def, name, v) in fixtures("valid") {
+            let out = roundtrip(&def, &v).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let val = validator(&def);
+            assert!(val.is_valid(&out), "{name}: Rust output does not match schema: {out}");
+            // Nothing the TS side sent should be lost on the way through Rust.
+            assert_eq!(
+                strip_nulls(&v),
+                strip_nulls(&out),
+                "{name}: round-trip changed the value"
+            );
+        }
+    }
+
+    #[test]
+    fn fixtures_invalid_are_rejected() {
+        for (def, name, v) in fixtures("invalid") {
+            assert!(!validator(&def).is_valid(&v), "{name}: schema accepted it");
+            assert!(roundtrip(&def, &v).is_err(), "{name}: Rust accepted it");
+        }
+    }
+
+    // Optional fields are omitted by Rust when None, while TS fixtures may spell them as null.
+    fn strip_nulls(v: &Value) -> Value {
+        match v {
+            Value::Object(m) => Value::Object(
+                m.iter()
+                    .filter(|(_, v)| !v.is_null())
+                    .map(|(k, v)| (k.clone(), strip_nulls(v)))
+                    .collect(),
+            ),
+            Value::Array(a) => Value::Array(a.iter().map(strip_nulls).collect()),
+            other => other.clone(),
+        }
+    }
+
+    #[test]
+    fn limits_match_schema() {
+        let s = schema();
+        let d = &s["$defs"];
+        assert_eq!(
+            d["SnapshotPush"]["properties"]["tabs"]["maxItems"],
+            MAX_TABS_PER_SNAPSHOT
+        );
+        assert_eq!(
+            d["SnapshotPush"]["properties"]["windows"]["maxItems"],
+            MAX_WINDOWS_PER_SNAPSHOT
+        );
+        assert_eq!(
+            d["SnapshotPush"]["properties"]["favicons"]["maxItems"],
+            MAX_FAVICONS_PER_SNAPSHOT
+        );
+        assert_eq!(
+            d["SnapshotPush"]["properties"]["recentlyClosed"]["maxItems"],
+            MAX_RECENTLY_CLOSED
+        );
+        assert_eq!(d["Url"]["maxLength"], MAX_URL_LENGTH);
+        assert_eq!(d["Title"]["maxLength"], MAX_TITLE_LENGTH);
+        assert_eq!(
+            d["Favicon"]["properties"]["dataUrl"]["maxLength"],
+            MAX_FAVICON_DATA_URL_LENGTH
+        );
+    }
+
+    #[test]
+    fn enums_match_schema() {
+        let s = schema();
+        let browsers: Vec<String> = s["$defs"]["Browser"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap().to_string())
+            .collect();
+        for b in &browsers {
+            assert_eq!(Browser::parse(b).as_str(), b);
+        }
+        let errs = s["$defs"]["ErrorResponse"]["properties"]["error"]["enum"]
+            .as_array()
+            .unwrap();
+        for e in errs {
+            let _: ErrorCode = serde_json::from_value(e.clone()).unwrap();
+        }
+    }
+}

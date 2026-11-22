@@ -1,0 +1,91 @@
+//! App settings, stored as one JSON blob under `kv.key = 'settings'` (decisions.md D10).
+//! Missing fields take their defaults, so adding a setting needs no migration.
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::{Deserialize, Serialize};
+
+use super::DbResult;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub paused: bool,
+    pub retention_days: u32,
+    pub max_snapshots: u32,
+    pub heartbeat_seconds: u32,
+    pub notifications: bool,
+    pub track_apps: bool,
+    pub launch_at_login: bool,
+    pub excluded_patterns: Vec<String>,
+    pub strip_query_strings: bool,
+    pub include_internal_pages: bool,
+    pub include_private_windows: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            paused: false,
+            retention_days: 30,
+            max_snapshots: 2000,
+            heartbeat_seconds: 60,
+            notifications: true,
+            track_apps: true,
+            launch_at_login: false,
+            excluded_patterns: vec![],
+            strip_query_strings: false,
+            include_internal_pages: false,
+            include_private_windows: false,
+        }
+    }
+}
+
+const KEY: &str = "settings";
+
+pub fn load(conn: &Connection) -> DbResult<Settings> {
+    let raw: Option<String> = conn
+        .query_row("SELECT value FROM kv WHERE key = ?1", [KEY], |r| r.get(0))
+        .optional()?;
+    Ok(match raw {
+        Some(s) => serde_json::from_str(&s)?,
+        None => Settings::default(),
+    })
+}
+
+pub fn save(conn: &Connection, s: &Settings) -> DbResult<()> {
+    conn.execute(
+        "INSERT INTO kv(key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        params![KEY, serde_json::to_string(s)?],
+    )?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::Db;
+
+    #[test]
+    fn defaults_then_roundtrip() {
+        let db = Db::open_in_memory().unwrap();
+        assert_eq!(load(&db.conn).unwrap(), Settings::default());
+        let s = Settings {
+            paused: true,
+            retention_days: 7,
+            ..Default::default()
+        };
+        save(&db.conn, &s).unwrap();
+        assert_eq!(load(&db.conn).unwrap(), s);
+    }
+
+    #[test]
+    fn missing_fields_take_defaults() {
+        let db = Db::open_in_memory().unwrap();
+        db.conn
+            .execute("INSERT INTO kv VALUES ('settings', '{\"paused\":true}')", [])
+            .unwrap();
+        let s = load(&db.conn).unwrap();
+        assert!(s.paused);
+        assert_eq!(s.retention_days, 30);
+    }
+}

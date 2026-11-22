@@ -77,6 +77,11 @@ export interface SnapshotAck {
   paused: boolean;
 }
 
+export interface StatusResponse {
+  paused: boolean;
+  clientId: string;
+}
+
 export type ErrorCode =
   | "unauthorized"
   | "forbidden_origin"

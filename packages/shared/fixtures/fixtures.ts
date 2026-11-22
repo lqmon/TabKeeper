@@ -9,6 +9,7 @@ import type {
   PairResponse,
   SnapshotAck,
   SnapshotPush,
+  StatusResponse,
 } from "../src/protocol.ts";
 
 const PNG_1PX =
@@ -59,6 +60,7 @@ export const valid = {
   } satisfies SnapshotPush,
   "SnapshotAck.stored": { snapshotId: 42, deduped: false, paused: false } satisfies SnapshotAck,
   "SnapshotAck.paused": { snapshotId: null, deduped: false, paused: true } satisfies SnapshotAck,
+  "StatusResponse.basic": { paused: false, clientId: "client-abc12345" } satisfies StatusResponse,
   "ErrorResponse.unauthorized": { error: "unauthorized", detail: "missing token" } satisfies ErrorResponse,
 } as const;
 
