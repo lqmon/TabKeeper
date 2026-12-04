@@ -11,6 +11,7 @@
     "dev:web": "pnpm --filter @tabkeeper/desktop dev:web",
     "build:ext": "pnpm --filter @tabkeeper/extension build:all",
     "build": "pnpm --filter @tabkeeper/desktop tauri build",
+    "build:mac": "pnpm --filter @tabkeeper/desktop tauri build --target universal-apple-darwin",
     "test": "pnpm -r --if-present test && pnpm test:rust",
     "test:rust": "cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml",
     "lint": "pnpm -r --if-present typecheck && eslint . && pnpm lint:rust && pnpm check:privacy",

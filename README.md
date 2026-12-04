@@ -55,9 +55,9 @@ What has been verified, and how:
 
 ## Install (from a build)
 
-There is no published release yet. Every CI run on `main` produces installers and extension zips as downloadable artifacts (Actions → CI → a run → Artifacts); releases will attach the same files (see [`docs/release.md`](docs/release.md)).
+Built files are in the [`releases/`](releases/) folder: for 0.1.0, the macOS `.dmg` (universal, Apple Silicon and Intel) and the Chrome and Firefox extension zips, with SHA-256 checksums. Windows and Linux installers come from CI: every run on `main` produces them as downloadable artifacts (Actions → CI → a run → Artifacts). See [`docs/release.md`](docs/release.md).
 
-1. Download the installer for your OS: `.dmg` (macOS), `.msi` or `-setup.exe` (Windows), `.AppImage` or `.deb` (Linux), and `tabkeeper-extension-<version>-chrome.zip` or `-firefox.zip`.
+1. Download the installer for your OS: `.dmg` (macOS, one universal file for Apple Silicon and Intel, macOS 11 or newer), `.msi` or `-setup.exe` (Windows), `.AppImage` or `.deb` (Linux), and `tabkeeper-extension-<version>-chrome.zip` or `-firefox.zip`.
 2. Start TabKeeper. The first-run screen walks you through the rest.
 3. Install the extension (see below) and enter the pairing code the app shows.
 
@@ -148,13 +148,14 @@ The same "Simulate bad restore" button appears in debug builds of the desktop ap
 | `pnpm build:ext` | Build the extension for Chrome and Firefox |
 | `pnpm package:ext` | Zip the built extension for both browsers (`extension/.output/*.zip`) |
 | `pnpm build` | Build installers for your current OS (release build, a few minutes) |
+| `pnpm build:mac` | macOS: build one universal app and `.dmg` for Apple Silicon and Intel. Needs `rustup target add aarch64-apple-darwin x86_64-apple-darwin` once |
 | `pnpm test` | Run all tests (TypeScript with Vitest, then Rust with `cargo test`) |
 | `pnpm lint` | ESLint, `tsc`, `cargo fmt --check`, `cargo clippy -D warnings` and the privacy check |
 | `pnpm check:privacy` | Fails if any network client, non-loopback address, network API in the UI, or URL/title in logs appears (see `scripts/check-privacy.mjs`) |
 | `pnpm --filter @tabkeeper/desktop screenshots` | Playwright pass over every screen in both themes, a 720x520 window, 150% scale and reduced motion, on the web harness; fails on any console error. PNGs go to `apps/desktop/test-results/screens/` |
 | `pnpm --filter @tabkeeper/extension test:e2e` | Build the Chrome extension and the headless server, load the extension into Playwright's Chromium, pair it, check snapshots land in SQLite, and run the browser-restart recovery scenario |
 
-Installers are written to `apps/desktop/src-tauri/target/release/bundle/` (`dmg/` and `macos/` on macOS, `msi/` and `nsis/` on Windows, `deb/` and `appimage/` on Linux).
+Installers are written to `apps/desktop/src-tauri/target/release/bundle/` (`dmg/` and `macos/` on macOS, `msi/` and `nsis/` on Windows, `deb/` and `appimage/` on Linux). The universal Mac build goes to `apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/`.
 
 Development helpers:
 
@@ -290,6 +291,7 @@ extension/            Browser extension (Chrome MV3 and Firefox), with Playwrigh
 apps/desktop/         Tauri app: React UI in src/, Rust core in src-tauri/, screenshot pass in e2e/
 packages/shared/      Protocol JSON schema (source of truth), TS types, test fixtures
 scripts/              check-privacy.mjs
+releases/             Built installers and extension zips per version, with checksums
 docs/                 Architecture, protocol, decisions, release checklist, screenshots
 SECURITY.md           Threat model, security review, how to report a vulnerability
 .github/workflows/    CI: lint, test and build on Linux, Windows and macOS

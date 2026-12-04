@@ -4,3 +4,9 @@
 *.jpg binary
 *.icns binary
 *.ico binary
+*.dmg binary
+*.zip binary
+*.msi binary
+*.exe binary
+*.deb binary
+*.AppImage binary

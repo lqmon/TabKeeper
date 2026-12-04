@@ -31,12 +31,12 @@ CI builds everything on every push to `main`. For a release, run the workflow on
 
 | Artifact | Contents |
 | --- | --- |
-| `tabkeeper-macOS` | `TabKeeper_<version>_aarch64.dmg` |
+| `tabkeeper-macOS` | `TabKeeper_<version>_universal.dmg` (Apple Silicon and Intel) |
 | `tabkeeper-Windows` | `TabKeeper_<version>_x64_en-US.msi`, `TabKeeper_<version>_x64-setup.exe` |
 | `tabkeeper-Linux` | `TabKeeper_<version>_amd64.deb`, `TabKeeper_<version>_amd64.AppImage` |
 | `tabkeeper-extension` | `tabkeeper-extension-<version>-chrome.zip`, `-firefox.zip`, `-sources.zip` |
 
-Locally, `pnpm build` produces the installers for the current OS in `apps/desktop/src-tauri/target/release/bundle/`, and `pnpm package:ext` the extension zips in `extension/.output/`.
+Locally, `pnpm build` produces the installers for the current OS in `apps/desktop/src-tauri/target/release/bundle/` (on a Mac, `pnpm build:mac` makes the universal `.dmg` in `target/universal-apple-darwin/release/bundle/dmg/`), and `pnpm package:ext` the extension zips in `extension/.output/`.
 
 ## 4. Manual checks on real hardware
 
@@ -44,6 +44,7 @@ Run the README's [manual test checklist](../README.md#manual-test-checklist) on 
 
 ## 5. Publish
 
+- [ ] Add a `releases/v<version>/` folder: the installers and extension zips, `SHA256SUMS` (`shasum -a 256 *.dmg *.msi *.exe *.deb *.AppImage *.zip > SHA256SUMS`, listing only the files present) and `NOTES.md`; add a row to `releases/README.md`.
 - [ ] Tag the release commit `v<version>` and push the tag.
 - [ ] Create a GitHub release for the tag, attach the installers and extension zips, and paste the changes since the last release.
 - [ ] In the release notes, repeat the unsigned-build instructions from the README (macOS: right-click → Open; Windows: More info → Run anyway).
