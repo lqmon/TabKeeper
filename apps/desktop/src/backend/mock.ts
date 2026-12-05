@@ -1,10 +1,12 @@
 // In-memory backend for `pnpm dev:web` and UI tests. Mirrors the Rust commands closely enough to
 // exercise every screen in a plain browser: 60 days of seeded history (see seed.ts), search,
 // compare, pin/note/delete, settings and the recovery flow.
+import { installOf } from "../lib/source";
 import { buildSeed, DAY } from "./seed";
 import type {
   AppEntry,
   Backend,
+  DocumentsAccess,
   RunningApp,
   CompareView,
   RecoveryRow,
@@ -31,7 +33,7 @@ const emit = (e: ServerEvent) => listeners.forEach((l) => l(e));
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 let settings: Settings = {
-  paused: false, retentionDays: 30, maxSnapshots: 2000, heartbeatSeconds: 60, notifications: true, trackApps: true,
+  paused: false, retentionDays: 30, retentionBySource: { "local-apps": 7 }, trackDocuments: true, maxSnapshots: 2000, heartbeatSeconds: 60, notifications: true, trackApps: true,
   launchAtLogin: false, excludedPatterns: [], stripQueryStrings: false, includeInternalPages: false, includePrivateWindows: false,
   shortcutPalette: "CmdOrCtrl+Alt+K", shortcutSnapshot: "CmdOrCtrl+Alt+S",
 };
@@ -45,6 +47,7 @@ const appsFor = (snapshotId: number): AppEntry[] =>
   APP_POOL.filter((_, i) => i < 3 || (snapshotId + i) % 3 === 0).map((a, i) => ({ ...a, id: snapshotId * 10 + i, snapshotId }));
 const RUNNING_NOW = APP_POOL.slice(0, 4);
 let paired = true;
+let documentsAccess: DocumentsAccess = "needsPermission";
 const recoveries: { row: RecoveryRow; baseline: SnapshotWithTabs; dismissed: Set<string> }[] = [];
 
 /** Lets the harness start in onboarding (?onboarding) with no paired browser. */
@@ -93,7 +96,7 @@ function addSnapshot(clientId: string, browser: string, session: string, at: num
     snapshot: {
       id, createdAt: at, lastSeenAt: at, source: "extension", browser, clientId, browserSessionId: session, trigger: "change",
       tabCount: rows.length, windowCount: new Set(rows.map((t) => t.windowOrder)).size, contentHash: String(id),
-      isPinned: false, isPreClose: false, isClosing: false, note: null, ...extra,
+      isPinned: false, isPreClose: false, isClosing: false, note: null, sourceKind: "browser", sourceName: null, sourceApp: null, ...extra,
     },
     tabs: rows,
   };
@@ -106,7 +109,7 @@ const tab = (url: string, title: string, window: number, index: number, extra: P
   const fav = [...favicons.values()].find((f) => f.domain === host);
   return {
     browserWindowId: 100 + window, windowOrder: window, tabIndex: index, url, normalizedUrl: url.replace(/\/$/, "").toLowerCase(), title,
-    isActive: index === 0, isPinnedTab: false, groupId: null, groupTitle: null, groupColor: null, flags: 0, faviconId: fav?.id ?? null, ...extra,
+    isActive: index === 0, isPinnedTab: false, groupId: null, groupTitle: null, groupColor: null, flags: 0, faviconId: fav?.id ?? null, appId: null, ...extra,
   };
 };
 
@@ -120,7 +123,7 @@ function timelineOf(): TimelineEntry[] {
       for (const t of tabs) {
         counts.set(t.normalizedUrl, (counts.get(t.normalizedUrl) ?? 0) + 1);
         const h = new URL(t.url).hostname;
-        domains.set(h, (domains.get(h) ?? 0) + 1);
+        if (h) domains.set(h, (domains.get(h) ?? 0) + 1);
       }
       const before = prev.get(s.clientId);
       let added = 0;
@@ -131,7 +134,8 @@ function timelineOf(): TimelineEntry[] {
       } else added = tabs.length;
       prev.set(s.clientId, counts);
       return {
-        id: s.id, createdAt: s.createdAt, lastSeenAt: s.lastSeenAt, browser: s.browser, clientId: s.clientId, tabCount: s.tabCount,
+        id: s.id, createdAt: s.createdAt, lastSeenAt: s.lastSeenAt, browser: s.browser, clientId: s.clientId,
+        sourceKind: s.sourceKind, sourceName: s.sourceName, sourceApp: s.sourceApp, tabCount: s.tabCount,
         windowCount: s.windowCount, isPinned: s.isPinned, isPreClose: s.isPreClose, note: s.note, added, removed,
         topDomains: [...domains.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3).map(([d]) => d),
       };
@@ -158,8 +162,9 @@ export const mockBackend: Backend = {
       pairing: { code: "K7MXQ4", expiresInSecs: 287 },
       clients: paired
         ? [
-            { id: "chrome-main", browser: "chrome", extensionVersion: "0.1.0", pairedAt: now - 60 * DAY, lastSeenAt: Date.now() - 12_000 },
-            { id: "firefox-reading", browser: "firefox", extensionVersion: "0.1.0", pairedAt: now - 59 * DAY, lastSeenAt: now - 2 * DAY },
+            { id: "chrome-main", browser: "chrome", extensionVersion: "0.1.0", kind: "browser", name: null, pairedAt: now - 60 * DAY, lastSeenAt: Date.now() - 12_000 },
+            { id: "firefox-reading", browser: "firefox", extensionVersion: "0.1.0", kind: "browser", name: null, pairedAt: now - 59 * DAY, lastSeenAt: now - 2 * DAY },
+            { id: "vscode-7f3a9c", browser: "unknown", extensionVersion: "0.2.0", kind: "editor", name: "Visual Studio Code · No folder", pairedAt: now - 58 * DAY, lastSeenAt: now - 3 * 3_600_000 },
           ]
         : [],
       paused: settings.paused,
@@ -239,7 +244,7 @@ export const mockBackend: Backend = {
     const rec = { row, baseline: before, dismissed: new Set<string>() };
     recoveries.push(rec);
     const v = view(rec);
-    emit({ type: "recoveryAvailable", recoveryId: row.id, clientId: row.clientId, browser: "chrome", tabsBefore: 7, tabsNow: 3, missing: v.missing.length, suspect: v.suspect.length });
+    emit({ type: "recoveryAvailable", recoveryId: row.id, clientId: row.clientId, browser: "chrome", sourceKind: "browser", sourceName: null, tabsBefore: 7, tabsNow: 3, missing: v.missing.length, suspect: v.suspect.length });
     return v;
   },
   timeline: async () => timelineOf(),
@@ -301,9 +306,9 @@ export const mockBackend: Backend = {
     emit({ type: "settingsChanged" });
     return settings;
   },
-  async prunePreview(retentionDays, maxSnapshots) {
+  async prunePreview(retentionDays, maxSnapshots, bySource = {}) {
     const sorted = [...snapshots].sort((a, b) => a.snapshot.lastSeenAt - b.snapshot.lastSeenAt);
-    const cutoff = Date.now() - retentionDays * DAY;
+    const cutoffFor = (clientId: string) => Date.now() - (bySource[clientId] ?? bySource[installOf(clientId)] ?? retentionDays) * DAY;
     const protectedIds = new Set<number>();
     const latest = new Map<string, SnapshotWithTabs>();
     const preClose = new Map<string, SnapshotWithTabs>();
@@ -313,7 +318,7 @@ export const mockBackend: Backend = {
       if (s.snapshot.isPinned) protectedIds.add(s.snapshot.id);
     }
     for (const s of [...latest.values(), ...preClose.values()]) protectedIds.add(s.snapshot.id);
-    const del = new Set(sorted.filter((s) => !protectedIds.has(s.snapshot.id) && s.snapshot.lastSeenAt < cutoff).map((s) => s.snapshot.id));
+    const del = new Set(sorted.filter((s) => !protectedIds.has(s.snapshot.id) && s.snapshot.lastSeenAt < cutoffFor(s.snapshot.clientId)).map((s) => s.snapshot.id));
     let remaining = sorted.length - del.size;
     for (const s of sorted) {
       if (remaining <= maxSnapshots) break;
@@ -330,11 +335,13 @@ export const mockBackend: Backend = {
       totalSnapshots: sorted.length,
     };
   },
-  snapshotApps: async (id) => (byId(id)?.snapshot.clientId === "firefox-reading" ? [] : appsFor(id)),
+  snapshotApps: async (id) => (["chrome-main", "simulated-client"].includes(byId(id)?.snapshot.clientId ?? "") ? appsFor(id) : []),
   runningApps: async () => RUNNING_NOW,
   launchApp: async () => {
     await wait(300);
   },
+  documentsAccess: async () => documentsAccess,
+  requestDocumentsAccess: async () => (documentsAccess = "granted"),
   snapshotNow: async () => (paired ? 1 : 0),
   showMainWindow: async () => {},
   hideTrayPopover: async () => {},

@@ -76,7 +76,7 @@ export function buildSeed(now: number): SeedData {
     faviconByDomain.set(s.domain, id);
   }
 
-  type Open = { url: string; title: string; domain: string; window: number; pinned: boolean; group: [string, string] | null; flags: number };
+  type Open = { url: string; title: string; domain: string; window: number; pinned: boolean; group: [string, string] | null; flags: number; appId?: string };
   const page = (): Open => {
     const s = pick(SITES);
     const [path, title] = pick(s.pages);
@@ -95,14 +95,15 @@ export function buildSeed(now: number): SeedData {
         url: t.url, normalizedUrl: t.url.replace(/\/$/, "").toLowerCase(), title: t.title, isActive: idx === 0,
         isPinnedTab: t.pinned, groupId: t.group ? GROUPS.findIndex((g) => g[0] === t.group![0]) + 1 : null,
         groupTitle: t.group?.[0] ?? null, groupColor: t.group?.[1] ?? null, flags: t.flags,
-        faviconId: faviconByDomain.get(t.domain) ?? null,
+        faviconId: faviconByDomain.get(t.domain) ?? null, appId: t.appId ?? null,
       };
     });
     snapshots.push({
       snapshot: {
         id, createdAt: at, lastSeenAt: at + Math.floor(rand() * 40) * 60_000, source: "extension", browser, clientId,
         browserSessionId: session, trigger: "change", tabCount: rows.length, windowCount: perWindow.size || 0,
-        contentHash: String(id), isPinned: false, isPreClose: false, isClosing: false, note: null, ...extra,
+        contentHash: String(id), isPinned: false, isPreClose: false, isClosing: false, note: null,
+        sourceKind: "browser", sourceName: null, sourceApp: null, ...extra,
       },
       tabs: rows,
     });
@@ -163,6 +164,46 @@ export function buildSeed(now: number): SeedData {
     }
   }
   ff = [];
+
+  // VS Code: one window on the "api" project; files come and go every couple of days, with a
+  // restart that lost two of them.
+  const API = "file:///Users/me/code/api/";
+  const FILES = ["src/main.rs", "src/server/mod.rs", "src/db/schema.sql", "src/db/snapshots.rs", "Cargo.toml", "README.md", "tests/flow.rs", "src/protocol.rs"];
+  const editor = { sourceKind: "editor" as const, sourceName: "Visual Studio Code · api", sourceApp: "vscode" };
+  let files: Open[] = [];
+  let vsSession = 1;
+  for (let d = 0; d < 60; d += 2) {
+    if (d % 14 === 10) {
+      const last = [...snapshots].reverse().find((s) => s.snapshot.clientId === "vscode-7f3a9c-wb41d2e");
+      if (last) last.snapshot.isPreClose = true;
+      vsSession++;
+      files = files.slice(0, Math.max(1, files.length - 2));
+    }
+    while (files.length < 4 + Math.floor(rand() * 3)) {
+      const f = pick(FILES);
+      if (files.some((x) => x.url === API + f)) continue;
+      files.push({ url: API + f, title: f.split("/").pop()!, domain: "", window: 0, pinned: false, group: null, flags: 0 });
+    }
+    if (rand() < 0.4) files.splice(Math.floor(rand() * files.length), 1);
+    record("vscode-7f3a9c-wb41d2e", "unknown", `vs-s${vsSession}`, start + d * DAY + 10 * 3_600_000, files, editor);
+  }
+
+  // This Mac: documents open in other apps, sampled by the app itself; a reboot every few weeks.
+  // Like server::local::build_push: one "window" per app, named after it, apps in name order.
+  const DOCS: [string, string, string, string][] = [
+    ["file:///Users/me/Documents/Budget.numbers", "Budget", "com.apple.iWork.Numbers", "Numbers"],
+    ["file:///Users/me/Documents/Q4%20plan.pages", "Q4 plan", "com.apple.iWork.Pages", "Pages"],
+    ["file:///Users/me/Downloads/2311.04551.pdf", "2311.04551.pdf", "com.apple.Preview", "Preview"],
+    ["file:///Users/me/Downloads/lease-2026.pdf", "lease-2026.pdf", "com.apple.Preview", "Preview"],
+    ["file:///Users/me/Desktop/Kyoto%20itinerary.docx", "Kyoto itinerary", "com.microsoft.Word", "Word"],
+  ];
+  const local = { sourceKind: "apps" as const, sourceName: "This Mac", sourceApp: "local" };
+  for (let d = 0; d < 60; d += 3) {
+    const open = DOCS.filter((_, i) => (d + i * 7) % 5 !== 0);
+    const apps = [...new Set(open.map((x) => x[3]))];
+    record("local-apps", "unknown", `boot-${1 + Math.floor(d / 21)}`, start + d * DAY + 9 * 3_600_000,
+      open.map(([url, title, appId, app]) => ({ url, title, domain: "", window: apps.indexOf(app), pinned: false, group: [app, ""] as [string, string], flags: 0, appId })), local);
+  }
   snapshots.sort((a, b) => a.snapshot.createdAt - b.snapshot.createdAt);
   // The newest Chrome snapshot was seen moments ago.
   const latest = [...snapshots].reverse().find((s) => s.snapshot.clientId === "chrome-main");

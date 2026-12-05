@@ -22,7 +22,7 @@ export function RecoveryBanner() {
     >
       <Unlink className="h-4 w-4 text-missing" aria-hidden />
       <span className="min-w-0 flex-1 text-fg">
-        {recoveryMessage(view.recovery.browser, view.baseline.tabCount, view.current.tabCount, view.missing.length, view.suspect.length)}
+        {recoveryMessage(view.baseline, view.baseline.tabCount, view.current.tabCount, view.missing.length, view.suspect.length)}
       </span>
       <button className="btn" onClick={reopenSheet}>Review</button>
       {view.missing.length > 0 && (

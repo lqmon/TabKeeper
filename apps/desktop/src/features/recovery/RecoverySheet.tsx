@@ -136,12 +136,12 @@ export function RecoverySheet() {
             </AnimatePresence>
             <div className="min-w-0 flex-1">
               <Dialog.Title className="text-3xl font-semibold tracking-tight">
-                {allBack ? "Everything's back" : remaining.length === 0 ? "Nothing missing" : headline(remaining.length)}
+                {allBack ? "Everything's back" : remaining.length === 0 ? "Nothing missing" : headline(remaining.length, view.baseline)}
               </Dialog.Title>
               <Dialog.Description id="recovery-desc" className="mt-1.5 text-[15px] text-muted">
                 {allBack
                   ? `${plural(opened.size, "tab")} reopened${outcome?.via === "system" ? " by your system. The extension wasn't connected, so windows and tab groups weren't recreated." : " in the same windows."}`
-                  : recoveryMessage(view.recovery.browser, view.baseline.tabCount, view.current.tabCount, view.missing.length, view.suspect.length)}
+                  : recoveryMessage(view.baseline, view.baseline.tabCount, view.current.tabCount, view.missing.length, view.suspect.length)}
               </Dialog.Description>
             </div>
             <Dialog.Close className="btn btn-ghost -mr-2 -mt-2 px-2" aria-label="Close">

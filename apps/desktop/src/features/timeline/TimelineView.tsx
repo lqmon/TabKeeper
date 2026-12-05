@@ -6,8 +6,8 @@ import { backend } from "../../backend";
 import { EmptyIllustration } from "../../components/Art";
 import { CardSkeletons } from "../../components/Skeleton";
 import { fmtFull, plural, timeAgo } from "../../lib/format";
-import { browserName } from "../recovery/message";
-import { useApp } from "../../store/app";
+import { kindOf, noun, sourceLabel } from "../../lib/source";
+import { useApp, useVisible } from "../../store/app";
 import { AppsStrip } from "../apps/AppsStrip";
 import { TabCard } from "./TabCard";
 import { TabGrid } from "./TabGrid";
@@ -34,12 +34,13 @@ function RestoreDialog({ open, onOpenChange }: { open: boolean; onOpenChange(v: 
   const [busy, setBusy] = useState(false);
   if (!snapshot) return null;
   const n = snapshot.tabs.length;
+  const kind = kindOf(snapshot.snapshot);
   const go = async () => {
     setBusy(true);
     try {
-      const out = await backend.restore({ what: "snapshot", snapshotId: snapshot.snapshot.id, openAnyway, newWindow });
+      const out = await backend.restore({ what: "snapshot", snapshotId: snapshot.snapshot.id, openAnyway, newWindow: newWindow && kind === "browser" });
       toast({
-        text: `${plural(out.opened.length, "tab")} opened${out.skipped.length ? `, ${out.skipped.length} already open` : ""}${out.failed.length ? `, ${out.failed.length} failed` : ""}.`,
+        text: `${noun(kind, out.opened.length)} opened${out.skipped.length ? `, ${out.skipped.length} already open` : ""}${out.failed.length ? `, ${out.failed.length} failed` : ""}.`,
         tone: out.failed.length ? "warn" : "ok",
       });
       onOpenChange(false);
@@ -52,25 +53,25 @@ function RestoreDialog({ open, onOpenChange }: { open: boolean; onOpenChange(v: 
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px]" />
         <Dialog.Content className="glass fixed left-1/2 top-1/2 z-50 w-[min(440px,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-panel p-6">
-          <Dialog.Title className="text-lg font-semibold">Restore {plural(n, "tab")}?</Dialog.Title>
+          <Dialog.Title className="text-lg font-semibold">Restore {noun(kind, n)}?</Dialog.Title>
           <Dialog.Description className="mt-1 text-sm text-muted">
-            From {fmtFull(snapshot.snapshot.createdAt)} in {browserName(snapshot.snapshot.browser)}.
+            From {fmtFull(snapshot.snapshot.createdAt)} in {sourceLabel(snapshot.snapshot)}.
           </Dialog.Description>
           <div className="mt-5 space-y-3 text-sm">
             <label className="flex items-center justify-between gap-4">
               <span>
-                Skip tabs that are already open
-                <span className="block text-xs text-faint">Turn off to open every tab again, even duplicates.</span>
+                Skip {kind === "browser" ? "tabs" : "files"} that are already open
+                <span className="block text-xs text-faint">Turn off to open everything again, even duplicates.</span>
               </span>
               <Toggle checked={!openAnyway} onChange={(v) => setOpenAnyway(!v)} label="Skip tabs that are already open" />
             </label>
-            <label className="flex items-center justify-between gap-4">
+            {kind === "browser" && <label className="flex items-center justify-between gap-4">
               <span>
                 Open in new windows
                 <span className="block text-xs text-faint">Keeps the original window grouping. Needs the extension connected.</span>
               </span>
               <Toggle checked={newWindow} onChange={setNewWindow} label="Open in new windows" />
-            </label>
+            </label>}
           </div>
           <div className="mt-6 flex justify-end gap-2">
             <Dialog.Close className="btn">Cancel</Dialog.Close>
@@ -114,7 +115,7 @@ function NoteField() {
 export function TimelineView() {
   const snapshot = useApp((s) => s.snapshot);
   const loading = useApp((s) => s.snapshotLoading);
-  const entries = useApp((s) => s.visible());
+  const entries = useVisible();
   const togglePin = useApp((s) => s.togglePin);
   const del = useApp((s) => s.deleteSnapshot);
   const openCompare = useApp((s) => s.openCompare);
@@ -141,13 +142,13 @@ export function TimelineView() {
         <header className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-faint">
-              {browserName(s.browser)}
+              {sourceLabel(s)}
               {s.isPreClose && <span className="chip border-missing/40 bg-missing/10 normal-case tracking-normal text-missing">last before a restart</span>}
               {s.id === newest?.id && <span className="chip border-restored/40 bg-restored/10 normal-case tracking-normal text-restored">now</span>}
             </div>
             <h1 className="mt-1 text-2xl font-semibold tracking-tight">{fmtFull(s.createdAt)}</h1>
             <p className="nums mt-0.5 text-sm text-muted">
-              {plural(s.tabCount, "tab")} in {plural(s.windowCount, "window")} · still open {timeAgo(s.lastSeenAt)}
+              {kindOf(s) === "browser" ? `${plural(s.tabCount, "tab")} in ${plural(s.windowCount, "window")}` : noun(kindOf(s), s.tabCount)} · still open {timeAgo(s.lastSeenAt)}
             </p>
           </div>
           <div className="flex items-center gap-1.5">
@@ -175,7 +176,7 @@ export function TimelineView() {
         <CardSkeletons />
       ) : snapshot ? (
         <>
-          <TabGrid tabs={snapshot.tabs} scrollRef={scrollRef} renderCard={(t) => <TabCard tab={t} />} />
+          <TabGrid tabs={snapshot.tabs} scrollRef={scrollRef} kind={kindOf(snapshot.snapshot)} renderCard={(t) => <TabCard tab={t} />} />
           {useApp.getState().settings?.trackApps !== false && <AppsStrip snapshotId={snapshot.snapshot.id} />}
         </>
       ) : null}

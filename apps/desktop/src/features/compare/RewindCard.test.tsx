@@ -6,7 +6,7 @@ import { RewindCard } from "./RewindCard";
 
 const tab = (extra: Partial<TabRow> = {}): TabRow => ({
   id: 1, snapshotId: 1, browserWindowId: 1, windowOrder: 0, tabIndex: 0, url: "https://docs.rs/rusqlite", normalizedUrl: "https://docs.rs/rusqlite",
-  title: "rusqlite - Rust", isActive: false, isPinnedTab: false, groupId: null, groupTitle: null, groupColor: null, flags: 0, faviconId: null, ...extra,
+  title: "rusqlite - Rust", isActive: false, isPinnedTab: false, groupId: null, groupTitle: null, groupColor: null, flags: 0, faviconId: null, appId: null, ...extra,
 });
 
 describe("<RewindCard>", () => {

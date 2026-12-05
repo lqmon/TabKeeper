@@ -32,7 +32,7 @@ export function TrayPopover({ onOpenApp, onQuit, fill = false }: { onOpenApp(): 
       {status && (
         <div className="px-4 pb-3 text-xs text-muted">
           {status.clients.length
-            ? status.clients.map((c) => `${browserName(c.browser)} ${c.lastSeenAt && Date.now() - c.lastSeenAt < 5 * 60_000 ? "connected" : `last seen ${c.lastSeenAt ? timeAgo(c.lastSeenAt) : "never"}`}`).join(" · ")
+            ? status.clients.map((c) => `${c.kind === "editor" ? (c.name?.split(" · ")[0] ?? "Editor") : browserName(c.browser)} ${c.lastSeenAt && Date.now() - c.lastSeenAt < 5 * 60_000 ? "connected" : `last seen ${c.lastSeenAt ? timeAgo(c.lastSeenAt) : "never"}`}`).join(" · ")
             : "No browser paired"}
         </div>
       )}
@@ -46,7 +46,7 @@ export function TrayPopover({ onOpenApp, onQuit, fill = false }: { onOpenApp(): 
         >
           <Unlink className="mt-0.5 h-4 w-4 shrink-0 text-missing" aria-hidden />
           <span>
-            <span className="block text-fg">{recoveryMessage(recovery.recovery.browser, recovery.baseline.tabCount, recovery.current.tabCount, recovery.missing.length, recovery.suspect.length)}</span>
+            <span className="block text-fg">{recoveryMessage(recovery.baseline, recovery.baseline.tabCount, recovery.current.tabCount, recovery.missing.length, recovery.suspect.length)}</span>
             <span className="mt-1 block font-medium text-accent">Review and reopen →</span>
           </span>
         </button>

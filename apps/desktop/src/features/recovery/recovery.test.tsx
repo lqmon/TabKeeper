@@ -15,6 +15,17 @@ describe("recovery message", () => {
     expect(rust).toContain('"Chrome reopened with 3 tabs. You had 7. 4 are missing."');
     expect(headline(4)).toBe("4 tabs didn't come back");
   });
+
+  it("names editors and this computer the same way the notification does", () => {
+    const rust = readFileSync(resolve(__dirname, "../../../src-tauri/src/server/recovery.rs"), "utf8");
+    const editor = recoveryMessage({ browser: "unknown", sourceKind: "editor", sourceName: "Visual Studio Code · api" }, 4, 2, 2, 0);
+    const mac = recoveryMessage({ browser: "unknown", sourceKind: "apps", sourceName: "This Mac" }, 4, 1, 3, 0);
+    expect(editor).toBe("Visual Studio Code · api reopened with 2 files. You had 4. 2 are missing.");
+    expect(mac).toBe("This Mac restarted with 1 document open. You had 4. 3 are missing.");
+    expect(rust).toContain(JSON.stringify(editor));
+    expect(rust).toContain(JSON.stringify(mac));
+    expect(headline(3, { browser: "unknown", sourceKind: "apps" })).toBe("3 documents didn't come back");
+  });
 });
 
 describe("<RecoverySheet>", () => {

@@ -3,12 +3,13 @@
 // a context menu, and drag-out of the URL where the platform allows it.
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
-import { Ban, Check, Copy, ExternalLink, FileText, Moon, Pin, StickyNote, TriangleAlert, Unlink } from "lucide-react";
+import { Ban, Check, Copy, ExternalLink, File, FileText, Moon, Pin, StickyNote, TriangleAlert, Unlink } from "lucide-react";
 import type { ReactNode } from "react";
 import { backend, FLAG_BROKEN, FLAG_DISCARDED, type TabRow } from "../../backend";
 import { Favicon } from "../../components/Favicon";
 import { asMarkdown, domainOf } from "../../lib/format";
 import { GROUP_COLORS } from "../../lib/glyph";
+import { fileParts, isFileLike } from "../../lib/source";
 import { useMotionSafe } from "../../lib/motion";
 import { useApp } from "../../store/app";
 
@@ -40,7 +41,9 @@ export function TabCard({ tab, variant = "solid", missing = false, onReopen }: {
   const broken = (tab.flags & FLAG_BROKEN) !== 0;
   const discarded = (tab.flags & FLAG_DISCARDED) !== 0;
   const groupColor = tab.groupColor ? GROUP_COLORS[tab.groupColor] ?? GROUP_COLORS.grey : null;
-  const domain = domainOf(tab.url);
+  // Editor files and documents: file name and folder instead of title and domain.
+  const file = isFileLike(tab.url) ? fileParts(tab.url) : null;
+  const domain = file ? file.folder || file.path : domainOf(tab.url);
 
   const copy = async (text: string, what: string) => {
     try {
@@ -53,7 +56,7 @@ export function TabCard({ tab, variant = "solid", missing = false, onReopen }: {
   const open = async () => {
     if (onReopen) return onReopen();
     const out = await backend.restore({ what: "tabs", snapshotId: tab.snapshotId, tabIds: [tab.id] });
-    toast(out.failed.length ? { text: `Could not open: ${out.failed[0]!.error}`, tone: "error" } : { text: "Opened in the browser." }, 2500);
+    toast(out.failed.length ? { text: `Could not open: ${out.failed[0]!.error}`, tone: "error" } : { text: file ? "Opened." : "Opened in the browser." }, 2500);
   };
   const ignoreDomain = async () => {
     const s = useApp.getState().settings;
@@ -103,9 +106,15 @@ export function TabCard({ tab, variant = "solid", missing = false, onReopen }: {
         >
           {groupColor && <span aria-hidden className="absolute inset-y-2 left-0 w-[3px] rounded-r-full" style={{ background: groupColor }} />}
           <div className={`flex min-w-0 items-start gap-2.5 ${ghost ? "opacity-60 grayscale" : ""}`}>
-            <Favicon faviconId={tab.faviconId} url={tab.url} size={20} />
+            {file ? (
+              <span aria-hidden className="inline-grid h-5 w-5 shrink-0 place-items-center rounded-[6px] bg-line/10 text-muted">
+                <File className="h-3.5 w-3.5" />
+              </span>
+            ) : (
+              <Favicon faviconId={tab.faviconId} url={tab.url} size={20} />
+            )}
             <div className="min-w-0 flex-1">
-              <div className="line-clamp-2 text-[13px] font-medium leading-snug text-fg">{tab.title || tab.url}</div>
+              <div className="line-clamp-2 text-[13px] font-medium leading-snug text-fg">{tab.title || file?.name || tab.url}</div>
             </div>
           </div>
           <div className="flex min-w-0 items-center gap-1.5">
@@ -120,14 +129,22 @@ export function TabCard({ tab, variant = "solid", missing = false, onReopen }: {
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Content className="glass z-50 min-w-[210px] rounded-xl p-1.5 text-sm">
-          <MenuItem icon={<ExternalLink />} onSelect={() => void open()}>Open in browser</MenuItem>
-          <MenuItem icon={<Copy />} onSelect={() => void copy(tab.url, "URL")}>Copy URL</MenuItem>
+          <MenuItem icon={<ExternalLink />} onSelect={() => void open()}>{file ? "Open again" : "Open in browser"}</MenuItem>
+          {file ? (
+            <MenuItem icon={<Copy />} onSelect={() => void copy(file.path, "Path")}>Copy path</MenuItem>
+          ) : (
+            <MenuItem icon={<Copy />} onSelect={() => void copy(tab.url, "URL")}>Copy URL</MenuItem>
+          )}
           <MenuItem icon={<FileText />} onSelect={() => void copy(asMarkdown([tab]), "Markdown link")}>Copy as Markdown</MenuItem>
           <ContextMenu.Separator className="my-1 h-px bg-line/10" />
           <MenuItem icon={<Pin />} onSelect={() => void useApp.getState().togglePin(tab.snapshotId)}>Pin snapshot</MenuItem>
           <MenuItem icon={<StickyNote />} onSelect={() => document.getElementById("snapshot-note")?.focus()}>Add note to snapshot</MenuItem>
-          <ContextMenu.Separator className="my-1 h-px bg-line/10" />
-          <MenuItem icon={<Ban />} onSelect={() => void ignoreDomain()}>Ignore {domain}</MenuItem>
+          {!file && (
+            <>
+              <ContextMenu.Separator className="my-1 h-px bg-line/10" />
+              <MenuItem icon={<Ban />} onSelect={() => void ignoreDomain()}>Ignore {domain}</MenuItem>
+            </>
+          )}
         </ContextMenu.Content>
       </ContextMenu.Portal>
     </ContextMenu.Root>

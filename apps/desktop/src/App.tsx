@@ -1,6 +1,6 @@
 // Layout: glass sidebar, main view (timeline, compare or settings) over the ambient gradient, the
 // scrubber along the bottom, and overlays (recovery sheet, palette, onboarding, toasts).
-import { Clock, FlaskConical, GitCompare, Moon, Pause, Play, Search, Settings as SettingsIcon, Sun, Undo2 } from "lucide-react";
+import { Clock, Code2, FlaskConical, GitCompare, Globe, Monitor, Moon, Pause, Play, Search, Settings as SettingsIcon, Sun, Undo2 } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { backend, type ClosedRow } from "./backend";
 import { Ambient } from "./components/Ambient";
@@ -11,13 +11,13 @@ import { Toasts } from "./components/Toasts";
 import { CompareView } from "./features/compare/CompareView";
 import { Onboarding } from "./features/onboarding/Onboarding";
 import { CommandPalette } from "./features/palette/CommandPalette";
-import { browserName } from "./features/recovery/message";
 import { RecoveryBanner } from "./features/recovery/RecoveryBanner";
 import { RecoverySheet } from "./features/recovery/RecoverySheet";
 import { SettingsView } from "./features/settings/SettingsView";
 import { Scrubber } from "./features/timeline/Scrubber";
 import { TimelineView } from "./features/timeline/TimelineView";
 import { domainOf, timeAgo } from "./lib/format";
+import { kindOf, sourceLabel } from "./lib/source";
 import { watchSystemTheme } from "./lib/theme";
 import { useApp, type View } from "./store/app";
 
@@ -50,7 +50,9 @@ function Sidebar() {
   const setTheme = useApp((s) => s.setTheme);
   const [closed, setClosed] = useState<ClosedRow[]>([]);
   useEffect(() => void backend.recentlyClosed().then(setClosed), [timeline.length]);
-  const clients = [...new Map(timeline.map((e) => [e.clientId, e.browser])).entries()].filter(([c]) => c !== "simulated-client");
+  // One row per source: each browser install, each editor window (project), and this computer.
+  const clients = [...new Map(timeline.map((e) => [e.clientId, e])).values()].filter((e) => e.clientId !== "simulated-client");
+  const KIND_ICON = { browser: <Globe />, editor: <Code2 />, apps: <Monitor /> };
   const dark = (document.documentElement.dataset.theme ?? "dark") === "dark";
   return (
     <aside className="glass relative z-10 m-3 mr-0 flex w-[60px] shrink-0 flex-col rounded-panel p-2 lg:w-[232px] lg:p-3" aria-label="Sidebar">
@@ -65,15 +67,17 @@ function Sidebar() {
       </nav>
       {clients.length > 1 && (
         <div className="mt-6 hidden lg:block">
-          <div className="px-3 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-faint">Browsers</div>
-          {[[null, "All browsers"] as const, ...clients.map(([c, b]) => [c, browserName(b)] as const)].map(([c, label]) => (
+          <div className="px-3 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-faint">Sources</div>
+          {[[null, "Everything", null] as const, ...clients.map((e) => [e.clientId, sourceLabel(e), KIND_ICON[kindOf(e)]] as const)].map(([c, label, icon]) => (
             <button
-              key={label}
+              key={c ?? "all"}
               onClick={() => setFilter(c)}
               aria-pressed={filter === c}
-              className={`flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-sm ${filter === c ? "text-fg" : "text-muted hover:text-fg"}`}
+              title={label}
+              className={`flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-sm [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0 ${filter === c ? "text-fg" : "text-muted hover:text-fg"}`}
             >
-              {label}
+              {icon && <span className="text-faint" aria-hidden>{icon}</span>}
+              <span className="min-w-0 flex-1 truncate text-left">{label}</span>
               <span className="nums text-xs text-faint">{c ? timeline.filter((e) => e.clientId === c).length : timeline.length}</span>
             </button>
           ))}

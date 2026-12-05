@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { TimelineEntry } from "../../backend";
 import { fmtDay, fmtFull, fmtTime, plural, startOfDay } from "../../lib/format";
 import { useMotionSafe } from "../../lib/motion";
-import { useApp } from "../../store/app";
+import { useApp, useVisible } from "../../store/app";
 
 const PAD = 14;
 const TRACK_H = 46;
@@ -49,7 +49,7 @@ export function tickHeight(e: TimelineEntry): number {
 }
 
 export function Scrubber() {
-  const entries = useApp((s) => s.visible());
+  const entries = useVisible();
   const selectedId = useApp((s) => s.selectedId);
   const select = useApp((s) => s.select);
   const step = useApp((s) => s.step);

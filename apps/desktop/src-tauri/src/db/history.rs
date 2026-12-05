@@ -20,6 +20,10 @@ pub struct TimelineEntry {
     pub last_seen_at: i64,
     pub browser: String,
     pub client_id: String,
+    /// "browser", "editor" or "apps"; the name and app id the source sent, if any.
+    pub source_kind: String,
+    pub source_name: Option<String>,
+    pub source_app: Option<String>,
     pub tab_count: i64,
     pub window_count: i64,
     pub is_pinned: bool,
@@ -49,7 +53,8 @@ pub fn timeline(conn: &Connection) -> DbResult<Vec<TimelineEntry>> {
         }
     }
     let mut st = conn.prepare(
-        "SELECT id, created_at, last_seen_at, browser, client_id, tab_count, window_count, is_pinned, is_pre_close, note
+        "SELECT id, created_at, last_seen_at, browser, client_id, tab_count, window_count, is_pinned, is_pre_close, note,
+                source_kind, source_name, source_app
          FROM snapshot ORDER BY client_id, created_at, id",
     )?;
     let rows = st.query_map([], |r| {
@@ -64,6 +69,9 @@ pub fn timeline(conn: &Connection) -> DbResult<Vec<TimelineEntry>> {
             is_pinned: r.get(7)?,
             is_pre_close: r.get(8)?,
             note: r.get(9)?,
+            source_kind: r.get(10)?,
+            source_name: r.get(11)?,
+            source_app: r.get(12)?,
             added: 0,
             removed: 0,
             top_domains: vec![],

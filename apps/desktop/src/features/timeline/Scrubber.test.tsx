@@ -6,7 +6,7 @@ import { useApp } from "../../store/app";
 import { layoutFor, nearestIndex, Scrubber, tickHeight } from "./Scrubber";
 
 const e = (id: number, createdAt: number, extra: Partial<TimelineEntry> = {}): TimelineEntry => ({
-  id, createdAt, lastSeenAt: createdAt, browser: "chrome", clientId: "c", tabCount: 5, windowCount: 1,
+  id, createdAt, lastSeenAt: createdAt, browser: "chrome", clientId: "c", sourceKind: "browser", sourceName: null, sourceApp: null, tabCount: 5, windowCount: 1,
   isPinned: false, isPreClose: false, note: null, added: 0, removed: 0, topDomains: [], ...extra,
 });
 

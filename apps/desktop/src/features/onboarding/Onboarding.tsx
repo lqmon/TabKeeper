@@ -40,7 +40,7 @@ export function Onboarding() {
   const settings = useApp((s) => s.settings);
   const { reduce } = useMotionSafe();
   const [step, setStep] = useState(0);
-  const [browser, setBrowser] = useState<"chromium" | "firefox">("chromium");
+  const [browser, setBrowser] = useState<"chromium" | "firefox" | "editor">("chromium");
   const [code, setCode] = useState(status?.pairing.code ?? "");
   const [connected, setConnected] = useState(false);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -89,10 +89,10 @@ export function Onboarding() {
             <AnimatePresence mode="wait">
               {step === 0 && (
                 <motion.div key="install" {...slide} transition={{ duration: reduce ? 0.12 : 0.22 }}>
-                  <h3 className="flex items-center gap-2 text-base font-semibold"><Puzzle className="h-5 w-5 text-accent" aria-hidden /> Install the browser extension</h3>
+                  <h3 className="flex items-center gap-2 text-base font-semibold"><Puzzle className="h-5 w-5 text-accent" aria-hidden /> Install the extension</h3>
                   <p className="mt-1 text-sm text-muted">The extension is the only part that reads your tabs. It talks to this app over 127.0.0.1 only.</p>
                   <div role="tablist" aria-label="Browser" className="mt-4 inline-flex rounded-xl border border-line/10 bg-line/5 p-0.5 text-xs">
-                    {([["chromium", "Chrome, Edge, Brave, Arc, Opera"], ["firefox", "Firefox"]] as const).map(([k, t]) => (
+                    {([["chromium", "Chrome, Edge, Brave, Arc, Opera"], ["firefox", "Firefox"], ["editor", "VS Code, Cursor, Windsurf"]] as const).map(([k, t]) => (
                       <button key={k} role="tab" aria-selected={browser === k} onClick={() => setBrowser(k)} className={`rounded-[10px] px-3 py-1.5 font-medium ${browser === k ? "bg-elev text-fg shadow-card" : "text-muted"}`}>{t}</button>
                     ))}
                   </div>
@@ -102,6 +102,12 @@ export function Onboarding() {
                         <li>Open <code className="rounded bg-line/10 px-1 font-mono text-xs">chrome://extensions</code> (<code className="rounded bg-line/10 px-1 font-mono text-xs">edge://extensions</code> in Edge).</li>
                         <li>Turn on <strong>Developer mode</strong> (top right).</li>
                         <li>Click <strong>Load unpacked</strong> and choose <code className="rounded bg-line/10 px-1 font-mono text-xs">extension/.output/chrome-mv3</code>.</li>
+                      </>
+                    ) : browser === "editor" ? (
+                      <>
+                        <li>Run <code className="rounded bg-line/10 px-1 font-mono text-xs">pnpm package:editor</code>, or use the <code className="rounded bg-line/10 px-1 font-mono text-xs">.vsix</code> from the release.</li>
+                        <li>In the editor: Extensions view, <strong>…</strong> menu, <strong>Install from VSIX…</strong>, and choose <code className="rounded bg-line/10 px-1 font-mono text-xs">tabkeeper-vscode.vsix</code>.</li>
+                        <li>Run <strong>TabKeeper: Pair with the TabKeeper app</strong> from the command palette and enter the code on the next step.</li>
                       </>
                     ) : (
                       <>
@@ -115,8 +121,8 @@ export function Onboarding() {
               )}
               {step === 1 && (
                 <motion.div key="pair" {...slide} transition={{ duration: reduce ? 0.12 : 0.22 }} className="text-center">
-                  <h3 className="text-base font-semibold">Enter this code in the extension popup</h3>
-                  <p className="mt-1 text-sm text-muted">Click the TabKeeper icon in your browser's toolbar.</p>
+                  <h3 className="text-base font-semibold">Enter this code in the extension</h3>
+                  <p className="mt-1 text-sm text-muted">{browser === "editor" ? "Command palette → TabKeeper: Pair with the TabKeeper app." : "Click the TabKeeper icon in your browser's toolbar."}</p>
                   <div className="mt-6 flex justify-center gap-2" aria-label={`Pairing code ${code.split("").join(" ")}`}>
                     {code.split("").map((ch, i) => (
                       <motion.span

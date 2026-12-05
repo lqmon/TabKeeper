@@ -8,6 +8,7 @@ import { Favicon } from "../../components/Favicon";
 import { groupByWindow, plural } from "../../lib/format";
 import { GROUP_COLORS } from "../../lib/glyph";
 import { useMotionSafe } from "../../lib/motion";
+import { noun, type SourceKind } from "../../lib/source";
 
 const MIN_CARD = 230;
 const GAP = 12;
@@ -59,13 +60,18 @@ export function TabGrid({
   tabs,
   scrollRef,
   renderCard,
-  windowLabel = (w) => `Window ${w + 1}`,
+  windowLabel,
+  kind = "browser",
 }: {
   tabs: TabRow[];
   scrollRef: React.RefObject<HTMLElement>;
   renderCard: (t: TabRow) => ReactNode;
   windowLabel?: (windowOrder: number) => string;
+  /** Editors: one window, files. This computer: one "window" per app, named after it. */
+  kind?: SourceKind;
 }) {
+  const label = (w: number, rowTabs: TabRow[]) =>
+    windowLabel?.(w) ?? (kind === "apps" ? rowTabs[0]?.groupTitle ?? "App" : kind === "editor" ? "Open editors" : `Window ${w + 1}`);
   const { reduce } = useMotionSafe();
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
@@ -95,11 +101,11 @@ export function TabGrid({
           <div key={item.key} className="absolute left-0 right-0" style={{ top: item.start - v.options.scrollMargin, height: item.size }}>
             {row.kind === "window" ? (
               <div className="group/hdr flex h-full items-center gap-3 pb-2 pt-3">
-                <WindowStack tabs={row.tabs} />
-                <h3 className="text-sm font-semibold text-fg">{windowLabel(row.windowOrder)}</h3>
-                <span className="nums text-xs text-faint">{plural(row.tabs.length, "tab")}</span>
+                {kind === "browser" && <WindowStack tabs={row.tabs} />}
+                <h3 className="text-sm font-semibold text-fg">{label(row.windowOrder, row.tabs)}</h3>
+                <span className="nums text-xs text-faint">{kind === "browser" ? plural(row.tabs.length, "tab") : noun(kind, row.tabs.length)}</span>
                 <div className="flex flex-wrap gap-1.5">
-                  {groupsIn(row.tabs).map((g) => (
+                  {(kind === "browser" ? groupsIn(row.tabs) : []).map((g) => (
                     <span key={g.title + g.color} className="chip border-line/10 text-muted">
                       <span className="h-2 w-2 rounded-full" style={{ background: g.color }} aria-hidden />
                       {g.title} <span className="nums text-faint">{g.count}</span>

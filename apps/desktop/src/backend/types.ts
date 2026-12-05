@@ -9,6 +9,9 @@ export interface Client {
   id: string;
   browser: string;
   extensionVersion: string;
+  /** "browser" or "editor"; `name` is what the extension called itself when pairing. */
+  kind: "browser" | "editor";
+  name: string | null;
   pairedAt: number;
   lastSeenAt: number | null;
 }
@@ -38,6 +41,10 @@ export interface SnapshotRow {
   isPreClose: boolean;
   isClosing: boolean;
   note: string | null;
+  /** "browser", "editor" (VS Code and forks) or "apps" (documents on this computer). */
+  sourceKind: "browser" | "editor" | "apps";
+  sourceName: string | null;
+  sourceApp: string | null;
 }
 
 export const FLAG_DISCARDED = 1;
@@ -60,6 +67,8 @@ export interface TabRow {
   groupColor: string | null;
   flags: number;
   faviconId: number | null;
+  /** "This computer" documents: the app that had it open (key into the snapshot's apps). */
+  appId: string | null;
 }
 
 export interface SnapshotWithTabs {
@@ -77,6 +86,8 @@ export type ServerEvent =
       recoveryId: number;
       clientId: string;
       browser: string;
+      sourceKind: "browser" | "editor" | "apps";
+      sourceName: string | null;
       tabsBefore: number;
       tabsNow: number;
       missing: number;
@@ -127,6 +138,9 @@ export interface TimelineEntry {
   lastSeenAt: number;
   browser: string;
   clientId: string;
+  sourceKind: "browser" | "editor" | "apps";
+  sourceName: string | null;
+  sourceApp: string | null;
   tabCount: number;
   windowCount: number;
   isPinned: boolean;
@@ -171,10 +185,14 @@ export interface FaviconData {
 export interface Settings {
   paused: boolean;
   retentionDays: number;
+  /** Per-source "remember for", in days: browser client id, editor install id, or "local-apps". */
+  retentionBySource: Record<string, number>;
   maxSnapshots: number;
   heartbeatSeconds: number;
   notifications: boolean;
   trackApps: boolean;
+  /** Record documents open in other apps ("This computer"). macOS asks for Accessibility. */
+  trackDocuments: boolean;
   launchAtLogin: boolean;
   excludedPatterns: string[];
   stripQueryStrings: boolean;
@@ -221,6 +239,9 @@ export interface ClosedRow {
   closedAt: number;
 }
 
+/** granted / needsPermission (macOS, not yet allowed) / limited (Windows, Linux: files passed at app launch only). */
+export type DocumentsAccess = "granted" | "needsPermission" | "limited";
+
 export interface Backend {
   getStatus(): Promise<Status>;
   latestSnapshot(): Promise<SnapshotWithTabs | null>;
@@ -246,11 +267,15 @@ export interface Backend {
   setFaviconColor(id: number, color: string): Promise<void>;
   getSettings(): Promise<Settings>;
   updateSettings(settings: Settings): Promise<Settings>;
-  prunePreview(retentionDays: number, maxSnapshots: number): Promise<PruneReport>;
+  prunePreview(retentionDays: number, maxSnapshots: number, retentionBySource?: Record<string, number>): Promise<PruneReport>;
   recentlyClosed(): Promise<ClosedRow[]>;
   snapshotApps(id: number): Promise<AppEntry[]>;
   runningApps(): Promise<RunningApp[]>;
   launchApp(entryId: number): Promise<void>;
+  /** Whether documents open in other apps can be seen (macOS: Accessibility permission). */
+  documentsAccess(): Promise<DocumentsAccess>;
+  /** macOS: shows the system prompt. Returns the state right after. */
+  requestDocumentsAccess(): Promise<DocumentsAccess>;
   /** Asks every connected browser for a snapshot; returns how many were asked. */
   snapshotNow(): Promise<number>;
   showMainWindow(): Promise<void>;

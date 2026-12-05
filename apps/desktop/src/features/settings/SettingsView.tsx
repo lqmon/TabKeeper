@@ -3,9 +3,10 @@
 import * as Dialog from "@radix-ui/react-dialog";
 import { Bell, Database, Download, Eye, HardDrive, Keyboard, MonitorSmartphone, Palette, Power, Shield, Timer, Trash2, Upload } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { backend, type PruneReport, type Settings } from "../../backend";
+import { backend, type DocumentsAccess, type PruneReport, type Settings, type TimelineEntry } from "../../backend";
 import { bytes, fmtDay, plural, timeAgo } from "../../lib/format";
 import type { ThemeChoice } from "../../lib/theme";
+import { installOf, kindOf, sourceLabel } from "../../lib/source";
 import { useApp } from "../../store/app";
 import { browserName } from "../recovery/message";
 import { Toggle } from "../timeline/TimelineView";
@@ -73,9 +74,9 @@ export function SettingsView() {
   // Live "what would be deleted" for the retention values being edited.
   useEffect(() => {
     if (!draft) return;
-    const t = setTimeout(() => void backend.prunePreview(draft.retentionDays, draft.maxSnapshots).then(setPreview), 150);
+    const t = setTimeout(() => void backend.prunePreview(draft.retentionDays, draft.maxSnapshots, draft.retentionBySource).then(setPreview), 150);
     return () => clearTimeout(t);
-  }, [draft?.retentionDays, draft?.maxSnapshots, draft]);
+  }, [draft?.retentionDays, draft?.maxSnapshots, draft?.retentionBySource, draft]);
 
   if (!draft) return null;
   const commit = async (next: Settings) => {
@@ -121,9 +122,16 @@ export function SettingsView() {
           <Row label="Include private windows" hint={<>Also needs “Allow in private/incognito” for the extension in the browser. Both must be on.</>}>
             <Toggle checked={draft.includePrivateWindows} onChange={(v) => set("includePrivateWindows", v)} label="Include private windows" />
           </Row>
-          <Row label="Record running apps" hint="Saves which apps were open with each snapshot, so you can launch them again later. Only the app starts, not its documents or windows.">
+          <Row label="Record running apps" hint="Saves which apps were open with each snapshot, so you can launch them again later. Launching one starts only the app; its documents come back through “Record documents” below.">
             <Toggle checked={draft.trackApps} onChange={(v) => set("trackApps", v)} label="Record running apps" />
           </Row>
+          <Row
+            label="Record documents open in other apps"
+            hint="Files open in apps like Preview, Pages or Word, kept as “This computer” so the ones missing after a restart reopen in the same app. Programs and scripts are never reopened. Needs “Record running apps”."
+          >
+            <Toggle checked={draft.trackDocuments} onChange={(v) => set("trackDocuments", v)} label="Record documents open in other apps" />
+          </Row>
+          {draft.trackDocuments && draft.trackApps && <DocumentsAccessRow />}
         </Panel>
 
         <Panel icon={<Shield />} title="Privacy">
@@ -156,12 +164,17 @@ export function SettingsView() {
         </Panel>
 
         <Panel icon={<Timer />} title="History">
-          <Row label="Keep snapshots for" htmlFor="ret">
+          <Row label="Keep snapshots for" hint="For every source without its own setting below." htmlFor="ret">
             <div className="flex items-center gap-2">
               <input id="ret" type="range" min={1} max={365} value={draft.retentionDays} onChange={(e) => setDraft({ ...draft, retentionDays: Number(e.target.value) })} onPointerUp={() => void commit(draft)} onKeyUp={() => void commit(draft)} className="w-36 accent-[rgb(var(--accent-strong))]" />
               <span className="nums w-16 text-right text-sm">{plural(draft.retentionDays, "day")}</span>
             </div>
           </Row>
+          <SourceRetention
+            value={draft.retentionBySource}
+            fallback={draft.retentionDays}
+            onChange={(v) => void commit({ ...draft, retentionBySource: v })}
+          />
           <Row label="At most" htmlFor="max">
             <div className="flex items-center gap-2">
               <input id="max" type="number" min={10} max={1000000} step={100} value={draft.maxSnapshots} onChange={(e) => setDraft({ ...draft, maxSnapshots: Math.max(10, Number(e.target.value) || 10) })} onBlur={() => void commit(draft)} className="nums w-24 rounded-lg border border-line/10 bg-elev px-2 py-1 text-right text-sm" />
@@ -183,7 +196,7 @@ export function SettingsView() {
             ) : (
               <span className="text-faint">Calculating…</span>
             )}
-            <span className="mt-1 block text-xs text-faint">Pinned snapshots and the last snapshot before each browser restart are always kept. Pruning runs at launch and once a day.</span>
+            <span className="mt-1 block text-xs text-faint">Pinned snapshots, the newest snapshot of each source and the last one before each restart are always kept. Pruning runs at launch and once a day.</span>
           </div>
           <Row label="Database size" hint="Includes the write-ahead log.">
             <span className="nums inline-flex items-center gap-1.5 text-sm text-muted"><Database className="h-3.5 w-3.5" aria-hidden />{bytes(status?.dbSizeBytes ?? 0)}</span>
@@ -196,14 +209,18 @@ export function SettingsView() {
           </Row>
         </Panel>
 
-        <Panel icon={<MonitorSmartphone />} title="Browsers">
-          {(status?.clients ?? []).length === 0 && <p className="text-sm text-muted">No browser is paired yet.</p>}
+        <Panel icon={<MonitorSmartphone />} title="Browsers and editors">
+          {(status?.clients ?? []).length === 0 && <p className="text-sm text-muted">Nothing is paired yet.</p>}
           {status?.clients.map((c) => (
-            <Row key={c.id} label={`${browserName(c.browser)} · extension ${c.extensionVersion}`} hint={c.lastSeenAt ? `Last heard from ${timeAgo(c.lastSeenAt)}` : "Not heard from yet"}>
+            <Row
+              key={c.id}
+              label={`${c.kind === "editor" ? (c.name?.split(" · ")[0] ?? "Editor") : browserName(c.browser)} · extension ${c.extensionVersion}`}
+              hint={c.lastSeenAt ? `Last heard from ${timeAgo(c.lastSeenAt)}` : "Not heard from yet"}
+            >
               <span className="font-mono text-[11px] text-faint">{c.id.slice(0, 14)}</span>
             </Row>
           ))}
-          <button className="btn" onClick={() => useApp.getState().setOnboarding(true)}>Pair another browser…</button>
+          <button className="btn" onClick={() => useApp.getState().setOnboarding(true)}>Pair a browser or editor…</button>
         </Panel>
 
         <Panel icon={<Palette />} title="Appearance">
@@ -239,6 +256,80 @@ export function SettingsView() {
         </Panel>
 
         <DataPanel />
+      </div>
+    </div>
+  );
+}
+
+const RETENTION_CHOICES = [1, 3, 7, 14, 30, 90, 180, 365];
+
+/** Retention key for a timeline source: editor windows share their install's setting. */
+function retentionKey(e: TimelineEntry): string {
+  return kindOf(e) === "editor" ? installOf(e.clientId) : e.clientId;
+}
+
+/** Per-source "remember for". Sources come from the history, so only ones seen so far are listed. */
+function SourceRetention({ value, fallback, onChange }: { value: Record<string, number>; fallback: number; onChange(v: Record<string, number>): void }) {
+  const timeline = useApp((s) => s.timeline);
+  const sources = new Map<string, string>();
+  for (const e of timeline) {
+    if (e.clientId === "simulated-client") continue;
+    const key = retentionKey(e);
+    const label = kindOf(e) === "editor" ? `${sourceLabel(e).split(" · ")[0]} (all windows)` : sourceLabel(e);
+    if (!sources.has(key)) sources.set(key, label);
+  }
+  if (sources.size === 0) return null;
+  return (
+    <div>
+      <div className="text-sm text-fg">Remember per source</div>
+      <p className="mb-2 mt-0.5 text-xs leading-relaxed text-muted">How long each browser, editor or this computer's documents are kept. Shorter for documents, longer for research tabs.</p>
+      <div className="space-y-1.5">
+        {[...sources].map(([key, label]) => (
+          <div key={key} className="flex items-center justify-between gap-4 text-sm">
+            <span className="min-w-0 truncate text-muted" title={label}>{label}</span>
+            <select
+              aria-label={`Remember ${label} for`}
+              value={value[key] ?? ""}
+              onChange={(e) => {
+                const next = { ...value };
+                if (e.target.value === "") delete next[key];
+                else next[key] = Number(e.target.value);
+                onChange(next);
+              }}
+              className="rounded-lg border border-line/10 bg-elev px-2 py-1 text-sm"
+            >
+              <option value="">Default ({plural(fallback, "day")})</option>
+              {RETENTION_CHOICES.map((d) => (
+                <option key={d} value={d}>{plural(d, "day")}</option>
+              ))}
+            </select>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** macOS needs the Accessibility permission to see which document each window shows. */
+function DocumentsAccessRow() {
+  const [access, setAccess] = useState<DocumentsAccess | null>(null);
+  useEffect(() => {
+    void backend.documentsAccess().then(setAccess);
+    // The permission is granted in System Settings; check again when the user comes back.
+    const onFocus = () => void backend.documentsAccess().then(setAccess);
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
+  if (!access || access === "granted") return null;
+  if (access === "limited") {
+    return <p className="rounded-xl bg-line/[0.04] p-3 text-xs leading-relaxed text-muted">On this system TabKeeper only sees files that were passed to an app when it started (for example by double-clicking them). Files opened later from inside the app aren't seen.</p>;
+  }
+  return (
+    <div className="rounded-xl border border-suspect/30 bg-suspect/[0.06] p-3 text-xs leading-relaxed text-muted">
+      <span className="block text-sm text-fg">Allow TabKeeper to see open documents</span>
+      macOS asks for the Accessibility permission. TabKeeper uses it only to read which file each window shows; it never clicks, types or reads window contents.
+      <div className="mt-2">
+        <button className="btn" onClick={() => void backend.requestDocumentsAccess().then(setAccess)}>Open the permission prompt</button>
       </div>
     </div>
   );

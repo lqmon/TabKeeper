@@ -1,6 +1,7 @@
 // App state. One store: the timeline, the selected snapshot, favicons, the open sheets, toasts.
 // Backend calls live here so components stay declarative.
 import { create } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 import { backend } from "../backend";
 import type { FaviconData, RecoveryView, ServerEvent, Settings, SnapshotWithTabs, Status, TimelineEntry } from "../backend";
 import { dominantColor } from "../lib/glyph";
@@ -69,6 +70,11 @@ interface State {
 
 let toastId = 1;
 const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
+
+/** The timeline entries for the current source filter, stable between renders while unchanged. */
+export function useVisible(): TimelineEntry[] {
+  return useApp(useShallow((s) => s.visible()));
+}
 
 export const useApp = create<State>((set, get) => ({
   ready: false,
