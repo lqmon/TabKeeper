@@ -48,6 +48,11 @@ export interface HttpTransportOptions {
   getCachedPort(): Promise<number | undefined>;
   setCachedPort(port: number | undefined): Promise<void>;
   probeTimeoutMs?: number;
+  /**
+   * Sent with every request. The editor extension runs in Node, where fetch sends no Origin, and
+   * the app only accepts writes that carry an extension Origin.
+   */
+  headers?: Record<string, string>;
 }
 
 function randomHex(bytes: number): string {
@@ -105,7 +110,7 @@ export class HttpTransport implements Transport {
 
   private async request<T>(method: "GET" | "POST", path: string, token?: string, body?: unknown): Promise<T> {
     const port = await this.discover();
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = { ...this.opts.headers };
     if (body !== undefined) headers["content-type"] = "application/json";
     if (token) headers[AUTH_HEADER] = token;
     let r: Response;

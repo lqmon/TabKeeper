@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { LiveChannel, type SocketLike } from "../src/lib/live";
+import { LiveChannel, type SocketLike } from "../src/live";
 
 function fakeSocket() {
   const sent: unknown[] = [];

@@ -7,7 +7,7 @@ import { addToBuffer, DEFAULT_BUFFER_SIZE } from "../lib/buffer";
 import { detectBrowser } from "../lib/browser-detect";
 import type { PopupRequest, PopupResponse, PopupState } from "../lib/messages";
 import type { Store } from "../lib/store";
-import { TransportError, type Transport } from "../lib/transport";
+import { TransportError, type Transport } from "@tabkeeper/client";
 import { getClientId, getSessionId } from "./session";
 import { buildTabs, type RawGroup, type RawWindow } from "./snapshot";
 

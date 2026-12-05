@@ -1,0 +1,24 @@
+{
+  "name": "@tabkeeper/client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Talking to the TabKeeper app over loopback: discovery, pairing proof, snapshots, live channel. Shared by the browser and editor extensions.",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@tabkeeper/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4"
+  }
+}

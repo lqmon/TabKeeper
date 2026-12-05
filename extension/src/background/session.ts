@@ -1,4 +1,4 @@
-import { randomId } from "../lib/ids";
+import { randomId } from "@tabkeeper/client";
 import type { Store } from "../lib/store";
 
 /**

@@ -3,7 +3,7 @@
 //   2. Rust code opens no outbound sockets, and the server binds loopback only.
 //   3. Rust logs at info/warn/error never take URL, title or domain fields.
 //   4. The UI and shared code use no network API at all (only Tauri IPC).
-//   5. The extension talks only to 127.0.0.1 (plus the favicon exception documented in D12).
+//   5. The extensions talk only to 127.0.0.1 (plus the favicon exception documented in D12).
 //   6. The app's CSP only allows IPC connections, and no updater is configured.
 // The runtime side (no URLs in server logs) is asserted in extension/e2e/pair-and-snapshot.spec.ts.
 import { execFileSync } from "node:child_process";
@@ -53,7 +53,7 @@ for (const file of walk(join(root, "apps/desktop/src-tauri/src"), [".rs"], ["src
 }
 
 // 4. UI and shared code: no network APIs.
-const NETWORK_API = /\bfetch\s*\(|XMLHttpRequest|new\s+WebSocket|sendBeacon|new\s+EventSource|navigator\.connection/;
+const NETWORK_API = /\bfetch\s*\(|XMLHttpRequest|new\s+WebSocket|\.WebSocket\b|sendBeacon|new\s+EventSource|navigator\.connection/;
 for (const file of [
   ...walk(join(root, "apps/desktop/src"), [".ts", ".tsx"], [".test."]),
   ...walk(join(root, "packages/shared/src"), [".ts"]),
@@ -63,14 +63,21 @@ for (const file of [
 const html = readFileSync(join(root, "apps/desktop/index.html"), "utf8");
 if (/(src|href)=["']https?:/.test(html)) fail("apps/desktop/index.html loads something from the network");
 
-// 5. Extension: network calls only in the known files, and only loopback URLs anywhere.
-const ALLOWED_NETWORK_FILES = ["src/lib/transport.ts", "src/background/favicon.ts", "src/background/main.ts"];
-for (const file of walk(join(root, "extension/src"), [".ts"])) {
-  const text = readFileSync(file, "utf8");
-  const r = relative(join(root, "extension"), file).replaceAll("\\", "/");
-  if (NETWORK_API.test(text) && !ALLOWED_NETWORK_FILES.includes(r)) fail(`extension/${r} uses a network API outside the allowed files`);
-  for (const m of text.matchAll(/\b(?:https?|wss?):\/\/([^/"'`\s:]+)/g)) {
-    if (!["127.0.0.1", "tabkeeper.invalid"].includes(m[1])) fail(`extension/${r} contains a non-loopback URL: ${m[0]}`);
+// 5. Extensions and their shared client: network calls only in the known files, and only
+// loopback URLs anywhere.
+const ALLOWED_NETWORK_FILES = {
+  extension: ["src/background/favicon.ts", "src/background/main.ts"],
+  "packages/client": ["src/transport.ts"],
+  "editor-extension": ["src/extension.ts"],
+};
+for (const [pkg, allowed] of Object.entries(ALLOWED_NETWORK_FILES)) {
+  for (const file of walk(join(root, pkg, "src"), [".ts"])) {
+    const text = readFileSync(file, "utf8");
+    const r = relative(join(root, pkg), file).replaceAll("\\", "/");
+    if (NETWORK_API.test(text) && !allowed.includes(r)) fail(`${pkg}/${r} uses a network API outside the allowed files`);
+    for (const m of text.matchAll(/\b(?:https?|wss?):\/\/([^/"'`\s:]+)/g)) {
+      if (!["127.0.0.1", "tabkeeper.invalid"].includes(m[1])) fail(`${pkg}/${r} contains a non-loopback URL: ${m[0]}`);
+    }
   }
 }
 const wxt = readFileSync(join(root, "extension/wxt.config.ts"), "utf8");

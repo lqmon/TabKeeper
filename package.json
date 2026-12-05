@@ -17,7 +17,8 @@
     "lint": "pnpm -r --if-present typecheck && eslint . && pnpm lint:rust && pnpm check:privacy",
     "lint:rust": "cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check && cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings",
     "check:privacy": "node scripts/check-privacy.mjs",
-    "package:ext": "pnpm --filter @tabkeeper/extension zip:all"
+    "package:ext": "pnpm --filter @tabkeeper/extension zip:all",
+    "package:editor": "pnpm --filter tabkeeper-vscode package"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

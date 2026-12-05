@@ -64,6 +64,11 @@ jobs:
           pnpm build:ext
           pnpm package:ext
 
+      - name: Editor extension (VS Code, Cursor, Windsurf, VSCodium)
+        run: |
+          pnpm package:editor
+          pnpm --filter tabkeeper-vscode test:e2e
+
       - name: End-to-end and screenshot passes (Chromium)
         if: runner.os == 'Linux'
         run: |
@@ -97,7 +102,9 @@ jobs:
         with:
           name: tabkeeper-extension
           if-no-files-found: error
-          path: extension/.output/*.zip
+          path: |
+            extension/.output/*.zip
+            editor-extension/dist/*.vsix
 
       - name: Upload screenshots
         if: runner.os == 'Linux' && always()

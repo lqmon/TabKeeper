@@ -4,7 +4,7 @@ import { getClientId, getSessionId } from "../src/background/session";
 import { DEBOUNCE_MS, FAVICON_REFRESH_MS, Tracker } from "../src/background/tracker";
 import type { RawTab, RawWindow } from "../src/background/snapshot";
 import { makeStore, memoryArea } from "../src/lib/store";
-import { TransportError, type Transport } from "../src/lib/transport";
+import { TransportError, type Transport } from "@tabkeeper/client";
 
 const TOKEN = "t".repeat(64);
 const rawTab = (index: number, url: string, extra: Partial<RawTab> = {}): RawTab => ({

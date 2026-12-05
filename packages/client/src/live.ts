@@ -16,6 +16,8 @@ export interface SocketLike {
 export interface LiveDeps {
   wsUrl(): Promise<string>;
   token(): Promise<string | undefined>;
+  /** Editor windows write as `<install>-w<id>` and say so when they authenticate. */
+  clientId?(): string | undefined;
   open(url: string): SocketLike;
   reopen(tabs: ReopenTab[], newWindow: boolean): Promise<OpenResult[]>;
   /** The app asked for a snapshot now. */
@@ -45,7 +47,8 @@ export class LiveChannel {
     const s = this.deps.open(url);
     this.socket = s;
     const send = (m: WsClientMessage) => s.readyState === OPEN && s.send(JSON.stringify(m));
-    s.onopen = () => send({ type: "auth", token });
+    const clientId = this.deps.clientId?.();
+    s.onopen = () => send(clientId ? { type: "auth", token, clientId } : { type: "auth", token });
     s.onclose = s.onerror = () => {
       if (this.socket === s) {
         this.socket = null;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { helloProof, HttpTransport, TransportError } from "../src/lib/transport";
+import { helloProof, HttpTransport, TransportError } from "../src/transport";
 
 function fakeFetch(appPort: number | null, handlers: Record<string, (init?: RequestInit) => Response> = {}) {
   return vi.fn(async (input: string | URL | Request, init?: RequestInit) => {

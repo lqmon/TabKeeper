@@ -2,10 +2,9 @@
 import { browser } from "wxt/browser";
 import type { PopupRequest, PopupResponse } from "../lib/messages";
 import { makeStore, type StorageArea } from "../lib/store";
-import { HttpTransport } from "../lib/transport";
+import { HttpTransport, LiveChannel, type SocketLike } from "@tabkeeper/client";
 import { flattenClosed } from "./closed";
 import { makeFaviconReader } from "./favicon";
-import { LiveChannel, type SocketLike } from "../lib/live";
 import { reopenTabs, type TabsApi } from "./reopen";
 import type { RawGroup, RawWindow } from "./snapshot";
 import { Tracker } from "./tracker";

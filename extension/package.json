@@ -16,7 +16,8 @@
     "zip:all": "wxt zip && wxt zip -b firefox --mv3"
   },
   "dependencies": {
-    "@tabkeeper/shared": "workspace:*"
+    "@tabkeeper/shared": "workspace:*",
+    "@tabkeeper/client": "workspace:*"
   },
   "devDependencies": {
     "@playwright/test": "^1.56",

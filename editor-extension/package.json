@@ -1,0 +1,60 @@
+{
+  "name": "tabkeeper-vscode",
+  "displayName": "TabKeeper",
+  "description": "Keeps a history of your open editor tabs in the TabKeeper desktop app, so the ones missing after a restart reopen in one click. Talks only to the app on 127.0.0.1.",
+  "version": "0.2.0",
+  "publisher": "tabkeeper",
+  "license": "MIT",
+  "private": true,
+  "engines": {
+    "vscode": "^1.92.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./dist/extension.cjs",
+  "contributes": {
+    "commands": [
+      {
+        "command": "tabkeeper.pair",
+        "title": "Pair with the TabKeeper app",
+        "category": "TabKeeper"
+      },
+      {
+        "command": "tabkeeper.snapshotNow",
+        "title": "Save tabs now",
+        "category": "TabKeeper"
+      },
+      {
+        "command": "tabkeeper.unpair",
+        "title": "Unpair",
+        "category": "TabKeeper"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/extension.cjs",
+    "package": "pnpm build && cp ../LICENSE LICENSE && vsce package --no-dependencies --out dist/tabkeeper-vscode.vsix",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json",
+    "test:e2e": "pnpm build && node e2e/run.mjs"
+  },
+  "dependencies": {
+    "@tabkeeper/client": "workspace:*",
+    "@tabkeeper/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/vscode": "~1.92.0",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.25.0",
+    "typescript": "~5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
