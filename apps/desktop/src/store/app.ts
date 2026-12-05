@@ -16,6 +16,8 @@ export interface Toast {
   tone?: "ok" | "warn" | "error";
   /** If set, the toast shows Undo; the pending action runs when the toast expires. */
   undo?: () => void;
+  /** A button on the toast, e.g. "Choose tabs…". Clicking it runs `run` and dismisses the toast. */
+  action?: { label: string; run: () => void };
 }
 
 interface State {
@@ -33,6 +35,8 @@ interface State {
   compare: { oldId: number; newId: number } | null;
   recovery: RecoveryView | null;
   recoveryOpen: boolean;
+  /** The snapshot whose tabs the "open old tabs" picker shows, after a browser is launched. */
+  tabPicker: { snapshotId: number; appName: string } | null;
   paletteOpen: boolean;
   onboardingOpen: boolean;
   /** When the last snapshot event arrived; the live pulse animates on change. */
@@ -57,6 +61,7 @@ interface State {
   openRecovery(id: number): Promise<void>;
   setRecovery(v: RecoveryView | null): void;
   closeRecovery(): void;
+  setTabPicker(p: { snapshotId: number; appName: string } | null): void;
   setPalette(open: boolean): void;
   setOnboarding(open: boolean): void;
   setPaused(p: boolean): Promise<void>;
@@ -90,6 +95,7 @@ export const useApp = create<State>((set, get) => ({
   compare: null,
   recovery: null,
   recoveryOpen: false,
+  tabPicker: null,
   paletteOpen: false,
   onboardingOpen: false,
   pulseAt: 0,
@@ -281,6 +287,10 @@ export const useApp = create<State>((set, get) => ({
   setTheme(t) {
     applyTheme(t);
     set({ theme: t });
+  },
+
+  setTabPicker(tabPicker) {
+    set({ tabPicker });
   },
 
   toast(t, ms = 4000) {

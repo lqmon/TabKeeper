@@ -209,7 +209,7 @@ Development helpers:
 - **Sources.** The sidebar lists every source: each browser, each editor window ("Visual Studio Code · api") and "This Mac" / "This PC". Click one to see only its history. Editor files and documents show as file cards with their folder; right-click to open one again or copy its path.
 - **Editors.** When an editor comes back with fewer files than it had, you get the same recovery sheet ("Visual Studio Code · api reopened with 2 files. You had 5. 3 are missing.") and "Bring them back" opens them in that editor window.
 - **Documents.** "This computer" treats a reboot like a browser restart: documents that were open before and aren't after show up in a recovery sheet, and "Bring them back" opens each in the app that had it. Only existing, non-program files are reopened, and never in a terminal or script runner.
-- **Apps.** With "Record running apps" on (default), each snapshot also notes which apps were open. Under a snapshot and in the recovery sheet you can launch apps that aren't running now. That only starts the app; its documents come back through "This computer".
+- **Apps.** With "Record running apps" on (default), each snapshot also notes which apps were open. Under a snapshot and in the recovery sheet you can launch apps that aren't running now. That only starts the app; its documents come back through "This computer". Launching a browser whose tabs TabKeeper has on record also shows a notification offering its old tabs: "Choose tabs…" lists them, all ticked, and opens the ones you leave ticked.
 - **Shortcuts from anywhere.** Ctrl+Alt+K (⌘⌥K on macOS) opens TabKeeper with search; Ctrl+Alt+S (⌘⌥S) asks your browsers for a snapshot. Change or turn them off in Settings. They don't work under Wayland.
 - **Your data.** Settings → Your data: export everything to a JSON file, import an export (duplicates are skipped; recorded apps are not imported, so a file from someone else can never choose a program to run), or delete all data (asks you to type "delete").
 - **Live status.** The dot in the header pulses green as snapshots arrive, turns amber when a browser has been quiet for more than two heartbeats, and red when nothing is connected.
@@ -316,7 +316,7 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 - [ ] Press ⌘⌥K / Ctrl+Alt+K with another app in front: TabKeeper comes forward with search open. ⌘⌥S / Ctrl+Alt+S: the browser sends a snapshot (pulse in the header).
 - [ ] Start TabKeeper a second time: the running one comes forward and no second copy stays open.
 - [ ] Turn on "Open at login", log out and in: TabKeeper starts in the tray.
-- [ ] Apps: with a few apps open, a new snapshot lists them under "Apps running then". Quit one, click its Launch: it starts. Linux on Wayland: only apps with a `.desktop` file appear.
+- [ ] Apps: with a few apps open, a new snapshot lists them under "Apps running then". Quit one, click its Launch: it starts. Quit a browser and click its Launch: it starts, a notification offers its tabs, and "Choose tabs…" opens only the ticked ones. Linux on Wayland: only apps with a `.desktop` file appear.
 - [ ] Export, delete all (type "delete"), import the export: history is back; the browser has to pair again.
 - [ ] Resize and move the window, restart TabKeeper: it comes back the same size and place.
 
@@ -331,7 +331,7 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 - Only URLs are restored. Scroll position, form contents, and login state are not.
 - Reopened tabs can't recover a page that requires a fresh login or that no longer exists.
 - Private/incognito windows are off by default and can't be tracked in browsers that don't allow extensions there.
-- App restore relaunches the app only.
+- App restore relaunches the app only (a browser's tabs are offered separately, see Apps above).
 - Documents on Windows and Linux: only files passed to an app at launch are seen. On macOS, apps that don't expose their document to Accessibility (some cross-platform apps) are not seen.
 - Editor tabs: unsaved untitled buffers, terminals, settings and webviews are not recorded; pinned editors reopen unpinned. Without a built-in WebSocket (VS Code before 1.101) files reopen through the editor's program instead of the live channel.
 - JetBrains IDEs and other editors without the extension are not tracked beyond their documents (if any) under "This computer".

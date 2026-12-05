@@ -13,6 +13,7 @@ import { Onboarding } from "./features/onboarding/Onboarding";
 import { CommandPalette } from "./features/palette/CommandPalette";
 import { RecoveryBanner } from "./features/recovery/RecoveryBanner";
 import { RecoverySheet } from "./features/recovery/RecoverySheet";
+import { TabPicker } from "./features/apps/TabPicker";
 import { SettingsView } from "./features/settings/SettingsView";
 import { Scrubber } from "./features/timeline/Scrubber";
 import { TimelineView } from "./features/timeline/TimelineView";
@@ -189,6 +190,7 @@ export function App() {
         )}
       </main>
       <RecoverySheet />
+      <TabPicker />
       <CommandPalette />
       <Onboarding />
       <Toasts />

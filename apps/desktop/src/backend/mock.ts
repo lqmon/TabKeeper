@@ -41,12 +41,13 @@ let settings: Settings = {
 
 // Apps: a stable set with a couple that come and go, so "not running now" shows up.
 const APP_POOL: RunningApp[] = [
-  ["Slack", "com.tinyspeck.slackmacgap"], ["Figma", "com.figma.Desktop"], ["Visual Studio Code", "com.microsoft.VSCode"],
+  ["Slack", "com.tinyspeck.slackmacgap"], ["Google Chrome", "com.google.Chrome"], ["Figma", "com.figma.Desktop"], ["Visual Studio Code", "com.microsoft.VSCode"],
   ["Terminal", "com.apple.Terminal"], ["Spotify", "com.spotify.client"], ["Notes", "com.apple.Notes"], ["Linear", "com.linear"],
 ].map(([name, id]) => ({ exePath: `/Applications/${name}.app`, displayName: name!, appId: id!, foreground: false }));
 const appsFor = (snapshotId: number): AppEntry[] =>
   APP_POOL.filter((_, i) => i < 3 || (snapshotId + i) % 3 === 0).map((a, i) => ({ ...a, id: snapshotId * 10 + i, snapshotId }));
-const RUNNING_NOW = APP_POOL.slice(0, 4);
+// Chrome isn't running, so its Launch button (and the offer to open its old tabs) can be tried.
+const RUNNING_NOW = APP_POOL.filter((a) => a.appId !== "com.google.Chrome").slice(0, 4);
 let paired = true;
 let documentsAccess: DocumentsAccess = "needsPermission";
 const recoveries: { row: RecoveryRow; baseline: SnapshotWithTabs; dismissed: Set<string> }[] = [];
