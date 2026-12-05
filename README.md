@@ -73,7 +73,7 @@ What has been verified, and how:
 
 ## Install (from a build)
 
-Built files are in the [`releases/`](releases/) folder: for 0.1.0, the macOS `.dmg` (universal, Apple Silicon and Intel) and the Chrome and Firefox extension zips, with SHA-256 checksums. Windows and Linux installers come from CI: every run on `main` produces them as downloadable artifacts (Actions → CI → a run → Artifacts). See [`docs/release.md`](docs/release.md).
+Built files are in the [`releases/`](releases/) folder: for 0.2.0, the macOS `.dmg` (universal, Apple Silicon and Intel), the Chrome and Firefox extension zips and the editor extension `.vsix`, with SHA-256 checksums. Windows and Linux installers come from CI: every run on `main` produces them as downloadable artifacts (Actions → CI → a run → Artifacts). See [`docs/release.md`](docs/release.md).
 
 1. Download the installer for your OS: `.dmg` (macOS, one universal file for Apple Silicon and Intel, macOS 11 or newer), `.msi` or `-setup.exe` (Windows), `.AppImage` or `.deb` (Linux), and `tabkeeper-extension-<version>-chrome.zip` or `-firefox.zip`.
 2. Start TabKeeper. The first-run screen walks you through the rest.
