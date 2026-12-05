@@ -1,8 +1,10 @@
 # TabKeeper
 
-A local history of what you had open. TabKeeper saves snapshots of your browser tabs (and the apps you were running) so you can get them back after a crash, an accidental quit, or a browser restore that comes back half empty.
+A local history of what you had open. TabKeeper saves snapshots of your browser tabs, your editor tabs (VS Code, Cursor, Windsurf, VSCodium) and the documents open in your other apps, so you can get them back after a crash, an accidental quit, a reboot, or a restore that comes back half empty. You choose how long each of them is remembered.
 
 Say you have 7 tabs open and close the browser by mistake. You reopen it and only 3 tabs return, the rest are blank or broken. TabKeeper compares what the browser restored with the last snapshot it took before the browser closed, shows you the 4 missing tabs, and reopens them with one click.
+
+The same works for an editor that reopens with fewer files, and for documents that didn't come back after a reboot: they reopen in the app that had them.
 
 Runs on Windows, macOS and Linux. Everything stays on your machine.
 
@@ -15,6 +17,8 @@ More: [light theme](docs/screenshots/timeline-light.jpg), [after "Bring them bac
 
 Version 0.1 (v1) is feature-complete: tab tracking with an offline buffer, recovery after a bad restart with one-click reopening, the timeline UI with search and compare, running apps, tray, shortcuts, export/import, and installers built by CI for macOS, Windows and Linux.
 
+Version 0.2 adds sources beyond browsers: an editor extension for VS Code and its forks, a "This computer" source for documents open in other apps, and a "remember for" setting per source.
+
 What has been verified, and how:
 
 | Area | Verified by |
@@ -26,6 +30,9 @@ What has been verified, and how:
 | macOS installer | Built locally with `pnpm build`; the app inside the `.dmg` starts, migrates its database and serves the extension |
 | README commands from a fresh clone | `pnpm install`, `pnpm build:ext`, `pnpm test`, `pnpm lint` and the extension e2e suite run in a new clone on macOS. One e2e run there had a single failure that did not happen again in 5 later runs; CI retries a failed browser test once and reports it as flaky |
 | Windows and Linux installers | Built by CI only; Windows and Linux app adapters type-checked from macOS and built by CI, not run on real hardware yet |
+| Editor extension | Unit tests, and an end-to-end test that loads the bundled extension with a stand-in `vscode` module against the real server: pair, restart with 3 of 5 files, recovery named "Visual Studio Code · api", reopen over the live channel (`pnpm --filter tabkeeper-vscode test:e2e`). Not yet run inside a real VS Code window |
+| This computer (documents) | Integration tests with a fake OS adapter: a reboot that loses 3 documents raises a recovery, they reopen in their own apps, and a script recorded in Terminal is refused (`tests/sources_flow.rs`). The macOS Accessibility reader compiles and reports its permission state correctly, but has not yet read real windows (it needs the permission, which is yours to grant); Windows and Linux readers are type-checked only |
+| Per-source retention | Rust unit tests for the planner, and the live preview in the web harness |
 | Firefox, Edge, Brave, Arc, Opera; tray clicks; global shortcuts; open at login | Not yet tested by hand; see the [manual test checklist](#manual-test-checklist) |
 
 ## How it works
@@ -41,9 +48,11 @@ What has been verified, and how:
                                           └──────────────────────────────┘
 ```
 
-- The **extension** is the only part that reads tabs. It sends a snapshot whenever your tabs change and on a regular heartbeat. If the desktop app isn't running, it keeps the last few snapshots and sends them later.
+- The **browser extension** reads your browser tabs. It sends a snapshot whenever your tabs change and on a regular heartbeat. If the desktop app isn't running, it keeps the last few snapshots and sends them later.
 - The **desktop app** stores snapshots in a local SQLite database, notices when a browser session ends and a new one starts, and compares the two.
-- If tabs are missing or broken after a restart, you get a notification and a review screen. Nothing reopens until you click.
+- The **editor extension** reads the editor tabs of each VS Code (or Cursor, Windsurf, VSCodium) window and sends them the same way.
+- **This computer**: the app itself checks which documents your other apps have open (on macOS, with your permission).
+- If tabs, files or documents are missing or broken after a restart, you get a notification and a review screen. Nothing reopens until you click.
 
 ## Supported browsers
 
@@ -52,6 +61,15 @@ What has been verified, and how:
 | Chrome, Edge, Brave, Arc, Opera | Supported (Chromium extension) |
 | Firefox | Supported |
 | Safari | Planned, macOS only |
+
+## Supported editors and apps
+
+| Source | How | Reopens |
+| --- | --- | --- |
+| VS Code, VS Code Insiders, Cursor, Windsurf, VSCodium | Editor extension (`editor-extension/`, a `.vsix`). One history per window/project | Files in the running editor through the extension; if it isn't connected, through the editor's own program. Untitled (unsaved, never named) buffers are not recorded |
+| Documents in other apps, macOS | The app reads each window's document with the Accessibility API. Needs the Accessibility permission once (Settings shows the prompt) | In the app that had them: Preview, Pages, Word, Photoshop… anything that shows a document in its window |
+| Documents in other apps, Windows and Linux | Files passed to an app when it started (double-clicked, "Open with") | Same. Files opened later from inside an app are not seen |
+| JetBrains IDEs, Office internals, terminals | Not supported. JetBrains needs its own plugin; terminals and script runners are never used to reopen anything | |
 
 ## Install (from a build)
 
@@ -75,6 +93,12 @@ Builds are unsigned for now, so your OS may warn you on first launch. On macOS, 
 2. Click "Load Temporary Add-on" and select `extension/.output/firefox-mv3/manifest.json` (from source) or `tabkeeper-extension-<version>-firefox.zip` itself.
 3. Open the TabKeeper popup. If it shows "Allow access to 127.0.0.1", click it: Firefox may not grant an MV3 extension's host permissions at install time.
 4. Temporary add-ons are removed when Firefox closes. A signed build is needed for permanent install.
+
+### Install the editor extension (VS Code, Cursor, Windsurf, VSCodium)
+
+1. Get `tabkeeper-vscode.vsix` from the release, or build it with `pnpm package:editor` (writes `editor-extension/dist/tabkeeper-vscode.vsix`).
+2. In the editor: Extensions view, the `…` menu, "Install from VSIX…", pick the file. Or from a terminal: `code --install-extension tabkeeper-vscode.vsix` (`cursor`, `windsurf`, `codium` for the forks).
+3. Command palette: "TabKeeper: Pair with the TabKeeper app", and enter the code from the app. Every window of that editor is covered from then on; the status bar shows a TabKeeper item until it is paired.
 
 ### Pair the extension with the app
 
@@ -135,7 +159,7 @@ pnpm --filter @tabkeeper/extension exec playwright install chromium
 pnpm dev:web
 ```
 
-This runs the interface in your browser (http://localhost:5173) against a mock backend with 60 days of fake history (a Chrome profile with 7-tab and 40-tab weeks and a few restarts, and a Firefox profile), so you can work on the UI without the desktop shell. Use the "Simulate bad restore" button (flask icon) to see the recovery sheet. Add `?onboarding` to the URL to start in first-run setup, or `?view=tray` to see the tray popover.
+This runs the interface in your browser (http://localhost:5173) against a mock backend with 60 days of fake history (a Chrome profile with 7-tab and 40-tab weeks and a few restarts, a Firefox profile, a VS Code window and This Mac's documents), so you can work on the UI without the desktop shell. Use the "Simulate bad restore" button (flask icon) to see the recovery sheet. Add `?onboarding` to the URL to start in first-run setup, or `?view=tray` to see the tray popover.
 
 The same "Simulate bad restore" button appears in debug builds of the desktop app (`pnpm dev`). It records a fake Chrome restart under a client called "simulated"; reopening those tabs never opens a real browser.
 
@@ -147,6 +171,8 @@ The same "Simulate bad restore" button appears in debug builds of the desktop ap
 | `pnpm dev:web` | Run the UI in a browser with mock data |
 | `pnpm build:ext` | Build the extension for Chrome and Firefox |
 | `pnpm package:ext` | Zip the built extension for both browsers (`extension/.output/*.zip`) |
+| `pnpm package:editor` | Build the editor extension and package `editor-extension/dist/tabkeeper-vscode.vsix` |
+| `pnpm --filter tabkeeper-vscode test:e2e` | Load the bundled editor extension against the headless server: pair, restart with missing files, recovery, reopen over the live channel |
 | `pnpm build` | Build installers for your current OS (release build, a few minutes) |
 | `pnpm build:mac` | macOS: build one universal app and `.dmg` for Apple Silicon and Intel. Needs `rustup target add aarch64-apple-darwin x86_64-apple-darwin` once |
 | `pnpm test` | Run all tests (TypeScript with Vitest, then Rust with `cargo test`) |
@@ -160,6 +186,7 @@ Installers are written to `apps/desktop/src-tauri/target/release/bundle/` (`dmg/
 Development helpers:
 
 - `cargo run --manifest-path apps/desktop/src-tauri/Cargo.toml --example list_apps` prints the running apps TabKeeper would record on this machine.
+- `cargo run --manifest-path apps/desktop/src-tauri/Cargo.toml --example list_documents` prints the documents "This computer" would record. On macOS, the terminal you run it from needs the Accessibility permission.
 - `node apps/desktop/scripts/render-tray-icons.mjs` re-renders the tray icons from their SVG source.
 - `TABKEEPER_DATA_DIR=/some/dir pnpm dev` keeps the app's database out of your real data directory.
 - `TABKEEPER_DATA_DIR=/tmp/tk cargo run --manifest-path apps/desktop/src-tauri/Cargo.toml --example headless_server` runs only the loopback server (no window) and prints the pairing code, which is handy when working on the extension.
@@ -176,21 +203,25 @@ Development helpers:
 - **Pin and note.** Pin a snapshot to keep it forever (pinned snapshots are never pruned) and add a note such as "before the trip". Deleting a snapshot can be undone for a few seconds.
 - **Pause.** Pause tracking from the app header, the tray or the extension popup. Every paired browser follows.
 - **Tray.** TabKeeper keeps running in the tray when you close its window, so it can notice a browser restart. On macOS and Windows, click the tray icon for a small panel (status, recent snapshots, pause, snapshot now); right-click for the menu. On Linux the tray icon has a menu only. The icon gets a dot when tabs are waiting to be brought back. Quit from the tray menu.
-- **Apps.** With "Record running apps" on (default), each snapshot also notes which apps were open. Under a snapshot and in the recovery sheet you can launch apps that aren't running now. That only starts the app; it does not reopen its documents or windows.
+- **Sources.** The sidebar lists every source: each browser, each editor window ("Visual Studio Code · api") and "This Mac" / "This PC". Click one to see only its history. Editor files and documents show as file cards with their folder; right-click to open one again or copy its path.
+- **Editors.** When an editor comes back with fewer files than it had, you get the same recovery sheet ("Visual Studio Code · api reopened with 2 files. You had 5. 3 are missing.") and "Bring them back" opens them in that editor window.
+- **Documents.** "This computer" treats a reboot like a browser restart: documents that were open before and aren't after show up in a recovery sheet, and "Bring them back" opens each in the app that had it. Only existing, non-program files are reopened, and never in a terminal or script runner.
+- **Apps.** With "Record running apps" on (default), each snapshot also notes which apps were open. Under a snapshot and in the recovery sheet you can launch apps that aren't running now. That only starts the app; its documents come back through "This computer".
 - **Shortcuts from anywhere.** Ctrl+Alt+K (⌘⌥K on macOS) opens TabKeeper with search; Ctrl+Alt+S (⌘⌥S) asks your browsers for a snapshot. Change or turn them off in Settings. They don't work under Wayland.
 - **Your data.** Settings → Your data: export everything to a JSON file, import an export (duplicates are skipped; recorded apps are not imported, so a file from someone else can never choose a program to run), or delete all data (asks you to type "delete").
 - **Live status.** The dot in the header pulses green as snapshots arrive, turns amber when a browser has been quiet for more than two heartbeats, and red when nothing is connected.
 
 ## Settings worth knowing about
 
-- **Retention.** Snapshots are kept for 30 days by default (up to 2000). Pinned snapshots and the latest pre-close snapshot per browser are always kept.
+- **Retention.** Snapshots are kept for 30 days by default (up to 2000). Under "Remember per source" each browser, editor and "This computer" can have its own period, from 1 day to a year; the preview shows what would be deleted before anything is. Pinned snapshots, the newest snapshot of each source and the last one before each restart are always kept.
+- **Record documents open in other apps.** On by default together with "Record running apps". On macOS it needs the Accessibility permission; Settings has the button that shows the system prompt. TabKeeper only reads which file each window shows, and you can revoke the permission any time in System Settings › Privacy & Security › Accessibility.
 - **Excluded domains.** Add sites you never want stored (banking, email, health). These URLs are dropped before they reach the database, along with their favicons and recently-closed entries. Excluding a site does not delete history already stored. One pattern per line:
   - `bank.com`: that domain and all its subdomains
   - `*.health.*`: a glob over the host name
   - `mail.example.com/u/*`: a glob over host and path
   - `re:token=`: a regular expression over the full URL
 - **Strip query strings.** Removes everything after `?` before saving. More private, but some restored pages won't load properly without their parameters.
-- **Record running apps.** Records which apps were open. Restoring an app launches it again. It does not bring back its documents or window layout.
+- **Record running apps.** Records which apps were open. Restoring an app launches it again; window layout isn't restored.
 - **Open at login.** Starts TabKeeper in the tray when you log in (off by default).
 - **Private windows.** Ignored by default. Turn on "Allow in private" for the extension in your browser and the matching setting in TabKeeper to include them. The extension and the app both filter them, so turning on only one of the two is not enough.
 - **Snapshot interval.** How often the extension sends a heartbeat snapshot even when nothing changed (default 60 seconds, minimum 30). Tab changes are always sent within about 2 seconds.
@@ -198,7 +229,8 @@ Development helpers:
 ## Privacy
 
 - Your history is stored only on your computer. TabKeeper makes no outbound network requests, has no analytics or crash reporting, and does not check for updates. `pnpm check:privacy` enforces this in every CI run (no HTTP client in the app's dependencies on any desktop OS, no network API in the UI, the extension limited to 127.0.0.1).
-- The extension talks to the app over `127.0.0.1` only, using a token created when you pair, and checks that it is really talking to the app it paired with before sending anything.
+- File names and paths you had open are history too, and get the same treatment as URLs: local only, never logged, covered by exclusion patterns and retention.
+- The extensions talk to the app over `127.0.0.1` only, using a token created when you pair, and checks that it is really talking to the app it paired with before sending anything.
 - See [`SECURITY.md`](SECURITY.md) for the threat model, the latest security review and how to report a vulnerability.
 - Browsing history is sensitive. Anyone with access to your user account can read the database, so consider using full-disk encryption.
 - "Delete all data" in Settings removes the database, its journal files and the favicon cache, and forgets paired browsers (they need to pair again).
@@ -248,6 +280,18 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 - [ ] Repeat, but turn the extension off in the browser's extensions page once the sheet appears, then click "Bring them back": the tabs open through the OS and the sheet says windows and groups were not restored.
 - [ ] Turn off notifications in Settings: a restart shows only the recovery sheet and banner in the app.
 
+**Editors (VS Code, Cursor, Windsurf, VSCodium)**
+- [ ] Install the `.vsix`, pair from the command palette. The status bar item disappears and the app shows "Visual Studio Code · <folder>" under Sources within a few seconds.
+- [ ] Open 5 files across two editor groups, wait 5 seconds, quit the editor. Start it again and close 3 of the restored files within a few seconds. The app shows "3 files didn't come back"; "Bring them back" opens them in that window.
+- [ ] Quit the editor, then "Bring them back" from the app: the files open through the editor's program.
+- [ ] Two windows on two folders show as two sources and don't affect each other.
+
+**This computer**
+- [ ] macOS: turn on "Record documents", click "Open the permission prompt", allow TabKeeper in System Settings. Open a PDF in Preview and a document in Pages: within a heartbeat they appear under "This Mac".
+- [ ] Reboot with them open, then close them right after login. The app shows "2 documents didn't come back"; "Bring them back" opens each in its app.
+- [ ] Windows/Linux: double-click a document to open it; it appears under "This PC" / "This computer".
+- [ ] Set "This Mac" to 1 day under "Remember per source": the preview shows only its older snapshots being deleted.
+
 **UI in the desktop app** (the screenshot pass runs in a browser, not in the Tauri window)
 - [ ] `pnpm dev` shows the timeline with real snapshots; fonts render as Inter/JetBrains Mono (no network needed).
 - [ ] Glass panels blur the gradient behind them in the system webview (WebKit on macOS/Linux, WebView2 on Windows).
@@ -277,6 +321,9 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 - Reopened tabs can't recover a page that requires a fresh login or that no longer exists.
 - Private/incognito windows are off by default and can't be tracked in browsers that don't allow extensions there.
 - App restore relaunches the app only.
+- Documents on Windows and Linux: only files passed to an app at launch are seen. On macOS, apps that don't expose their document to Accessibility (some cross-platform apps) are not seen.
+- Editor tabs: unsaved untitled buffers, terminals, settings and webviews are not recorded; pinned editors reopen unpinned. Without a built-in WebSocket (VS Code before 1.101) files reopen through the editor's program instead of the live channel.
+- JetBrains IDEs and other editors without the extension are not tracked beyond their documents (if any) under "This computer".
 - Safari support is not finished.
 - Arc reports itself as Chrome to extensions, so Arc history is labeled "Chrome".
 - Favicons in Firefox come from `tab.favIconUrl`; when that is a web address Firefox may fetch it (usually from its cache). Chromium browsers read their own favicon cache and fetch nothing.
@@ -288,8 +335,10 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 
 ```
 extension/            Browser extension (Chrome MV3 and Firefox), with Playwright e2e tests in e2e/
+editor-extension/     VS Code extension (also Cursor, Windsurf, VSCodium), with an e2e test in e2e/
 apps/desktop/         Tauri app: React UI in src/, Rust core in src-tauri/, screenshot pass in e2e/
 packages/shared/      Protocol JSON schema (source of truth), TS types, test fixtures
+packages/client/      Loopback transport and live channel shared by both extensions
 scripts/              check-privacy.mjs
 releases/             Built installers and extension zips per version, with checksums
 docs/                 Architecture, protocol, decisions, release checklist, screenshots
@@ -301,7 +350,7 @@ Architecture details are in [`docs/architecture.md`](docs/architecture.md), the 
 
 ## Tech
 
-Tauri 2, Rust, SQLite (FTS5 for search), React, TypeScript, Tailwind CSS, Framer Motion, WXT for the extension.
+Tauri 2, Rust, SQLite (FTS5 for search), React, TypeScript, Tailwind CSS, Framer Motion, WXT for the browser extension, esbuild for the editor extension.
 
 ## Contributing
 

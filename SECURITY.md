@@ -10,7 +10,7 @@ Supported versions: the latest release only.
 
 ## What TabKeeper protects, and from whom
 
-**Assets:** your tab history (URLs, titles, favicons), the apps you ran, and the ability to make TabKeeper open URLs or start programs on your machine.
+**Assets:** your tab history (URLs, titles, favicons), the files you had open in editors and other apps, the apps you ran, and the ability to make TabKeeper open URLs or files or start programs on your machine.
 
 **In scope:**
 
@@ -29,9 +29,11 @@ Supported versions: the latest release only.
 | Local process → server | Pairing code shown only in the app UI, single-use, 5-minute lifetime, replaced after 5 wrong tries, rate limited; only a SHA-256 of each token is stored | `server::pairing` tests, `server::tests` |
 | Local process → extension (port squatting) | After pairing, the extension only talks to a port that proves knowledge of a key it got at pairing (HMAC-SHA256 over a fresh nonce) | `transport.test.ts`, extension e2e "a program squatting on the port never gets the token or tabs" |
 | Stored or imported data → OS | The OS fallback opens only `http`/`https` URLs, never through a shell; recorded apps are never imported; Windows refuses network (UNC) program paths | `platform` and `db::transfer` tests |
+| Stored data → documents and editors | A document reopens only if it exists, is a regular file and isn't a program or script, and only in the app that had it, never a terminal, script runner or installer. Editor files open only through the editor's own program. Which app opens a document (`tab.app_id`) is set only by the app's own sampler: stripped from extension pushes, never exported or imported. | `core::documents` tests, `tests/sources_flow.rs`, `server::tests` |
+| Editor extension → server | Same pairing and token; an install may write only as itself or its own windows (`<install>-w…`); it can't claim the "This computer" source | `server::tests` (`sub_clients_are_only_the_installs_own_windows`, `editor_windows_write_as_sub_clients_and_cannot_forge_app_documents`) |
 | Stored or imported data → browser | The extension reopens only known-safe schemes (no `javascript:`, `data:`, `blob:`) | `reopen.test.ts` |
 | Data → UI | React escapes all text; links are only rendered for `http(s)` URLs; CSP `script-src 'self'`, `connect-src` IPC only | `scripts/check-privacy.mjs` |
-| App → network | No HTTP client in the build for any desktop OS, no network API in the UI, extension limited to 127.0.0.1, no updater, no telemetry | `scripts/check-privacy.mjs` (every CI run) |
+| App → network | No HTTP client in the build for any desktop OS, no network API in the UI, both extensions limited to 127.0.0.1, no updater, no telemetry | `scripts/check-privacy.mjs` (every CI run) |
 | Logs | No URLs, titles or domains at info level and above | `scripts/check-privacy.mjs`, extension e2e log check |
 | Files at rest | Data directory `0700`, database and export files `0600` (macOS, Linux); `%APPDATA%` ACLs on Windows | `core::paths` tests |
 
@@ -56,3 +58,5 @@ A review of the whole codebase before the first open-source release. All finding
 - **A paired extension is fully trusted** to report your tabs. A malicious extension that obtained a token could write fake history; it could not read anything back except settings and pause state.
 - **Firefox favicons** for `https` sites may still be fetched from the site when Firefox's cache misses (README, Known limitations).
 - The database is not encrypted; anything running as your user account can read it.
+- **macOS Accessibility permission** (only if you turn on document tracking and allow it). It lets TabKeeper read window attributes of other apps; TabKeeper reads only each window's document path and title, with a 250 ms timeout per app, and never sends input. The permission is broader than that use. You can revoke it in System Settings › Privacy & Security › Accessibility, and TabKeeper keeps working without documents.
+- **Document paths are history too.** File names can be sensitive. They get the same protection as URLs: stored locally, not logged, covered by exclusion patterns and per-source retention.

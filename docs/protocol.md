@@ -1,5 +1,7 @@
 # Extension-to-app protocol (v1)
 
+Used by the browser extension and the editor extension (VS Code and forks). The editor extension's additions (a `source`, per-window sub-clients) are optional fields, so v1 browser extensions are unaffected.
+
 The source of truth is [`packages/shared/schema/protocol.schema.json`](../packages/shared/schema/protocol.schema.json). This page explains it; if the two disagree, the schema wins and this page is a bug.
 
 ## Transport
@@ -13,10 +15,10 @@ The source of truth is [`packages/shared/schema/protocol.schema.json`](../packag
 | Check | Rejection |
 | --- | --- |
 | `Host` is `127.0.0.1:<port>` or `localhost:<port>` | 403 `forbidden_host` |
-| `Origin`, if present, is `chrome-extension://…` or `moz-extension://…`; if absent, the method is GET | 403 `forbidden_origin` |
+| `Origin`, if present, is `chrome-extension://…`, `moz-extension://…` or `vscode-extension://<publisher.name>`; if absent, the method is GET | 403 `forbidden_origin` |
 | Global rate limit (burst 60, 20/s) | 429 `rate_limited` |
 
-Why a missing `Origin` is allowed on GET: see decisions.md D3.
+Why a missing `Origin` is allowed on GET: see decisions.md D3. The editor extension runs in Node, whose `fetch` sends no Origin, so it sets one itself (D46).
 
 Errors always have the shape `{"error": "<code>", "detail": "..."}` (`ErrorResponse`).
 
@@ -33,6 +35,8 @@ With `?nonce=<32-128 lowercase hex chars>` the response also has `"proof"`: hex 
 Request `PairRequest`: `{"code":"K7MXQ4","clientId":"client-…","browser":"chrome","extensionVersion":"0.1.0"}`
 
 Response `PairResponse`: `{"token":"<64 hex chars>","serverKey":"<64 hex chars>"}`. The server key is the same for every paired extension and changes when all data is deleted.
+
+An editor adds `"source":{"kind":"editor","app":"vscode","name":"Visual Studio Code"}` (`app` is `[a-z0-9-]{1,32}`: `vscode`, `vscode-insiders`, `cursor`, `windsurf`, `vscodium`; `name` up to 120 characters). `kind:"apps"` is refused: that source is the app's own.
 
 The code is shown in the app, case-insensitive, single-use, valid for 5 minutes, and replaced after 5 wrong attempts. The app stores only SHA-256 of the token. Pairing again from the same `clientId` replaces its token.
 
@@ -56,7 +60,7 @@ Request `SnapshotPush`: a full snapshot of every normal window and its tabs, not
 
 | Field | Meaning |
 | --- | --- |
-| `clientId` | Per-install id. Must match the token's client, else 403. |
+| `clientId` | Per-install id. Must match the token's client, else 403. An editor window writes as `<token's client>-w<suffix>` (one history per workspace, decisions.md D45). |
 | `browserSessionId` | Random id kept in `storage.session`; a new one means the browser restarted. |
 | `trigger` | `startup` (first snapshot of a session), `change` (debounced tab event), `heartbeat` (alarm), `manual`. |
 | `capturedAt` | Capture time, ms since epoch. Stored as the snapshot time (clamped to now). |
@@ -65,6 +69,10 @@ Request `SnapshotPush`: a full snapshot of every normal window and its tabs, not
 | `tabs[].broken` | Extension's broken-tab detection (error page, blank after a real URL, …). |
 | `favicons` | Optional 32px images as data URLs, sent once per domain (again after a week, or after re-pairing). |
 | `recentlyClosed` | The browser's recently closed tabs, newest first. Omitted when unchanged; `[]` means empty. |
+| `source` | Optional, as in pairing. Editors send it; absent means a browser. `kind:"apps"` is refused. |
+| `tabs[].appId` | Only TabKeeper's own "This computer" snapshots use it. Stripped from anything an extension sends. |
+
+Editors send `browser:"unknown"`, one window, and one tab per file-backed editor (`file:`, `vscode-remote:`, `vscode-vfs:`, `vscode-notebook:`), with the editor column as `groupId`. `untitled:` buffers are left out: their text isn't stored, so they couldn't come back.
 
 Limits: body 8 MiB (413 `too_large`), 5000 tabs, 500 windows, URL 32 KiB, title 4 KiB, favicon data URL 64 KiB. Violations: 400 `bad_request`.
 
@@ -76,11 +84,11 @@ Response `SnapshotAck`: `{"snapshotId":42,"deduped":false,"paused":false}`. When
 
 Used by the app to ask the extension to reopen tabs (decisions.md D26). Message shapes: `WsClientMessage` and `WsServerMessage` in the schema.
 
-1. The extension connects (its `Origin` must be an extension origin) and sends `{"type":"auth","token":"<token>"}` as the first frame, within 5 seconds. Anything else closes the socket.
+1. The extension connects (its `Origin`, if any, must be an extension origin) and sends `{"type":"auth","token":"<token>"}` as the first frame, within 5 seconds. An editor window adds `"clientId":"<install>-w<suffix>"`, under the same rule as snapshots, and receives the reopen commands for that window. Anything else closes the socket.
 2. The app answers `{"type":"ready"}`, then sends `{"type":"ping"}` every 20 seconds; the extension replies `{"type":"pong"}`.
 3. To reopen tabs the app sends `{"type":"reopen","commandId":3,"newWindow":false,"tabs":[{"url":"…","pinned":true,"windowKey":0,"groupTitle":"Work","groupColor":"blue"}]}`. The extension opens them one at a time and replies `{"type":"result","commandId":3,"results":[{"url":"…","ok":true},{"url":"…","ok":false,"error":"…"}]}`, results in the same order as `tabs`.
 
-One live socket per extension install; a new connection replaces the old one.
+One live socket per client (install, or editor window); a new connection replaces the old one. The app may also send `{"type":"snapshotNow"}`, which asks for a snapshot right away.
 
 ## Changing the protocol
 

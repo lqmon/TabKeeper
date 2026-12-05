@@ -199,6 +199,43 @@ Found in the security review (SECURITY.md, M1): any local process could squat th
 
 Also from the review (H1, H2): the OS fallback opens only `http`/`https` URLs, import drops recorded apps (an app entry is a path "Launch" executes), Windows launch refuses UNC paths, and the extension reopens only known-safe schemes.
 
+## Sources beyond browsers (v0.2)
+
+### D43. One history model for browsers, editors and this computer
+
+Editors and documents are stored as snapshots like browser tabs, with `snapshot.source_kind` (`browser`, `editor`, `apps`), a display name and an app id (migration `004_sources.sql`). That way the timeline, search, compare, settle detection, recovery and one-click reopen all work for them without a second code path. A source's "tabs" are files: `file:` (or `vscode-remote:` …) URLs with the file name as title.
+
+### D44. VS Code and its forks through an extension, not by reading their state files
+
+VS Code keeps open editors in a SQLite `state.vscdb` whose layout is internal and changes between versions; reading it would break silently and needs no consent. A small extension (`editor-extension/`) uses the stable `window.tabGroups` API instead, works the same in Cursor, Windsurf and VSCodium, and can reopen files in the running editor. It pairs like the browser extension and reuses its transport (`packages/client`).
+
+### D45. Editor windows are sub-clients of one install
+
+A token belongs to an install (`vscode-…`). Each window writes as `<install>-w<hash of its workspace>`, so each project keeps its own history and recovery across restarts, and two windows never overwrite each other. The server accepts a write when the client id equals the token's client or is that client plus `-w` and a suffix (`server::may_write_as`); nothing else, so one install can't write as another. The live channel authenticates the same way, with an optional `clientId`.
+
+### D46. Node sends the extension Origin explicitly
+
+The extension host's `fetch` sends no `Origin`, and the server only accepts writes that carry an extension origin (D3). The editor extension sets `Origin: vscode-extension://<publisher.name>`, which the server now accepts. As before, the Origin check is against web pages, not local programs; the token is what authenticates.
+
+### D47. "This computer" is sampled by the app itself
+
+Documents open in other apps are read by TabKeeper (client `local-apps`, never received over the network), every heartbeat, with the boot id as the session so a reboot reads as a restart and triggers recovery. Only this source may carry `tab.app_id` (the app to reopen a document in); the server strips it from extension pushes and it is never exported or imported (same reason as D42).
+
+- macOS: the Accessibility API (`AXWindows` → `AXDocument`), the same signal as a window's title-bar file icon. It needs the one-time Accessibility permission. Alternatives were considered: `proc_pidinfo`/`lsof` (apps rarely keep documents open, so the list is mostly caches), Spotlight and recent-items lists (recent, not open; often need Full Disk Access) and window titles (need Screen Recording and give no path). Accessibility is the least privilege that answers "which file is open now". Raw FFI to ApplicationServices, no new crate; calls time out after 250 ms per app.
+- Windows and Linux: files passed on each app's command line, through `sysinfo`, which is already a dependency. This misses files opened from inside an app. The UI says so.
+
+### D48. Reopening a document is checked like a launch
+
+A document reopens only if the path exists, is a regular file, and has no program or script extension. The opener must not be a terminal, script runner or installer (`core::documents`), and the app is located by bundle id or executable as recorded in the same snapshot. Commands are run without a shell (`open -b`, the exe, `gtk-launch`). Editor files whose extension isn't connected open through the editor's own program (`code`, `cursor`, …), never through the OS default handler (H1 still holds: the OS fallback opens only web pages).
+
+### D49. Retention per source
+
+`Settings.retention_by_source` maps a client id to days (1–3650, at most 200 entries); everything else uses `retention_days`. An editor install's setting covers all its windows (prefix rule in `core::prune::Retention::days_for`). The protections are unchanged: pinned snapshots, each source's newest snapshot and the last one before a restart are always kept.
+
+### D50. Shared client package
+
+`packages/client` holds the loopback transport, the hello proof and the live channel, moved out of the browser extension so the editor extension uses the same code. It has no dependencies beyond `@tabkeeper/shared`. The privacy check (`scripts/check-privacy.mjs`) covers it and the editor extension: network calls only in the listed files, loopback URLs only.
+
 ## Platform
 
 ### D16. Linux tray is a menu, not a popover
@@ -237,6 +274,9 @@ Tauri's `app_data_dir` is based on the bundle identifier (`dev.tabkeeper.app`). 
 | `@playwright/test` | extension dev | End-to-end test: built extension in Chromium against the headless server. Also needed for the Phase 4 screenshot pass. |
 | `wxt` | extension | Spec asks for a WXT project. |
 | `vitest`, `typescript`, `eslint` (+ `typescript-eslint`) | TS dev | Tests, type-check, lint. |
+| `@types/vscode` | editor extension dev | Types for the VS Code API (D44). |
+| `esbuild` | editor extension dev | Bundles the extension and `packages/client` into one file, as VS Code expects. |
+| `@vscode/vsce` | editor extension dev | Packages the `.vsix`. Build-time only; nothing from it ships. |
 
 ## Versions
 

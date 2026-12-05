@@ -1,12 +1,17 @@
 # Architecture
 
-TabKeeper has three parts in one pnpm workspace:
+TabKeeper is one pnpm workspace:
 
 ```
-extension/            Browser extension (WXT, Manifest V3, Chrome and Firefox builds). The only part that reads tabs.
-apps/desktop/         Tauri 2 app: Rust core in src-tauri/, React UI in src/.
+extension/            Browser extension (WXT, Manifest V3, Chrome and Firefox builds). Reads browser tabs.
+editor-extension/     VS Code extension (also Cursor, Windsurf, VSCodium). Reads editor tabs.
+apps/desktop/         Tauri 2 app: Rust core in src-tauri/, React UI in src/. Also samples documents
+                      open in other apps ("This computer").
 packages/shared/      The extension-to-app protocol: JSON schema (source of truth), TS types, fixtures.
+packages/client/      Loopback transport, hello proof and live channel, shared by both extensions.
 ```
+
+Each of these is a *source*: a browser install, an editor window, or this computer. Sources share one history model (decisions.md D43), so the timeline, search, compare, recovery and one-click reopen work the same for all of them.
 
 ```
   Browser                              127.0.0.1:47653-47663              Desktop app
@@ -33,6 +38,17 @@ Why this shape: reading tabs is the one thing that differs badly between operati
 
 Everything that must survive the MV3 service worker being killed is in `storage.*`; the only in-memory state is the debounce timer.
 
+## Editor extension
+
+- `src/model.ts` turns `window.tabGroups` into a snapshot: one tab per file-backed editor, the editor column as the group. Untitled buffers, terminals and webviews are left out.
+- Each window writes as a sub-client `<install>-w<hash of its workspace>`, so reopening a folder continues its history (D45). The session is `vscode.env.sessionId`, so restarting the editor is a new session and triggers recovery.
+- `src/tracker.ts` sends on change (1.5 s debounce), every 60 s and twice after startup. If the app is away it keeps only the latest state and marks the next send `buffered`.
+- The token and the app's key live in VS Code secret storage (the OS keychain). Reopen commands arrive over the live channel when the host has a built-in WebSocket (VS Code 1.101+); without one, the app opens the files through the editor's own program.
+
+## This computer
+
+`server/local.rs` samples `platform.open_documents()` every heartbeat as client `local-apps`, with the boot id as the session (D47). macOS reads each regular app's windows through the Accessibility API (`platform/macos_ax.rs`); Windows and Linux use the files on each app's command line. Restores go through `core::documents` checks (D48) and open each document in the app that had it.
+
 ## Desktop core (Rust)
 
 | Module | Responsibility |
@@ -40,12 +56,12 @@ Everything that must survive the MV3 service worker being killed is in `storage.
 | `protocol.rs` | serde types mirroring the JSON schema; tested against the shared fixtures. |
 | `server/` | Loopback HTTP + WebSocket (`axum`): Host/Origin checks, pairing, token auth, rate limits, body caps. `recovery.rs` (settle tracking), `restore.rs` (reopen via extension or OS), `ws.rs` (live channel). |
 | `db/` | SQLite with versioned migrations (`sql/`), snapshot ingest with dedupe, history reads and FTS5 search, recovery records, apps, retention, export/import/wipe. |
-| `core/` | Pure logic: URL normalization, content hashing, exclusion patterns and ingest policy, retention planner, recovery comparison, settle detection, running-app dedupe, `.desktop` parsing. |
-| `platform/` | `Platform` trait with macOS, Windows and Linux implementations: open URLs in a browser, list running apps, launch an app. Nothing goes through a shell. |
+| `core/` | Pure logic: URL normalization, content hashing, exclusion patterns and ingest policy, retention planner (per source), recovery comparison, settle detection, running-app dedupe, `.desktop` parsing, document and editor reopen checks. |
+| `platform/` | `Platform` trait with macOS, Windows and Linux implementations: open URLs in a browser, list running apps, launch an app, list open documents, open documents in an app or files in an editor, boot id. Nothing goes through a shell. |
 | `shell.rs` | Tauri-only glue: tray icon, menu and popover window, close-to-tray, global shortcuts, launch at login. |
 | `commands.rs` | Tauri commands the UI calls. Thin wrappers over the modules above. |
 
-`core`, `db`, `protocol`, `server` and `platform` do not depend on Tauri, so they are tested with an in-memory database and real sockets (`tests/recovery_flow.rs`), and `examples/headless_server.rs` runs the server without a GUI for the extension's end-to-end tests.
+`core`, `db`, `protocol`, `server` and `platform` do not depend on Tauri, so they are tested with an in-memory database and real sockets (`tests/recovery_flow.rs`, `tests/sources_flow.rs`), and `examples/headless_server.rs` runs the server without a GUI for the extension's end-to-end tests.
 
 ### Snapshot flow
 
@@ -58,11 +74,11 @@ Everything that must survive the MV3 service worker being killed is in `storage.
 
 1. A snapshot from a new browser session starts a settle tracker. Two identical snapshots in a row, or 20 s, settle it.
 2. `db::recovery::evaluate` compares the pre-close baseline with the newest snapshot (`core::recovery::compare`, a multiset comparison on normalized URLs, exact URLs paired first). Missing or broken tabs create a recovery; a native notification and the in-app sheet follow. Nothing reopens on its own.
-3. "Bring them back" sends a reopen command over the extension's live channel; with no channel it asks the OS to open the URLs in that browser. Every tab's outcome is logged in `restore_event`. The comparison is recomputed live, so reopened tabs drop out and the recovery resolves itself.
+3. "Bring them back" sends a reopen command over the extension's live channel; with no channel it asks the OS to open the URLs in that browser (web pages only), an editor's files through that editor's program, and this computer's documents in the app that had them. Every tab's outcome is logged in `restore_event`. The comparison is recomputed live, so reopened tabs drop out and the recovery resolves itself.
 
 ### Storage
 
-SQLite in the user's data directory (mode 0700, files 0600), WAL mode, `auto_vacuum = INCREMENTAL`. Tables: `snapshot`, `tab` (with FTS5 `tab_fts`), `favicon`, `app_entry`, `restore_event`, `recovery`, `dismissed_missing`, `recently_closed`, `client` (paired installs, token hashes only), `kv` (settings JSON). Timestamps are ms since the Unix epoch, UTC. Retention runs at launch and daily and always keeps pinned snapshots, the latest pre-close snapshot and the latest snapshot per install.
+SQLite in the user's data directory (mode 0700, files 0600), WAL mode, `auto_vacuum = INCREMENTAL`. Tables: `snapshot`, `tab` (with FTS5 `tab_fts`), `favicon`, `app_entry`, `restore_event`, `recovery`, `dismissed_missing`, `recently_closed`, `client` (paired installs, token hashes only), `kv` (settings JSON). Timestamps are ms since the Unix epoch, UTC. Retention (a default plus optional days per source) runs at launch and daily and always keeps pinned snapshots, the latest pre-close snapshot and the latest snapshot per install.
 
 ## UI (React)
 
@@ -80,6 +96,6 @@ Every data call goes through `Backend`, so the same components run in the Tauri 
 
 ## Privacy guarantees and how they are checked
 
-- No outbound network requests: `scripts/check-privacy.mjs` (part of `pnpm lint`) fails on any HTTP client crate in the desktop dependency tree for every desktop target, outbound sockets or non-loopback binds in Rust, any network API in the UI, non-loopback URLs or host permissions in the extension, and a CSP that allows more than IPC.
+- No outbound network requests: `scripts/check-privacy.mjs` (part of `pnpm lint`) fails on any HTTP client crate in the desktop dependency tree for every desktop target, outbound sockets or non-loopback binds in Rust, any network API in the UI, network calls outside the listed files or non-loopback URLs in either extension or `packages/client`, host permissions beyond 127.0.0.1, and a CSP that allows more than IPC.
 - No URLs or titles in logs: the same script rejects URL, title and domain fields in info/warn/error logs, and an end-to-end test checks the real server output.
 - Loopback only, token-authenticated, origin-checked: `server::tests` and `tests/recovery_flow.rs`.
