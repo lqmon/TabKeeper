@@ -1,6 +1,6 @@
 {
   "name": "@tabkeeper/client",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Talking to the TabKeeper app over loopback: discovery, pairing proof, snapshots, live channel. Shared by the browser and editor extensions.",

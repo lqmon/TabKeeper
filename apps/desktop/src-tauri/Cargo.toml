@@ -1,6 +1,6 @@
 [package]
 name = "tabkeeper"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local history of open browser tabs and apps, with crash recovery"
 edition = "2021"
 license = "MIT"
