@@ -10,6 +10,8 @@
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+mod macos_ax;
 #[cfg(windows)]
 mod windows;
 
@@ -20,6 +22,39 @@ use url::Url;
 use crate::protocol::Browser;
 
 pub use crate::core::apps::RunningApp;
+pub use crate::core::documents::OpenDocument;
+use crate::core::documents::{is_allowed_opener, is_safe_document_path, is_safe_editor_path};
+
+/// Whether TabKeeper can see which documents other apps have open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DocumentsAccess {
+    /// Works now.
+    Granted,
+    /// macOS: needs the Accessibility permission.
+    NeedsPermission,
+    /// Windows/Linux: only files given to apps when they started are visible.
+    Limited,
+}
+
+/// Checks shared by every OS before handing paths to an app. Returns the paths that pass.
+pub fn vet_documents(app: &RunningApp, paths: &[String]) -> Result<Vec<String>, String> {
+    if !is_allowed_opener(app) {
+        return Err(format!(
+            "{} is not used to reopen documents, for safety.",
+            app.display_name
+        ));
+    }
+    let ok: Vec<String> = paths.iter().filter(|p| is_safe_document_path(p)).cloned().collect();
+    if ok.is_empty() {
+        return Err("The file is missing, or is a kind TabKeeper doesn't reopen.".into());
+    }
+    Ok(ok)
+}
+
+pub fn vet_editor_paths(paths: &[String]) -> Vec<String> {
+    paths.iter().filter(|p| is_safe_editor_path(p)).cloned().collect()
+}
 
 pub trait Platform: Send + Sync {
     /// Opens `urls` in `browser` (or the default browser when it cannot be found).
@@ -33,6 +68,33 @@ pub trait Platform: Send + Sync {
     /// Starts the app again. Only the app: its documents and windows are not restored.
     fn launch_app(&self, _app: &RunningApp) -> Result<(), String> {
         Err("launching apps is not supported on this OS".into())
+    }
+
+    /// Documents other apps have open now (best effort; see `documents_access`).
+    fn open_documents(&self) -> Vec<OpenDocument> {
+        vec![]
+    }
+
+    fn documents_access(&self) -> DocumentsAccess {
+        DocumentsAccess::Limited
+    }
+
+    /// macOS: shows the system prompt for the Accessibility permission. Elsewhere a no-op.
+    fn request_documents_access(&self) {}
+
+    /// Opens files in the given app. Callers pass paths already checked with `vet_documents`.
+    fn open_documents_in(&self, _app: &RunningApp, _paths: &[String]) -> Result<(), String> {
+        Err("reopening documents is not supported on this OS".into())
+    }
+
+    /// Opens files or folders in an editor (VS Code and forks) when its extension isn't connected.
+    fn open_in_editor(&self, _editor_app: &str, _paths: &[String]) -> Result<(), String> {
+        Err("opening files in an editor is not supported on this OS".into())
+    }
+
+    /// Identifies this boot of the machine, so a reboot reads as a new session.
+    fn boot_id(&self) -> Option<String> {
+        None
     }
 }
 

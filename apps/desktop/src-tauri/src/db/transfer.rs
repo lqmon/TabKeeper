@@ -61,6 +61,8 @@ pub struct ExportSnapshot {
     pub source_kind: String,
     #[serde(default)]
     pub source_name: Option<String>,
+    #[serde(default)]
+    pub source_app: Option<String>,
     pub tabs: Vec<ExportTab>,
     #[serde(default)]
     pub apps: Vec<RunningApp>,
@@ -146,6 +148,7 @@ pub fn export(conn: &Connection) -> DbResult<Export> {
             note: s.note,
             source_kind: s.source_kind,
             source_name: s.source_name,
+            source_app: s.source_app,
             tabs,
             apps: apps::apps_of(conn, id)?.into_iter().map(|e| e.app).collect(),
         });
@@ -237,8 +240,8 @@ pub fn import(conn: &mut Connection, json: &str) -> Result<ImportReport, ImportE
         };
         tx.execute(
             "INSERT INTO snapshot(created_at, last_seen_at, source, browser, client_id, browser_session_id, trigger, tab_count,
-                                  window_count, content_hash, is_pinned, is_closing, note, source_kind, source_name)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                                  window_count, content_hash, is_pinned, is_closing, note, source_kind, source_name, source_app)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
             params![
                 s.created_at,
                 s.last_seen_at.max(s.created_at),
@@ -255,6 +258,7 @@ pub fn import(conn: &mut Connection, json: &str) -> Result<ImportReport, ImportE
                 s.note,
                 pick(&s.source_kind, &["browser", "editor", "apps"], "browser"),
                 s.source_name.as_deref().map(|n| n.chars().take(120).collect::<String>()),
+                s.source_app.as_deref().filter(|a| a.len() <= 32 && a.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')),
             ],
         )?;
         let sid = tx.last_insert_rowid();

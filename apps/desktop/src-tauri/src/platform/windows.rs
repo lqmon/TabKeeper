@@ -66,18 +66,9 @@ unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
     TRUE
 }
 
-impl Platform for Windows {
-    fn open_urls(&self, browser: Browser, urls: &[String]) -> Result<(), String> {
-        if let Some(exe) = candidates(browser).into_iter().find(|p| p.is_file()) {
-            return spawn(&exe.to_string_lossy(), urls);
-        }
-        for u in urls {
-            spawn("rundll32", &["url.dll,FileProtocolHandler".to_string(), u.clone()])?;
-        }
-        Ok(())
-    }
-
-    fn running_apps(&self) -> Vec<RunningApp> {
+impl Windows {
+    /// User-facing apps (a visible, unowned, titled top-level window) with their launch arguments.
+    fn apps_with_args(&self) -> Vec<(RunningApp, Vec<String>)> {
         let mut pids: HashSet<u32> = HashSet::new();
         let fg_pid = unsafe {
             EnumWindows(Some(collect), &mut pids as *mut _ as LPARAM);
@@ -111,14 +102,86 @@ impl Platform for Windows {
             {
                 continue;
             }
-            out.push(RunningApp {
-                exe_path: exe.to_string_lossy().to_string(),
-                display_name: name,
-                app_id: None,
-                foreground: pid == fg_pid,
-            });
+            let args = p.cmd().iter().map(|a| a.to_string_lossy().to_string()).collect();
+            out.push((
+                RunningApp {
+                    exe_path: exe.to_string_lossy().to_string(),
+                    display_name: name,
+                    app_id: None,
+                    foreground: pid == fg_pid,
+                },
+                args,
+            ));
         }
-        dedupe(out)
+        out
+    }
+}
+
+impl Platform for Windows {
+    fn open_urls(&self, browser: Browser, urls: &[String]) -> Result<(), String> {
+        if let Some(exe) = candidates(browser).into_iter().find(|p| p.is_file()) {
+            return spawn(&exe.to_string_lossy(), urls);
+        }
+        for u in urls {
+            spawn("rundll32", &["url.dll,FileProtocolHandler".to_string(), u.clone()])?;
+        }
+        Ok(())
+    }
+
+    fn running_apps(&self) -> Vec<RunningApp> {
+        dedupe(self.apps_with_args().into_iter().map(|(app, _)| app).collect())
+    }
+
+    fn open_documents(&self) -> Vec<crate::core::documents::OpenDocument> {
+        let mut out = vec![];
+        for (app, args) in self.apps_with_args() {
+            for path in crate::core::documents::files_from_args(&args) {
+                out.push(crate::core::documents::OpenDocument {
+                    app: app.clone(),
+                    path,
+                    title: None,
+                });
+            }
+        }
+        out
+    }
+
+    fn open_documents_in(&self, app: &RunningApp, paths: &[String]) -> Result<(), String> {
+        let paths = super::vet_documents(app, paths)?;
+        let exe = std::path::Path::new(&app.exe_path);
+        let unc = app.exe_path.starts_with("\\\\") || app.exe_path.starts_with("//");
+        if unc
+            || !exe.is_absolute()
+            || !exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))
+            || !exe.is_file()
+        {
+            return Err(format!("{} can't be found any more", app.display_name));
+        }
+        spawn(&app.exe_path, &paths)
+    }
+
+    fn open_in_editor(&self, editor_app: &str, paths: &[String]) -> Result<(), String> {
+        let ed = crate::core::documents::editor(editor_app).ok_or("unknown editor")?;
+        let paths = super::vet_editor_paths(paths);
+        if paths.is_empty() {
+            return Err("The files are no longer there.".into());
+        }
+        let roots: Vec<PathBuf> = ["LOCALAPPDATA", "ProgramFiles"]
+            .iter()
+            .filter_map(|k| std::env::var_os(k).map(PathBuf::from))
+            .collect();
+        let exe = roots
+            .iter()
+            .flat_map(|r| ed.windows_exe.iter().map(move |p| r.join(p)))
+            .find(|p| p.is_file());
+        match exe {
+            Some(exe) => spawn(&exe.to_string_lossy(), &paths),
+            None => Err(format!("{} is not installed where TabKeeper looks for it", ed.name)),
+        }
+    }
+
+    fn boot_id(&self) -> Option<String> {
+        System::boot_time().ok().map(|t| format!("boot-{t}"))
     }
 
     fn launch_app(&self, app: &RunningApp) -> Result<(), String> {

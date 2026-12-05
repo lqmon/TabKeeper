@@ -46,6 +46,8 @@ pub struct SnapshotRow {
     pub source_kind: String,
     /// Display name for non-browser sources, e.g. "Visual Studio Code · TabKeeper" or "This Mac".
     pub source_name: Option<String>,
+    /// Short app id of the source, e.g. "vscode", "cursor" or "local".
+    pub source_app: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -215,8 +217,8 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
     };
     tx.execute(
         "INSERT INTO snapshot(created_at, last_seen_at, source, browser, client_id, browser_session_id, trigger,
-                              tab_count, window_count, content_hash, is_closing, source_kind, source_name)
-         VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                              tab_count, window_count, content_hash, is_closing, source_kind, source_name, source_app)
+         VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             created_at,
             source,
@@ -230,6 +232,7 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
             push.closing,
             push.source.as_ref().map(|s| s.kind.as_str()).unwrap_or("browser"),
             push.source.as_ref().map(|s| s.name.as_str()),
+            push.source.as_ref().map(|s| s.app.as_str()),
         ],
     )?;
     let snapshot_id = tx.last_insert_rowid();
@@ -357,11 +360,12 @@ fn row_to_snapshot(r: &rusqlite::Row) -> rusqlite::Result<SnapshotRow> {
         note: r.get(14)?,
         source_kind: r.get(15)?,
         source_name: r.get(16)?,
+        source_app: r.get(17)?,
     })
 }
 
 const SNAPSHOT_COLS: &str = "id, created_at, last_seen_at, source, browser, client_id, browser_session_id, trigger, \
-     tab_count, window_count, content_hash, is_pinned, is_pre_close, is_closing, note, source_kind, source_name";
+     tab_count, window_count, content_hash, is_pinned, is_pre_close, is_closing, note, source_kind, source_name, source_app";
 
 pub fn get(conn: &Connection, id: i64) -> DbResult<Option<SnapshotRow>> {
     Ok(conn

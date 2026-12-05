@@ -81,18 +81,9 @@ fn desktop_entries() -> HashMap<String, DesktopEntry> {
     by_exec
 }
 
-impl Platform for Linux {
-    fn open_urls(&self, browser: Browser, urls: &[String]) -> Result<(), String> {
-        if let Some(bin) = binaries(browser).iter().find(|b| on_path(b)) {
-            return spawn(bin, urls);
-        }
-        for u in urls {
-            spawn("xdg-open", std::slice::from_ref(u))?;
-        }
-        Ok(())
-    }
-
-    fn running_apps(&self) -> Vec<RunningApp> {
+impl Linux {
+    /// Processes that match an installed `.desktop` entry, with their launch arguments.
+    fn apps_with_args(&self) -> Vec<(RunningApp, Vec<String>)> {
         let entries = desktop_entries();
         let own = std::process::id();
         let mut guard = self.sys.lock().unwrap();
@@ -115,14 +106,85 @@ impl Platform for Linux {
             else {
                 continue;
             };
-            out.push(RunningApp {
-                exe_path: p.exe().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(),
-                display_name: e.name.clone(),
-                app_id: Some(e.id.clone()),
-                foreground: false,
-            });
+            let args = p.cmd().iter().map(|a| a.to_string_lossy().to_string()).collect();
+            out.push((
+                RunningApp {
+                    exe_path: p.exe().map(|e| e.to_string_lossy().to_string()).unwrap_or_default(),
+                    display_name: e.name.clone(),
+                    app_id: Some(e.id.clone()),
+                    foreground: false,
+                },
+                args,
+            ));
         }
-        dedupe(out)
+        out
+    }
+}
+
+impl Platform for Linux {
+    fn open_urls(&self, browser: Browser, urls: &[String]) -> Result<(), String> {
+        if let Some(bin) = binaries(browser).iter().find(|b| on_path(b)) {
+            return spawn(bin, urls);
+        }
+        for u in urls {
+            spawn("xdg-open", std::slice::from_ref(u))?;
+        }
+        Ok(())
+    }
+
+    fn running_apps(&self) -> Vec<RunningApp> {
+        dedupe(self.apps_with_args().into_iter().map(|(app, _)| app).collect())
+    }
+
+    fn open_documents(&self) -> Vec<crate::core::documents::OpenDocument> {
+        let mut out = vec![];
+        for (app, args) in self.apps_with_args() {
+            for path in crate::core::documents::files_from_args(&args) {
+                if !out
+                    .iter()
+                    .any(|d: &crate::core::documents::OpenDocument| d.path == path && d.app.key() == app.key())
+                {
+                    out.push(crate::core::documents::OpenDocument {
+                        app: app.clone(),
+                        path,
+                        title: None,
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    fn open_documents_in(&self, app: &RunningApp, paths: &[String]) -> Result<(), String> {
+        let paths = super::vet_documents(app, paths)?;
+        if let Some(id) = app.app_id.as_deref().filter(|id| is_safe_id(id)) {
+            if on_path("gtk-launch") {
+                let mut args = vec![id.trim_end_matches(".desktop").to_string()];
+                args.extend(paths);
+                return spawn("gtk-launch", &args);
+            }
+        }
+        let exe = std::path::Path::new(&app.exe_path);
+        if exe.is_absolute() && exe.is_file() {
+            return spawn(&app.exe_path, &paths);
+        }
+        Err(format!("{} can't be found any more", app.display_name))
+    }
+
+    fn open_in_editor(&self, editor_app: &str, paths: &[String]) -> Result<(), String> {
+        let ed = crate::core::documents::editor(editor_app).ok_or("unknown editor")?;
+        let paths = super::vet_editor_paths(paths);
+        if paths.is_empty() {
+            return Err("The files are no longer there.".into());
+        }
+        match ed.linux_bin.iter().find(|b| on_path(b)) {
+            Some(bin) => spawn(bin, &paths),
+            None => Err(format!("{} is not on the PATH", ed.name)),
+        }
+    }
+
+    fn boot_id(&self) -> Option<String> {
+        System::boot_time().ok().map(|t| format!("boot-{t}"))
     }
 
     fn launch_app(&self, app: &RunningApp) -> Result<(), String> {

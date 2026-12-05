@@ -5,6 +5,7 @@
 //! then check the token. Bodies are read with an explicit cap so oversized requests get a
 //! protocol-shaped 413 instead of a plain-text one.
 
+pub mod local;
 pub mod pairing;
 pub mod ratelimit;
 pub mod recovery;
@@ -66,6 +67,9 @@ pub enum ServerEvent {
         recovery_id: i64,
         client_id: String,
         browser: String,
+        /// "browser", "editor" or "apps", and the source's display name if it sent one.
+        source_kind: String,
+        source_name: Option<String>,
         tabs_before: i64,
         tabs_now: i64,
         missing: usize,
@@ -422,6 +426,8 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
     }
 
     let session_id = push.browser_session_id.clone();
+    // The writer may be an editor window (`<install>-w<id>`): sessions and recovery are per writer.
+    let writer = push.client_id.clone();
     let db = st.db.clone();
     let apps_st = st.clone();
     let (ack, event, hash) = tokio::task::spawn_blocking(move || -> Result<_, ApiError> {
@@ -459,7 +465,7 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
         }
         let event = ServerEvent::SnapshotStored {
             snapshot_id: o.snapshot_id,
-            client_id,
+            client_id: writer,
             deduped: o.deduped,
             new_session: o.new_session,
             tab_count: push.tabs.len(),

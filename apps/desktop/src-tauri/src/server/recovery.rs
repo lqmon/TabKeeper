@@ -78,6 +78,8 @@ pub fn announce(st: &ServerState, v: &RecoveryView) {
         recovery_id: v.recovery.id,
         client_id: v.recovery.client_id.clone(),
         browser: v.recovery.browser.clone(),
+        source_kind: v.baseline.source_kind.clone(),
+        source_name: v.baseline.source_name.clone(),
         tabs_before: v.baseline.tab_count,
         tabs_now: v.current.tab_count,
         missing: v.missing.len(),
@@ -86,16 +88,37 @@ pub fn announce(st: &ServerState, v: &RecoveryView) {
 }
 
 /// "Chrome reopened with 3 tabs. You had 7. 4 are missing." Used by the notification and banner.
+/// Editors: "Visual Studio Code · api reopened with 2 files." This computer: "This Mac restarted
+/// with 1 document open." Same wording as `recoveryMessage` in the UI.
 pub fn message(browser: &str, before: i64, now: i64, missing: usize, suspect: usize) -> String {
-    let name = browser_name(browser);
-    let tabs = |n: i64| {
+    message_for("browser", browser, None, before, now, missing, suspect)
+}
+
+pub fn message_for(
+    kind: &str,
+    browser: &str,
+    source_name: Option<&str>,
+    before: i64,
+    now: i64,
+    missing: usize,
+    suspect: usize,
+) -> String {
+    let (noun, verb, tail) = match kind {
+        "editor" => ("file", "reopened with", ""),
+        "apps" => ("document", "restarted with", " open"),
+        _ => ("tab", "reopened with", ""),
+    };
+    let name = source_name
+        .map(str::to_string)
+        .unwrap_or_else(|| browser_name(browser).to_string());
+    let count = |n: i64| {
         if n == 1 {
-            "1 tab".to_string()
+            format!("1 {noun}")
         } else {
-            format!("{n} tabs")
+            format!("{n} {noun}s")
         }
     };
-    let mut out = format!("{name} reopened with {}. You had {before}.", tabs(now));
+    let mut out = format!("{name} {verb} {}{tail}. You had {before}.", count(now));
     if missing > 0 {
         out.push_str(&format!(
             " {missing} {} missing.",
@@ -141,6 +164,18 @@ mod tests {
         assert_eq!(
             message("unknown", 5, 0, 5, 0),
             "Your browser reopened with 0 tabs. You had 5. 5 are missing."
+        );
+    }
+
+    #[test]
+    fn messages_name_editors_and_this_computer() {
+        assert_eq!(
+            message_for("editor", "unknown", Some("Visual Studio Code · api"), 4, 2, 2, 0),
+            "Visual Studio Code · api reopened with 2 files. You had 4. 2 are missing."
+        );
+        assert_eq!(
+            message_for("apps", "unknown", Some("This Mac"), 4, 1, 3, 0),
+            "This Mac restarted with 1 document open. You had 4. 3 are missing."
         );
     }
 }

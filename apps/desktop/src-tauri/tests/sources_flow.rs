@@ -1,0 +1,256 @@
+//! Sources beyond browsers, end to end: documents open in other apps ("This computer") come back
+//! after a reboot and reopen in the app that had them; an editor's files reopen in the editor
+//! itself when its extension isn't connected.
+
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::{json, Value};
+use tabkeeper_lib::core::apps::RunningApp;
+use tabkeeper_lib::core::documents::{path_to_file_url, OpenDocument};
+use tabkeeper_lib::db::Db;
+use tabkeeper_lib::platform::Platform;
+use tabkeeper_lib::protocol::Browser;
+use tabkeeper_lib::server::restore::{restore, RestoreRequest};
+use tabkeeper_lib::server::{self, local, ServerEvent, ServerState};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpListener, TcpStream};
+
+#[derive(Default)]
+struct Machine {
+    docs: Vec<OpenDocument>,
+    boot: String,
+    /// (app key or editor id, paths) for every reopen request.
+    opened: Vec<(String, Vec<String>)>,
+}
+
+#[derive(Default, Clone)]
+struct FakePlatform(Arc<Mutex<Machine>>);
+impl Platform for FakePlatform {
+    fn open_urls(&self, _: Browser, _: &[String]) -> Result<(), String> {
+        Ok(())
+    }
+    fn open_documents(&self) -> Vec<OpenDocument> {
+        self.0.lock().unwrap().docs.clone()
+    }
+    fn boot_id(&self) -> Option<String> {
+        Some(self.0.lock().unwrap().boot.clone())
+    }
+    fn open_documents_in(&self, app: &RunningApp, paths: &[String]) -> Result<(), String> {
+        self.0.lock().unwrap().opened.push((app.key(), paths.to_vec()));
+        Ok(())
+    }
+    fn open_in_editor(&self, editor: &str, paths: &[String]) -> Result<(), String> {
+        self.0.lock().unwrap().opened.push((editor.to_string(), paths.to_vec()));
+        Ok(())
+    }
+}
+
+fn app(name: &str, id: &str) -> RunningApp {
+    RunningApp {
+        exe_path: format!("/Applications/{name}.app"),
+        display_name: name.into(),
+        app_id: Some(id.into()),
+        foreground: false,
+    }
+}
+
+async fn start() -> (Arc<ServerState>, SocketAddr, FakePlatform) {
+    let fake = FakePlatform::default();
+    let db = Arc::new(Mutex::new(Db::open_in_memory().unwrap()));
+    let st = ServerState::with(db, Box::new(fake.clone()), Duration::from_millis(1500));
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(server::serve(st.clone(), listener));
+    (st, addr, fake)
+}
+
+async fn wait_recovery(rx: &mut tokio::sync::broadcast::Receiver<ServerEvent>) -> (i64, String, Option<String>, usize) {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    loop {
+        let e = tokio::time::timeout_at(deadline, rx.recv())
+            .await
+            .expect("no recovery event")
+            .unwrap();
+        if let ServerEvent::RecoveryAvailable {
+            recovery_id,
+            source_kind,
+            source_name,
+            missing,
+            ..
+        } = e
+        {
+            return (recovery_id, source_kind, source_name, missing);
+        }
+    }
+}
+
+fn recovery_request(id: i64) -> RestoreRequest {
+    serde_json::from_value(json!({ "what": "missing", "recoveryId": id })).unwrap()
+}
+
+#[tokio::test]
+async fn documents_missing_after_a_reboot_reopen_in_their_own_apps() {
+    let (st, _, fake) = start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = |n: &str| {
+        let p = dir.path().join(n);
+        std::fs::write(&p, "x").unwrap();
+        p.to_string_lossy().to_string()
+    };
+    let (report, a, b, script) = (file("Report.pages"), file("a.pdf"), file("b.pdf"), file("run.command"));
+    let (pages, preview, terminal) = (
+        app("Pages", "com.apple.iWork.Pages"),
+        app("Preview", "com.apple.Preview"),
+        app("Terminal", "com.apple.Terminal"),
+    );
+    let doc = |app: &RunningApp, p: &str| OpenDocument {
+        app: app.clone(),
+        path: p.into(),
+        title: None,
+    };
+
+    let mut rx = st.events.subscribe();
+    {
+        let mut m = fake.0.lock().unwrap();
+        m.boot = "boot-1".into();
+        m.docs = vec![
+            doc(&pages, &report),
+            doc(&preview, &a),
+            doc(&preview, &b),
+            doc(&terminal, &script),
+        ];
+    }
+    local::sample_once(&st);
+    local::sample_once(&st);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    // Reboot: only one PDF is open again.
+    {
+        let mut m = fake.0.lock().unwrap();
+        m.boot = "boot-2".into();
+        m.docs = vec![doc(&preview, &a)];
+    }
+    local::sample_once(&st);
+    local::sample_once(&st);
+    let (id, kind, name, missing) = wait_recovery(&mut rx).await;
+    assert_eq!(
+        (kind.as_str(), name.as_deref(), missing),
+        ("apps", Some(local::computer_name()), 3)
+    );
+
+    let out = restore(st.clone(), recovery_request(id)).await.unwrap();
+    let mut opened = fake.0.lock().unwrap().opened.clone();
+    opened.sort();
+    assert_eq!(
+        opened,
+        [
+            ("com.apple.Preview".to_string(), vec![b.clone()]),
+            ("com.apple.iWork.Pages".to_string(), vec![report.clone()])
+        ]
+    );
+    // The script recorded in Terminal is never run.
+    assert_eq!(out.opened.len(), 2);
+    assert_eq!(out.failed.len(), 1);
+    assert_eq!(out.failed[0].url, path_to_file_url(&script).unwrap());
+}
+
+async fn http(addr: SocketAddr, method: &str, path: &str, token: Option<&str>, body: &Value) -> (u16, Value) {
+    let mut s = TcpStream::connect(addr).await.unwrap();
+    let body = body.to_string();
+    let mut req = format!(
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nOrigin: vscode-extension://tabkeeper.tabkeeper-vscode\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
+        addr.port(),
+        body.len()
+    );
+    if let Some(t) = token {
+        req.push_str(&format!("x-tabkeeper-token: {t}\r\n"));
+    }
+    req.push_str("\r\n");
+    req.push_str(&body);
+    s.write_all(req.as_bytes()).await.unwrap();
+    let mut out = String::new();
+    s.read_to_string(&mut out).await.unwrap();
+    let status: u16 = out[9..12].parse().unwrap();
+    (
+        status,
+        out.split("\r\n\r\n")
+            .nth(1)
+            .and_then(|b| serde_json::from_str(b).ok())
+            .unwrap_or(Value::Null),
+    )
+}
+
+#[tokio::test]
+async fn editor_files_reopen_in_the_editor_when_its_extension_is_offline() {
+    let (st, addr, fake) = start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let files: Vec<String> = ["main.rs", "lib.rs", "README.md"]
+        .iter()
+        .map(|n| {
+            let p = dir.path().join(n);
+            std::fs::write(&p, "x").unwrap();
+            p.to_string_lossy().to_string()
+        })
+        .collect();
+    let source = json!({ "kind": "editor", "app": "vscode", "name": "Visual Studio Code · api" });
+    let code = st.pairing.lock().unwrap().current().code;
+    let (s, v) = http(
+        addr,
+        "POST",
+        "/v1/pair",
+        None,
+        &json!({ "code": code, "clientId": "vscode-0123456789abcdef", "browser": "unknown", "extensionVersion": "0.1.0", "source": source }),
+    )
+    .await;
+    assert_eq!(s, 200, "{v}");
+    let token = v["token"].as_str().unwrap().to_string();
+
+    let push = |session: &str, at: i64, urls: &[String]| {
+        json!({
+            "protocol": 1, "clientId": "vscode-0123456789abcdef-wabc123", "browser": "unknown",
+            "browserSessionId": session, "trigger": "change", "capturedAt": at, "buffered": false,
+            "closing": false, "source": source,
+            "windows": [{ "id": 1, "order": 0, "focused": true, "incognito": false }],
+            "tabs": urls.iter().enumerate().map(|(i, u)| json!({
+                "windowId": 1, "index": i, "url": u, "title": u, "active": i == 0, "pinned": false,
+                "discarded": false, "status": "complete", "broken": false
+            })).collect::<Vec<_>>()
+        })
+    };
+    let mut urls: Vec<String> = files.iter().map(|p| path_to_file_url(p).unwrap()).collect();
+    urls.push("untitled:Untitled-1".into());
+    let mut rx = st.events.subscribe();
+    for (session, at, n) in [
+        ("sess-0001", 1_000, 4),
+        ("sess-0001", 2_000, 4),
+        ("sess-0002", 3_000, 1),
+        ("sess-0002", 4_000, 1),
+    ] {
+        let (s, v) = http(
+            addr,
+            "POST",
+            "/v1/snapshot",
+            Some(&token),
+            &push(session, at, &urls[..n]),
+        )
+        .await;
+        assert_eq!(s, 200, "{v}");
+    }
+    let (id, kind, name, missing) = wait_recovery(&mut rx).await;
+    assert_eq!(
+        (kind.as_str(), name.as_deref(), missing),
+        ("editor", Some("Visual Studio Code · api"), 3)
+    );
+
+    let out = restore(st.clone(), recovery_request(id)).await.unwrap();
+    assert_eq!(out.via, "system");
+    assert_eq!(
+        fake.0.lock().unwrap().opened,
+        [("vscode".to_string(), files[1..].to_vec())]
+    );
+    // An untitled buffer can only come back through the extension.
+    assert_eq!(out.failed.len(), 1);
+    assert_eq!(out.failed[0].url, "untitled:Untitled-1");
+}

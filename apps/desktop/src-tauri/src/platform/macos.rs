@@ -69,6 +69,63 @@ impl Platform for MacOs {
         dedupe(out)
     }
 
+    fn open_documents(&self) -> Vec<crate::core::documents::OpenDocument> {
+        super::macos_ax::open_documents()
+    }
+
+    fn documents_access(&self) -> super::DocumentsAccess {
+        if super::macos_ax::is_trusted() {
+            super::DocumentsAccess::Granted
+        } else {
+            super::DocumentsAccess::NeedsPermission
+        }
+    }
+
+    fn request_documents_access(&self) {
+        super::macos_ax::request_trust();
+    }
+
+    fn open_documents_in(&self, app: &RunningApp, paths: &[String]) -> Result<(), String> {
+        let paths = super::vet_documents(app, paths)?;
+        let mut args: Vec<String> = match app.app_id.as_deref().filter(|id| is_safe_id(id)) {
+            Some(id) => vec!["-b".into(), id.into()],
+            None if app.exe_path.starts_with('/') && app.exe_path.ends_with(".app") => {
+                vec!["-a".into(), app.exe_path.clone()]
+            }
+            None => return Err(format!("{} can't be found any more", app.display_name)),
+        };
+        // Paths are absolute (start with '/'), so none can be read as an option to `open`.
+        args.extend(paths);
+        spawn("open", &args)
+    }
+
+    fn open_in_editor(&self, editor_app: &str, paths: &[String]) -> Result<(), String> {
+        let ed = crate::core::documents::editor(editor_app).ok_or("unknown editor")?;
+        let paths = super::vet_editor_paths(paths);
+        if paths.is_empty() {
+            return Err("The files are no longer there.".into());
+        }
+        let mut args = vec!["-b".to_string(), ed.mac_bundle_id.to_string()];
+        args.extend(paths);
+        spawn("open", &args)
+    }
+
+    fn boot_id(&self) -> Option<String> {
+        // "{ sec = 1764800000, usec = 123 } Fri Dec  5 ..." -> boot-1764800000
+        let out = std::process::Command::new("sysctl")
+            .args(["-n", "kern.boottime"])
+            .output()
+            .ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let secs: String = text
+            .split("sec = ")
+            .nth(1)?
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
+        (!secs.is_empty()).then(|| format!("boot-{secs}"))
+    }
+
     fn launch_app(&self, app: &RunningApp) -> Result<(), String> {
         if let Some(id) = app.app_id.as_deref().filter(|id| is_safe_id(id)) {
             return spawn("open", &["-b".into(), id.into()]);

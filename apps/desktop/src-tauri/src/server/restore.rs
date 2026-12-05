@@ -65,6 +65,9 @@ pub struct RestoreOutcome {
 struct Plan {
     client_id: String,
     browser: Browser,
+    /// "browser", "editor" or "apps", and the source's app id ("vscode", "local", ...).
+    source_kind: String,
+    source_app: Option<String>,
     snapshot_id: i64,
     tabs: Vec<TabRow>,
     skipped: Vec<i64>,
@@ -86,6 +89,8 @@ fn plan(conn: &rusqlite::Connection, req: &RestoreRequest) -> Result<Plan, Strin
             Ok(Plan {
                 client_id: v.recovery.client_id,
                 browser: Browser::parse(&v.recovery.browser),
+                source_kind: v.baseline.source_kind.clone(),
+                source_app: v.baseline.source_app.clone(),
                 snapshot_id: v.baseline.id,
                 tabs: only(v.missing),
                 skipped: vec![],
@@ -125,6 +130,8 @@ fn plan(conn: &rusqlite::Connection, req: &RestoreRequest) -> Result<Plan, Strin
                 }
             }
             Ok(Plan {
+                source_kind: snap.source_kind.clone(),
+                source_app: snap.source_app.clone(),
                 client_id: snap.client_id,
                 browser: Browser::parse(&snap.browser),
                 snapshot_id: sid,
@@ -178,6 +185,87 @@ fn open_via_system(st: &ServerState, browser: Browser, tabs: &[TabRow]) -> Vec<O
     by_url
 }
 
+/// "This computer" documents: each reopens in the app that had it open, as recorded in the same
+/// snapshot. Checked by `platform::vet_documents` (no programs, no terminals, file must exist).
+fn open_local_documents(st: &ServerState, plan: &Plan) -> Vec<OpenResult> {
+    let apps = {
+        let db = st.db.lock().unwrap();
+        crate::db::apps::apps_of(&db.conn, plan.snapshot_id).unwrap_or_default()
+    };
+    let mut results: Vec<OpenResult> = plan
+        .tabs
+        .iter()
+        .map(|t| OpenResult {
+            url: t.url.clone(),
+            ok: false,
+            error: None,
+        })
+        .collect();
+    let mut keys: Vec<String> = plan.tabs.iter().filter_map(|t| t.app_id.clone()).collect();
+    keys.sort();
+    keys.dedup();
+    for key in keys {
+        let idx: Vec<usize> = (0..plan.tabs.len())
+            .filter(|i| plan.tabs[*i].app_id.as_deref() == Some(key.as_str()))
+            .collect();
+        let app = apps.iter().map(|e| &e.app).find(|a| a.key() == key);
+        let paths: Vec<String> = idx
+            .iter()
+            .filter_map(|i| crate::core::documents::file_url_to_path(&plan.tabs[*i].url))
+            .collect();
+        let outcome = match app {
+            None => Err("The app that had this open is not recorded any more.".to_string()),
+            Some(app) => crate::platform::vet_documents(app, &paths)
+                .and_then(|ok| st.platform.open_documents_in(app, &ok).map(|_| ok)),
+        };
+        for i in idx {
+            let path = crate::core::documents::file_url_to_path(&plan.tabs[i].url).unwrap_or_default();
+            results[i].error = match &outcome {
+                Ok(opened) if opened.contains(&path) => None,
+                Ok(_) => Some("The file is missing, or is a kind TabKeeper doesn't reopen.".into()),
+                Err(e) => Some(e.clone()),
+            };
+            results[i].ok = results[i].error.is_none();
+        }
+    }
+    for r in results.iter_mut().filter(|r| !r.ok && r.error.is_none()) {
+        r.error = Some("No app is recorded for this document.".into());
+    }
+    results
+}
+
+/// Editor files when the editor's extension isn't connected: the editor's own program opens them
+/// (no windows or tab layout then). Only local files and folders; other kinds of editor tabs
+/// (untitled, remote) need the extension.
+fn open_in_editor(st: &ServerState, editor_app: Option<&str>, tabs: &[TabRow]) -> Vec<OpenResult> {
+    let paths: Vec<Option<String>> = tabs
+        .iter()
+        .map(|t| crate::core::documents::file_url_to_path(&t.url))
+        .collect();
+    let usable: Vec<String> = crate::platform::vet_editor_paths(&paths.iter().flatten().cloned().collect::<Vec<_>>());
+    let launched = match editor_app {
+        Some(app) if !usable.is_empty() => st.platform.open_in_editor(app, &usable),
+        Some(_) => Err("The files are no longer there.".into()),
+        None => Err("Unknown editor.".into()),
+    };
+    tabs.iter()
+        .zip(paths)
+        .map(|(t, p)| {
+            let error = match (&p, &launched) {
+                (None, _) => Some("Only the editor extension can reopen this kind of tab.".to_string()),
+                (Some(p), Ok(())) if usable.contains(p) => None,
+                (Some(_), Ok(())) => Some("The file is no longer there.".to_string()),
+                (Some(_), Err(e)) => Some(e.clone()),
+            };
+            OpenResult {
+                url: t.url.clone(),
+                ok: error.is_none(),
+                error,
+            }
+        })
+        .collect()
+}
+
 /// Simulated client: pretend the browser opened the tabs by recording a new snapshot that has
 /// them. Lets the recovery flow be exercised end to end without a browser.
 fn open_simulated(st: &ServerState, plan: &Plan) -> Result<Vec<OpenResult>, String> {
@@ -216,10 +304,16 @@ pub async fn restore(st: Arc<ServerState>, req: RestoreRequest) -> Result<Restor
         ("none".to_string(), vec![])
     } else if plan.client_id == SIMULATED_CLIENT_ID {
         ("simulated".to_string(), open_simulated(&st, &plan)?)
+    } else if plan.client_id == super::local::LOCAL_CLIENT_ID {
+        ("apps".to_string(), open_local_documents(&st, &plan))
     } else {
         let reopen: Vec<ReopenTab> = plan.tabs.iter().map(to_reopen).collect();
         match dispatch_reopen(&st, &plan.client_id, reopen, req.new_window).await {
             Ok(r) => ("extension".to_string(), r),
+            Err(DispatchError::NotConnected) if plan.source_kind == "editor" => (
+                "system".to_string(),
+                open_in_editor(&st, plan.source_app.as_deref(), &plan.tabs),
+            ),
             Err(DispatchError::NotConnected) => ("system".to_string(), open_via_system(&st, plan.browser, &plan.tabs)),
             Err(DispatchError::NoAnswer) => (
                 "extension".to_string(),

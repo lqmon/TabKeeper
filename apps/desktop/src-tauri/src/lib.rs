@@ -43,6 +43,8 @@ fn notify_if_needed(app: &tauri::AppHandle, event: &server::ServerEvent) {
     use tauri_plugin_notification::NotificationExt;
     let server::ServerEvent::RecoveryAvailable {
         browser,
+        source_kind,
+        source_name,
         tabs_before,
         tabs_now,
         missing,
@@ -61,7 +63,15 @@ fn notify_if_needed(app: &tauri::AppHandle, event: &server::ServerEvent) {
     if !enabled {
         return;
     }
-    let body = server::recovery::message(browser, *tabs_before, *tabs_now, *missing, *suspect);
+    let body = server::recovery::message_for(
+        source_kind,
+        browser,
+        source_name.as_deref(),
+        *tabs_before,
+        *tabs_now,
+        *missing,
+        *suspect,
+    );
     if let Err(e) = app.notification().builder().title("TabKeeper").body(body).show() {
         tracing::warn!(error = %e, "could not show notification");
     }
@@ -142,6 +152,8 @@ pub fn run() {
             });
 
             tauri::async_runtime::spawn(core::scheduler::run(db_for_jobs.clone()));
+            // "This computer": documents open in other apps, and running apps.
+            tauri::async_runtime::spawn(server::local::run(server.clone()));
 
             let handle = app.handle().clone();
             let mut rx = server.events.subscribe();
@@ -191,6 +203,8 @@ pub fn run() {
             commands::snapshot_apps,
             commands::running_apps,
             commands::launch_app,
+            commands::documents_access,
+            commands::request_documents_access,
             commands::show_main_window,
             commands::hide_tray_popover,
             commands::quit_app,

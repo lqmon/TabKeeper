@@ -274,6 +274,20 @@ pub async fn running_apps(state: State<'_, AppState>) -> CmdResult<Vec<RunningAp
         .map_err(err)
 }
 
+/// Whether TabKeeper can see documents open in other apps (macOS: the Accessibility permission).
+#[tauri::command]
+pub fn documents_access(state: State<'_, AppState>) -> crate::platform::DocumentsAccess {
+    state.server.platform.documents_access()
+}
+
+/// macOS: shows the system prompt for the Accessibility permission. Grants are made by the user in
+/// System Settings; TabKeeper only asks.
+#[tauri::command]
+pub fn request_documents_access(state: State<'_, AppState>) -> crate::platform::DocumentsAccess {
+    state.server.platform.request_documents_access();
+    state.server.platform.documents_access()
+}
+
 /// Launches an app recorded in a snapshot. Only the app starts; its documents are not restored.
 #[tauri::command]
 pub async fn launch_app(state: State<'_, AppState>, entry_id: i64) -> CmdResult<()> {
