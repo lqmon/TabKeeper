@@ -9,6 +9,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("sql/001_initial.sql"),
     include_str!("sql/002_recently_closed.sql"),
     include_str!("sql/003_recovery.sql"),
+    include_str!("sql/004_sources.sql"),
 ];
 
 pub fn current_version(conn: &Connection) -> rusqlite::Result<u32> {
@@ -80,6 +81,7 @@ mod tests {
             "recently_closed",
             "recovery",
             "dismissed_missing",
+            "snapshot_source_kind",
             "snapshot_created_at",
             "tab_snapshot_id",
             "tab_normalized_url",

@@ -104,16 +104,22 @@ pub fn prune_preview(
     state: State<'_, AppState>,
     retention_days: u32,
     max_snapshots: u32,
+    retention_by_source: Option<std::collections::HashMap<String, u32>>,
 ) -> CmdResult<prune::PruneReport> {
     let db = state.db.lock().unwrap();
-    prune::preview(&db.conn, retention_days, max_snapshots, now_ms()).map_err(err)
+    let r = crate::core::prune::Retention {
+        default_days: retention_days,
+        by_source: retention_by_source.unwrap_or_default(),
+        max_snapshots,
+    };
+    prune::preview_with(&db.conn, &r, now_ms()).map_err(err)
 }
 
 #[tauri::command]
 pub fn prune_now(state: State<'_, AppState>) -> CmdResult<prune::PruneReport> {
     let mut db = state.db.lock().unwrap();
     let s = settings::load(&db.conn).map_err(err)?;
-    prune::prune(&mut db.conn, s.retention_days, s.max_snapshots, now_ms()).map_err(err)
+    prune::prune_with(&mut db.conn, &s.retention(), now_ms()).map_err(err)
 }
 
 #[tauri::command]

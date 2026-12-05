@@ -111,6 +111,48 @@ pub enum TabStatus {
     Unloaded,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SourceKind {
+    Browser,
+    Editor,
+    /// TabKeeper's own sampling of documents open in other apps; never accepted from the network.
+    Apps,
+}
+
+impl SourceKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SourceKind::Browser => "browser",
+            SourceKind::Editor => "editor",
+            SourceKind::Apps => "apps",
+        }
+    }
+}
+
+/// What is sending. Absent means a browser.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Source {
+    pub kind: SourceKind,
+    pub app: String,
+    pub name: String,
+}
+
+impl Source {
+    pub fn validate(&self) -> Result<(), String> {
+        let app_ok = (1..=32).contains(&self.app.len())
+            && self
+                .app
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+        if !app_ok || self.name.is_empty() || self.name.chars().count() > 120 {
+            return Err("bad source".into());
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WindowInfo {
@@ -138,6 +180,9 @@ pub struct TabInfo {
     pub discarded: bool,
     pub status: TabStatus,
     pub broken: bool,
+    /// Set only by TabKeeper for documents it samples itself; stripped from extension pushes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -180,6 +225,8 @@ pub struct PairRequest {
     pub client_id: String,
     pub browser: Browser,
     pub extension_version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -203,6 +250,8 @@ pub struct SnapshotPush {
     pub closing: bool,
     pub windows: Vec<WindowInfo>,
     pub tabs: Vec<TabInfo>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<Source>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub favicons: Vec<Favicon>,
     /// `None` means unchanged since the last accepted snapshot; `Some(vec![])` means now empty.
@@ -275,8 +324,12 @@ pub enum WsServerMessage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum WsClientMessage {
+    #[serde(rename_all = "camelCase")]
     Auth {
         token: String,
+        /// A sub-client of the token's install (one per VS Code window).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        client_id: Option<String>,
     },
     Pong,
     #[serde(rename_all = "camelCase")]
@@ -289,7 +342,10 @@ pub enum WsClientMessage {
 impl WsClientMessage {
     pub fn validate(&self) -> Result<(), String> {
         match self {
-            WsClientMessage::Auth { token } if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) => {
+            WsClientMessage::Auth { client_id: Some(c), .. } if !is_id(c) => Err("bad clientId".into()),
+            WsClientMessage::Auth { token, .. }
+                if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) =>
+            {
                 Err("bad token".into())
             }
             WsClientMessage::Result { results, .. } if results.len() > MAX_TABS_PER_SNAPSHOT => {
@@ -340,6 +396,9 @@ impl PairRequest {
         if self.extension_version.len() > 32 {
             return Err("extensionVersion too long".into());
         }
+        if let Some(src) = &self.source {
+            src.validate()?;
+        }
         Ok(())
     }
 }
@@ -371,6 +430,9 @@ impl SnapshotPush {
         if !is_id(&self.browser_session_id) {
             return Err("bad browserSessionId".into());
         }
+        if let Some(src) = &self.source {
+            src.validate()?;
+        }
         if self.captured_at < 0 {
             return Err("capturedAt must be >= 0".into());
         }
@@ -396,6 +458,9 @@ impl SnapshotPush {
             }
             if t.title.len() > MAX_TITLE_LENGTH {
                 return Err("tab title too long".into());
+            }
+            if t.app_id.as_ref().is_some_and(|a| a.len() > 256) {
+                return Err("appId too long".into());
             }
             if t.group_title.as_ref().is_some_and(|g| g.len() > 256) {
                 return Err("group title too long".into());

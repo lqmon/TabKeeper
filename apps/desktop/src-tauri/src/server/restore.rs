@@ -325,8 +325,10 @@ fn simulated_push(session: &str, at: i64, tabs: &[TabRow]) -> crate::protocol::S
                 discarded: false,
                 status: TabStatus::Complete,
                 broken: t.flags & snapshots::FLAG_BROKEN != 0,
+                app_id: None,
             })
             .collect(),
+        source: None,
         favicons: vec![],
         recently_closed: None,
     }
@@ -353,6 +355,7 @@ pub fn simulate_bad_restore(st: &ServerState) -> Result<rec::RecoveryView, Strin
             group_color: group.map(|g| g.1.to_string()),
             flags: if broken { snapshots::FLAG_BROKEN } else { 0 },
             favicon_id: None,
+            app_id: None,
         };
     let work = Some(("Work", "blue"));
     let before = vec![

@@ -9,8 +9,8 @@ pub const PRUNE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub fn prune_once(db: &Mutex<Db>) {
     let mut db = db.lock().unwrap();
-    let result = settings::load(&db.conn)
-        .and_then(|s| prune::prune(&mut db.conn, s.retention_days, s.max_snapshots, super::now_ms()));
+    let result =
+        settings::load(&db.conn).and_then(|s| prune::prune_with(&mut db.conn, &s.retention(), super::now_ms()));
     match result {
         Ok(r) => tracing::info!(snapshots = r.snapshots, tabs = r.tabs, "pruned history"),
         Err(e) => tracing::error!(error = %e, "pruning failed"),

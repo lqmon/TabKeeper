@@ -56,6 +56,24 @@ export const valid = {
   "PairResponse.basic": { token: "a".repeat(64), serverKey: "c".repeat(64) } satisfies PairResponse,
   "HelloResponse.with-proof": { app: "tabkeeper", protocol: 1, version: "0.1.0", proof: "d".repeat(64) } satisfies HelloResponse,
   "SnapshotPush.seven-tabs": seven,
+  "SnapshotPush.editor": {
+    protocol: 1,
+    clientId: "vscode-0123456789abcdef-w89abcdef",
+    browser: "unknown",
+    browserSessionId: "sess-vscode-0001",
+    trigger: "change",
+    capturedAt: 1763800000000,
+    buffered: false,
+    closing: false,
+    source: { kind: "editor", app: "vscode", name: "Visual Studio Code · TabKeeper" },
+    windows: [{ id: 1, order: 0, focused: true, incognito: false }],
+    tabs: [
+      { windowId: 1, index: 0, url: "file:///Users/me/code/tabkeeper/README.md", title: "README.md", active: true, pinned: true, groupId: 1, groupTitle: null, groupColor: null, discarded: false, status: "complete", broken: false },
+      { windowId: 1, index: 1, url: "untitled:Untitled-1", title: "Untitled-1", active: false, pinned: false, groupId: 2, groupTitle: null, groupColor: null, discarded: false, status: "complete", broken: false },
+    ],
+  } satisfies SnapshotPush,
+  "PairRequest.editor": { code: "K7MXQ4", clientId: "vscode-0123456789abcdef", browser: "unknown", extensionVersion: "0.2.0", source: { kind: "editor", app: "vscode", name: "Visual Studio Code" } } satisfies PairRequest,
+  "WsClientMessage.auth-sub-client": { type: "auth", token: "b".repeat(64), clientId: "vscode-0123456789abcdef-w89abcdef" } satisfies WsClientMessage,
   "SnapshotPush.minimal": {
     protocol: 1,
     clientId: "client-abc12345",
@@ -112,6 +130,8 @@ export const invalid: Record<string, unknown> = {
   "StatusResponse.heartbeat-too-fast": { paused: false, clientId: "client-abc12345", includeInternalPages: false, includePrivateWindows: false, heartbeatSeconds: 5 },
   "PauseRequest.not-bool": { paused: "yes" },
   "WsClientMessage.unknown-type": { type: "shell", cmd: "rm" },
+  "SnapshotPush.bad-source-kind": { ...seven, source: { kind: "spyware", app: "x", name: "x" } },
+  "SnapshotPush.bad-source-app": { ...seven, source: { kind: "editor", app: "VS Code!", name: "x" } },
   "WsClientMessage.auth-bad-token": { type: "auth", token: "nope" },
   "WsServerMessage.reopen-missing-window-key": { type: "reopen", commandId: 1, newWindow: false, tabs: [{ url: "https://a.com", pinned: false }] },
 };

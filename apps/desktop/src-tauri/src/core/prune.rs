@@ -44,17 +44,58 @@ pub fn protected(snaps: &[Candidate]) -> HashSet<i64> {
         .collect()
 }
 
-/// Ids to delete, oldest first.
+/// How long to remember things: a default, overridden per source (a browser install, a VS Code
+/// install or one of its windows, or `local-apps` for documents open in other apps).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Retention {
+    pub default_days: u32,
+    /// Keyed by client id. A key that is an install also covers its windows (`<key>-w...`).
+    pub by_source: HashMap<String, u32>,
+    pub max_snapshots: u32,
+}
+
+impl Retention {
+    pub fn days_for(&self, client_id: &str) -> u32 {
+        if let Some(d) = self.by_source.get(client_id) {
+            return *d;
+        }
+        self.by_source
+            .iter()
+            .find(|(k, _)| {
+                client_id
+                    .strip_prefix(k.as_str())
+                    .is_some_and(|rest| rest.starts_with("-w"))
+            })
+            .map(|(_, d)| *d)
+            .unwrap_or(self.default_days)
+    }
+}
+
+/// Ids to delete, oldest first, with one retention for every source.
 pub fn plan(snaps: &[Candidate], retention_days: u32, max_snapshots: u32, now: i64) -> Vec<i64> {
+    plan_with(
+        snaps,
+        &Retention {
+            default_days: retention_days,
+            by_source: HashMap::new(),
+            max_snapshots,
+        },
+        now,
+    )
+}
+
+/// Ids to delete, oldest first. Each snapshot is judged by its own source's retention.
+pub fn plan_with(snaps: &[Candidate], r: &Retention, now: i64) -> Vec<i64> {
+    let max_snapshots = r.max_snapshots;
     let keep = protected(snaps);
-    let cutoff = now - retention_days as i64 * DAY_MS;
+    let cutoff_for = |c: &Candidate| now - r.days_for(&c.client_id) as i64 * DAY_MS;
     let mut sorted: Vec<&Candidate> = snaps.iter().collect();
     sorted.sort_by_key(|c| (c.last_seen_at, c.id));
 
     let mut delete: Vec<i64> = vec![];
     let mut remaining = snaps.len();
     for c in &sorted {
-        if !keep.contains(&c.id) && c.last_seen_at < cutoff {
+        if !keep.contains(&c.id) && c.last_seen_at < cutoff_for(c) {
             delete.push(c.id);
             remaining -= 1;
         }
@@ -116,6 +157,32 @@ mod tests {
     fn max_count_trims_oldest_unprotected() {
         let s: Vec<_> = (1..=10).map(|i| c(i, "a", 20 - i, false, false)).collect();
         assert_eq!(plan(&s, 30, 7, NOW), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn retention_per_source_with_window_sub_clients() {
+        let s = vec![
+            c(1, "chrome-main", 20, false, false),
+            c(2, "chrome-main", 1, false, false),
+            c(3, "vscode-abc", 20, false, false),
+            c(4, "vscode-abc-w11", 5, false, false),
+            c(5, "vscode-abc-w11", 1, false, false),
+            c(6, "local-apps", 4, false, false),
+            c(7, "local-apps", 0, false, false),
+        ];
+        let r = Retention {
+            default_days: 30,
+            by_source: [("vscode-abc".to_string(), 3), ("local-apps".to_string(), 2)].into(),
+            max_snapshots: 2000,
+        };
+        // Chrome keeps 30 days; VS Code (and its window) 3 days; apps 2 days. Latest per client is kept.
+        assert_eq!(plan_with(&s, &r, NOW), vec![4, 6]);
+        assert_eq!(r.days_for("vscode-abc-w11"), 3);
+        assert_eq!(
+            r.days_for("vscode-abcdef"),
+            30,
+            "a different install is not a window of it"
+        );
     }
 
     #[test]

@@ -190,8 +190,20 @@ impl From<crate::db::DbError> for ApiError {
 pub fn is_extension_origin(origin: &str) -> bool {
     let rest = origin
         .strip_prefix("chrome-extension://")
-        .or_else(|| origin.strip_prefix("moz-extension://"));
-    matches!(rest, Some(id) if !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+        .or_else(|| origin.strip_prefix("moz-extension://"))
+        .or_else(|| origin.strip_prefix("vscode-extension://"));
+    matches!(rest, Some(id) if !id.is_empty() && id.len() <= 128
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.'))
+}
+
+/// A token lets an install write as itself, or as one of its sub-clients `<install>-w<suffix>`:
+/// each VS Code window is a sub-client, so windows keep separate histories under one pairing.
+pub fn may_write_as(token_client: &str, client: &str) -> bool {
+    client == token_client
+        || client
+            .strip_prefix(token_client)
+            .and_then(|rest| rest.strip_prefix("-w"))
+            .is_some_and(|suffix| !suffix.is_empty())
 }
 
 fn is_loopback_host(host: &str, port: u16) -> bool {
@@ -319,6 +331,9 @@ async fn pair(State(st): State<Arc<ServerState>>, req: Request) -> Result<Json<P
     let (parts, body) = req.into_parts();
     let p: PairRequest = read_json(body, &parts.headers, MAX_PAIR_BODY).await?;
     p.validate().map_err(ApiError::bad_request)?;
+    if p.source.as_ref().is_some_and(|s| s.kind == SourceKind::Apps) {
+        return Err(ApiError::bad_request("the apps source is TabKeeper's own"));
+    }
     if !st.pairing.lock().unwrap().try_consume(&p.code) {
         tracing::warn!("pairing attempt with wrong or expired code");
         return Err(ApiError::new(StatusCode::FORBIDDEN, ErrorCode::BadPairingCode, None));
@@ -326,13 +341,15 @@ async fn pair(State(st): State<Arc<ServerState>>, req: Request) -> Result<Json<P
     let token = pairing::generate_token();
     let server_key = {
         let db = st.db.lock().unwrap();
-        clients::upsert(
+        clients::upsert_with_source(
             &db.conn,
             &p.client_id,
             p.browser.as_str(),
             &sha256_hex(token.as_bytes()),
             &p.extension_version,
             now_ms(),
+            p.source.as_ref().map(|s| s.kind.as_str()).unwrap_or("browser"),
+            p.source.as_ref().map(|s| s.name.as_str()),
         )?;
         clients::server_key(&db.conn)?
     };
@@ -388,7 +405,14 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
     let client_id = authenticate(&st, &parts.headers)?;
     let mut push: SnapshotPush = read_json(body, &parts.headers, MAX_BODY_BYTES).await?;
     push.validate().map_err(ApiError::bad_request)?;
-    if push.client_id != client_id {
+    // Only TabKeeper itself labels documents with the app that opened them (see core::local).
+    for t in &mut push.tabs {
+        t.app_id = None;
+    }
+    if push.source.as_ref().is_some_and(|s| s.kind == SourceKind::Apps) {
+        return Err(ApiError::bad_request("the apps source is TabKeeper's own"));
+    }
+    if !may_write_as(&client_id, &push.client_id) {
         // A token only lets an install write its own history.
         return Err(ApiError::new(
             StatusCode::FORBIDDEN,

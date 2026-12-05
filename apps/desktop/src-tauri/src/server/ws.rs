@@ -38,8 +38,13 @@ async fn run(st: Arc<ServerState>, mut socket: WebSocket) {
     let first = tokio::time::timeout(AUTH_TIMEOUT, socket.recv()).await;
     let client_id = match first {
         Ok(Some(Ok(msg))) => match parse(msg) {
-            Some(WsClientMessage::Auth { token }) => match authenticate_token(&st, &token) {
-                Ok(c) => c,
+            Some(WsClientMessage::Auth { token, client_id }) => match authenticate_token(&st, &token) {
+                // A VS Code window authenticates as its own sub-client of the paired install.
+                Ok(c) => match client_id {
+                    None => c,
+                    Some(sub) if super::may_write_as(&c, &sub) => sub,
+                    Some(_) => return,
+                },
                 Err(_) => return,
             },
             _ => return,

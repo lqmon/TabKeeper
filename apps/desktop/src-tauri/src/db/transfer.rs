@@ -56,6 +56,11 @@ pub struct ExportSnapshot {
     pub is_pinned: bool,
     pub is_closing: bool,
     pub note: Option<String>,
+    /// "browser", "editor" or "apps"; files from 0.1.0 have none and are browser snapshots.
+    #[serde(default = "browser_kind")]
+    pub source_kind: String,
+    #[serde(default)]
+    pub source_name: Option<String>,
     pub tabs: Vec<ExportTab>,
     #[serde(default)]
     pub apps: Vec<RunningApp>,
@@ -86,6 +91,12 @@ pub struct ImportReport {
     pub tabs_excluded: usize,
 }
 
+fn browser_kind() -> String {
+    "browser".into()
+}
+
+/// A tab's `app_id` (which app opens a document) is deliberately not exported or imported: a file
+/// from elsewhere must never choose which program opens a path (SECURITY.md, H2).
 pub fn export(conn: &Connection) -> DbResult<Export> {
     let mut favicons = vec![];
     {
@@ -133,6 +144,8 @@ pub fn export(conn: &Connection) -> DbResult<Export> {
             is_pinned: s.is_pinned,
             is_closing: s.is_closing,
             note: s.note,
+            source_kind: s.source_kind,
+            source_name: s.source_name,
             tabs,
             apps: apps::apps_of(conn, id)?.into_iter().map(|e| e.app).collect(),
         });
@@ -224,8 +237,8 @@ pub fn import(conn: &mut Connection, json: &str) -> Result<ImportReport, ImportE
         };
         tx.execute(
             "INSERT INTO snapshot(created_at, last_seen_at, source, browser, client_id, browser_session_id, trigger, tab_count,
-                                  window_count, content_hash, is_pinned, is_closing, note)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                                  window_count, content_hash, is_pinned, is_closing, note, source_kind, source_name)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 s.created_at,
                 s.last_seen_at.max(s.created_at),
@@ -240,6 +253,8 @@ pub fn import(conn: &mut Connection, json: &str) -> Result<ImportReport, ImportE
                 s.is_pinned,
                 s.is_closing,
                 s.note,
+                pick(&s.source_kind, &["browser", "editor", "apps"], "browser"),
+                s.source_name.as_deref().map(|n| n.chars().take(120).collect::<String>()),
             ],
         )?;
         let sid = tx.last_insert_rowid();

@@ -1,0 +1,11 @@
+{
+  "code": "K7MXQ4",
+  "clientId": "vscode-0123456789abcdef",
+  "browser": "unknown",
+  "extensionVersion": "0.2.0",
+  "source": {
+    "kind": "editor",
+    "app": "vscode",
+    "name": "Visual Studio Code"
+  }
+}

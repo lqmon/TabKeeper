@@ -42,6 +42,10 @@ pub struct SnapshotRow {
     pub is_pre_close: bool,
     pub is_closing: bool,
     pub note: Option<String>,
+    /// "browser", "editor" or "apps" (this computer's open documents).
+    pub source_kind: String,
+    /// Display name for non-browser sources, e.g. "Visual Studio Code · TabKeeper" or "This Mac".
+    pub source_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -62,6 +66,8 @@ pub struct TabRow {
     pub group_color: Option<String>,
     pub flags: i64,
     pub favicon_id: Option<i64>,
+    /// For documents from "this computer": the app that had it open (`RunningApp::key`).
+    pub app_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -85,6 +91,7 @@ struct PreparedTab {
     group_color: Option<&'static str>,
     flags: i64,
     domain: Option<String>,
+    app_id: Option<String>,
 }
 
 /// Window ids are browser-assigned and change across restarts, so tabs are positioned by the
@@ -121,6 +128,7 @@ fn prepare_tabs(push: &SnapshotPush) -> Vec<PreparedTab> {
                 index: t.index,
                 normalized: normalize_url(&t.url),
                 domain: domain_of(&t.url),
+                app_id: t.app_id.clone(),
                 url: t.url.clone(),
                 title: t.title.clone(),
                 active: t.active,
@@ -207,8 +215,8 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
     };
     tx.execute(
         "INSERT INTO snapshot(created_at, last_seen_at, source, browser, client_id, browser_session_id, trigger,
-                              tab_count, window_count, content_hash, is_closing)
-         VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                              tab_count, window_count, content_hash, is_closing, source_kind, source_name)
+         VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         params![
             created_at,
             source,
@@ -220,6 +228,8 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
             count_windows(&tabs, push),
             hash,
             push.closing,
+            push.source.as_ref().map(|s| s.kind.as_str()).unwrap_or("browser"),
+            push.source.as_ref().map(|s| s.name.as_str()),
         ],
     )?;
     let snapshot_id = tx.last_insert_rowid();
@@ -276,8 +286,8 @@ fn insert_tabs(
 ) -> DbResult<()> {
     let mut st = tx.prepare_cached(
         "INSERT INTO tab(snapshot_id, browser_window_id, window_order, tab_index, url, normalized_url, title,
-                         is_active, is_pinned_tab, group_id, group_title, group_color, flags, favicon_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                         is_active, is_pinned_tab, group_id, group_title, group_color, flags, favicon_id, app_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
     )?;
     for t in tabs {
         let fav = t.domain.as_ref().and_then(|d| favicons.get(d)).copied();
@@ -295,7 +305,8 @@ fn insert_tabs(
             t.group_title,
             t.group_color,
             t.flags,
-            fav
+            fav,
+            t.app_id
         ])?;
     }
     Ok(())
@@ -344,11 +355,13 @@ fn row_to_snapshot(r: &rusqlite::Row) -> rusqlite::Result<SnapshotRow> {
         is_pre_close: r.get(12)?,
         is_closing: r.get(13)?,
         note: r.get(14)?,
+        source_kind: r.get(15)?,
+        source_name: r.get(16)?,
     })
 }
 
 const SNAPSHOT_COLS: &str = "id, created_at, last_seen_at, source, browser, client_id, browser_session_id, trigger, \
-     tab_count, window_count, content_hash, is_pinned, is_pre_close, is_closing, note";
+     tab_count, window_count, content_hash, is_pinned, is_pre_close, is_closing, note, source_kind, source_name";
 
 pub fn get(conn: &Connection, id: i64) -> DbResult<Option<SnapshotRow>> {
     Ok(conn
@@ -371,7 +384,7 @@ pub fn list_recent(conn: &Connection, limit: i64) -> DbResult<Vec<SnapshotRow>> 
 pub fn tabs_of(conn: &Connection, snapshot_id: i64) -> DbResult<Vec<TabRow>> {
     let mut st = conn.prepare(
         "SELECT id, snapshot_id, browser_window_id, window_order, tab_index, url, normalized_url, title, is_active,
-                is_pinned_tab, group_id, group_title, group_color, flags, favicon_id
+                is_pinned_tab, group_id, group_title, group_color, flags, favicon_id, app_id
          FROM tab WHERE snapshot_id = ?1 ORDER BY window_order, tab_index, id",
     )?;
     let rows = st.query_map([snapshot_id], |r| {
@@ -391,6 +404,7 @@ pub fn tabs_of(conn: &Connection, snapshot_id: i64) -> DbResult<Vec<TabRow>> {
             group_color: r.get(12)?,
             flags: r.get(13)?,
             favicon_id: r.get(14)?,
+            app_id: r.get(15)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -433,6 +447,7 @@ pub mod tests {
             discarded: false,
             status: TabStatus::Complete,
             broken: false,
+            app_id: None,
         }
     }
 
@@ -453,6 +468,7 @@ pub mod tests {
                 incognito: false,
             }],
             tabs: urls.iter().enumerate().map(|(i, u)| tab(1, i as u32, u)).collect(),
+            source: None,
             favicons: vec![],
             recently_closed: None,
         }

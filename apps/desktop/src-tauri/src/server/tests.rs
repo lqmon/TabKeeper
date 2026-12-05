@@ -528,3 +528,55 @@ async fn binds_loopback_and_serves_over_tcp() {
     assert!(out.starts_with("HTTP/1.1 200"), "{out}");
     assert!(out.contains("\"app\":\"tabkeeper\""));
 }
+
+#[test]
+fn sub_clients_are_only_the_installs_own_windows() {
+    assert!(may_write_as("vscode-abc12345", "vscode-abc12345"));
+    assert!(may_write_as("vscode-abc12345", "vscode-abc12345-w1f2e3d4"));
+    assert!(!may_write_as("vscode-abc12345", "vscode-abc12345-w"));
+    assert!(!may_write_as("vscode-abc12345", "vscode-abc123456"));
+    assert!(!may_write_as("vscode-abc12345", "client-test-1"));
+}
+
+#[tokio::test]
+async fn editor_windows_write_as_sub_clients_and_cannot_forge_app_documents() {
+    let st = state();
+    let token = paired(&st).await;
+    let mut body = snapshot_body("sess-aaaa1111", &["file:///Users/me/a.rs"]);
+    body["clientId"] = json!("client-test-1-wabc123");
+    body["source"] = json!({ "kind": "editor", "app": "vscode", "name": "Visual Studio Code · demo" });
+    body["tabs"][0]["appId"] = json!("com.apple.Terminal");
+    let (s, v, _) = send(
+        &st,
+        Req::post("/v1/snapshot", &body)
+            .token(&token)
+            .header("origin", "vscode-extension://tabkeeper.tabkeeper-vscode"),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (kind, name, app): (String, String, Option<String>) = st
+        .db
+        .lock()
+        .unwrap()
+        .conn
+        .query_row(
+            "SELECT s.source_kind, s.source_name, t.app_id FROM snapshot s JOIN tab t ON t.snapshot_id = s.id",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap();
+    assert_eq!((kind.as_str(), name.as_str()), ("editor", "Visual Studio Code · demo"));
+    assert_eq!(app, None, "appId from an extension is dropped");
+    // Another install's id, and the apps source, are refused.
+    body["clientId"] = json!("someone-else-wabc");
+    assert_eq!(
+        send(&st, Req::post("/v1/snapshot", &body).token(&token)).await.0,
+        StatusCode::FORBIDDEN
+    );
+    body["clientId"] = json!("client-test-1");
+    body["source"] = json!({ "kind": "apps", "app": "local", "name": "This Mac" });
+    assert_eq!(
+        send(&st, Req::post("/v1/snapshot", &body).token(&token)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+}

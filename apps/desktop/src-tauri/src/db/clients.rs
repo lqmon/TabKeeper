@@ -13,6 +13,10 @@ pub struct Client {
     pub extension_version: String,
     pub paired_at: i64,
     pub last_seen_at: Option<i64>,
+    /// "browser" or "editor".
+    pub kind: String,
+    /// Display name for editors, e.g. "Visual Studio Code".
+    pub name: Option<String>,
 }
 
 /// The server's secret for proving its identity to paired extensions (`/v1/hello` proof). Created
@@ -31,11 +35,26 @@ pub fn server_key(conn: &Connection) -> DbResult<String> {
 
 /// Pairing again from the same install replaces its token.
 pub fn upsert(conn: &Connection, id: &str, browser: &str, token_hash: &str, version: &str, now: i64) -> DbResult<()> {
+    upsert_with_source(conn, id, browser, token_hash, version, now, "browser", None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn upsert_with_source(
+    conn: &Connection,
+    id: &str,
+    browser: &str,
+    token_hash: &str,
+    version: &str,
+    now: i64,
+    kind: &str,
+    name: Option<&str>,
+) -> DbResult<()> {
     conn.execute(
-        "INSERT INTO client(id, browser, token_hash, extension_version, paired_at) VALUES (?1, ?2, ?3, ?4, ?5)
+        "INSERT INTO client(id, browser, token_hash, extension_version, paired_at, kind, name) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
          ON CONFLICT(id) DO UPDATE SET browser = excluded.browser, token_hash = excluded.token_hash,
-           extension_version = excluded.extension_version, paired_at = excluded.paired_at",
-        params![id, browser, token_hash, version, now],
+           extension_version = excluded.extension_version, paired_at = excluded.paired_at,
+           kind = excluded.kind, name = excluded.name",
+        params![id, browser, token_hash, version, now, kind, name],
     )?;
     Ok(())
 }
@@ -54,8 +73,9 @@ pub fn touch(conn: &Connection, id: &str, now: i64) -> DbResult<()> {
 }
 
 pub fn list(conn: &Connection) -> DbResult<Vec<Client>> {
-    let mut st =
-        conn.prepare("SELECT id, browser, extension_version, paired_at, last_seen_at FROM client ORDER BY paired_at")?;
+    let mut st = conn.prepare(
+        "SELECT id, browser, extension_version, paired_at, last_seen_at, kind, name FROM client ORDER BY paired_at",
+    )?;
     let rows = st.query_map([], |r| {
         Ok(Client {
             id: r.get(0)?,
@@ -63,6 +83,8 @@ pub fn list(conn: &Connection) -> DbResult<Vec<Client>> {
             extension_version: r.get(2)?,
             paired_at: r.get(3)?,
             last_seen_at: r.get(4)?,
+            kind: r.get(5)?,
+            name: r.get(6)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)

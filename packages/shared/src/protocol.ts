@@ -6,6 +6,15 @@ export type Trigger = "heartbeat" | "change" | "startup" | "manual";
 export type GroupColor = "grey" | "blue" | "red" | "yellow" | "green" | "pink" | "purple" | "cyan" | "orange";
 export type TabStatus = "loading" | "complete" | "unloaded";
 
+/** What is sending. Absent means a browser. */
+export interface Source {
+  kind: "browser" | "editor" | "apps";
+  /** Short id, e.g. "vscode", "cursor", "windsurf", "vscodium". */
+  app: string;
+  /** Display name, e.g. "Visual Studio Code · TabKeeper". */
+  name: string;
+}
+
 export interface WindowInfo {
   id: number;
   order: number;
@@ -26,6 +35,8 @@ export interface TabInfo {
   discarded: boolean;
   status: TabStatus;
   broken: boolean;
+  /** Only TabKeeper sets this (documents it samples itself); extensions leave it out. */
+  appId?: string | null;
 }
 
 export interface Favicon {
@@ -54,6 +65,7 @@ export interface PairRequest {
   clientId: string;
   browser: Browser;
   extensionVersion: string;
+  source?: Source;
 }
 
 export interface PairResponse {
@@ -73,6 +85,7 @@ export interface SnapshotPush {
   closing: boolean;
   windows: WindowInfo[];
   tabs: TabInfo[];
+  source?: Source;
   favicons?: Favicon[];
   /** Omitted when unchanged since the last accepted snapshot. */
   recentlyClosed?: ClosedTab[];
@@ -120,7 +133,8 @@ export type WsServerMessage =
 
 /** Extension to app over /v1/ws. The first message must be `auth`. */
 export type WsClientMessage =
-  | { type: "auth"; token: string }
+  /** `clientId`: a sub-client of the token's install (one per VS Code window); see docs/protocol.md. */
+  | { type: "auth"; token: string; clientId?: string }
   | { type: "pong" }
   | { type: "result"; commandId: number; results: OpenResult[] };
 

@@ -4,7 +4,7 @@ use rusqlite::{params_from_iter, Connection};
 use serde::Serialize;
 
 use super::DbResult;
-use crate::core::prune::{plan, Candidate, DAY_MS};
+use crate::core::prune::{plan_with, Candidate, Retention, DAY_MS};
 
 #[derive(Debug, Clone, Default, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -56,14 +56,39 @@ fn report(conn: &Connection, all: &[Candidate], delete: &[i64]) -> DbResult<Prun
 
 /// What `prune` would delete with these limits, without deleting (settings preview).
 pub fn preview(conn: &Connection, retention_days: u32, max_snapshots: u32, now: i64) -> DbResult<PruneReport> {
+    preview_with(
+        conn,
+        &Retention {
+            default_days: retention_days,
+            max_snapshots,
+            ..Default::default()
+        },
+        now,
+    )
+}
+
+pub fn preview_with(conn: &Connection, r: &Retention, now: i64) -> DbResult<PruneReport> {
     let all = candidates(conn)?;
-    let delete = plan(&all, retention_days, max_snapshots, now);
+    let delete = plan_with(&all, r, now);
     report(conn, &all, &delete)
 }
 
 pub fn prune(conn: &mut Connection, retention_days: u32, max_snapshots: u32, now: i64) -> DbResult<PruneReport> {
+    prune_with(
+        conn,
+        &Retention {
+            default_days: retention_days,
+            max_snapshots,
+            ..Default::default()
+        },
+        now,
+    )
+}
+
+pub fn prune_with(conn: &mut Connection, r: &Retention, now: i64) -> DbResult<PruneReport> {
+    let retention_days = r.default_days;
     let all = candidates(conn)?;
-    let delete = plan(&all, retention_days, max_snapshots, now);
+    let delete = plan_with(&all, r, now);
     let rep = report(conn, &all, &delete)?;
     let tx = conn.transaction()?;
     for chunk in delete.chunks(500) {
