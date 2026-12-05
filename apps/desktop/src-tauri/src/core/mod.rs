@@ -5,6 +5,7 @@ pub mod apps;
 pub mod documents;
 pub mod favicon;
 pub mod hash;
+pub mod native_browsers;
 pub mod normalize;
 pub mod paths;
 pub mod patterns;

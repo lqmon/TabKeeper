@@ -1,0 +1,245 @@
+//! Reading browser tabs without the extension (macOS): Safari and Chromium browsers answer Apple
+//! Events with every window's tabs. TabKeeper asks them through `osascript` (JavaScript for
+//! Automation) with a fixed script; the browser's bundle id is passed as an argument, never
+//! spliced into the script. macOS asks the user once per browser ("TabKeeper wants to control
+//! Safari"). Firefox has no scripting support for tabs.
+//!
+//! This module is the pure part: the browser list, the script, parsing its answer and building a
+//! snapshot. Running the script is `platform::macos`; the sampling loop is `server::native`.
+
+use serde::Deserialize;
+
+use crate::protocol::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dialect {
+    /// Safari: `tabs[].name`, `currentTab`.
+    Safari,
+    /// Chrome and its relatives: `tabs[].title`, `activeTabIndex`, `mode` ("incognito").
+    Chromium,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NativeBrowser {
+    /// Settings key and source app id, e.g. "safari".
+    pub id: &'static str,
+    pub name: &'static str,
+    pub bundle_id: &'static str,
+    pub browser: Browser,
+    pub dialect: Dialect,
+}
+
+pub const BROWSERS: &[NativeBrowser] = &[
+    NativeBrowser { id: "safari", name: "Safari", bundle_id: "com.apple.Safari", browser: Browser::Safari, dialect: Dialect::Safari },
+    NativeBrowser { id: "chrome", name: "Chrome", bundle_id: "com.google.Chrome", browser: Browser::Chrome, dialect: Dialect::Chromium },
+    NativeBrowser { id: "edge", name: "Edge", bundle_id: "com.microsoft.edgemac", browser: Browser::Edge, dialect: Dialect::Chromium },
+    NativeBrowser { id: "brave", name: "Brave", bundle_id: "com.brave.Browser", browser: Browser::Brave, dialect: Dialect::Chromium },
+    NativeBrowser { id: "arc", name: "Arc", bundle_id: "company.thebrowser.Browser", browser: Browser::Arc, dialect: Dialect::Chromium },
+    NativeBrowser { id: "vivaldi", name: "Vivaldi", bundle_id: "com.vivaldi.Vivaldi", browser: Browser::Unknown, dialect: Dialect::Chromium },
+];
+
+pub fn by_id(id: &str) -> Option<&'static NativeBrowser> {
+    BROWSERS.iter().find(|b| b.id == id)
+}
+
+/// Client id of a browser read this way. Never sent by an extension (`native-` ids are refused
+/// from the network, see `server::is_own_client`).
+pub fn client_id(b: &NativeBrowser) -> String {
+    format!("native-{}", b.id)
+}
+
+pub fn from_client_id(client_id: &str) -> Option<&'static NativeBrowser> {
+    client_id.strip_prefix("native-").and_then(by_id)
+}
+
+/// Runs as `osascript -l JavaScript -e SCRIPT <bundle id> <safari|chromium>`. Prints JSON:
+/// `null` when the browser isn't running (checked without sending it an event, so it is never
+/// launched), `{"error":"denied"}` without permission, else `{"windows":[…]}`. Each window is read
+/// separately so a settings or download window without tabs doesn't fail the rest.
+pub const SCRIPT: &str = r#"
+function run(argv) {
+  var id = argv[0], safari = argv[1] === "safari";
+  var app;
+  try { app = Application(id); } catch (e) { return "null"; }
+  if (!app.running()) return "null";
+  var out = [];
+  try {
+    var wins = app.windows();
+    for (var i = 0; i < wins.length; i++) {
+      var w = wins[i];
+      try {
+        var urls = w.tabs.url();
+        var titles = safari ? w.tabs.name() : w.tabs.title();
+        var active = 0, incognito = false;
+        try { active = safari ? w.currentTab.index() : w.activeTabIndex(); } catch (e) {}
+        try { incognito = !safari && w.mode() === "incognito"; } catch (e) {}
+        out.push({ urls: urls, titles: titles, active: active, incognito: incognito });
+      } catch (e) {}
+    }
+  } catch (e) {
+    return JSON.stringify({ error: e.errorNumber === -1743 ? "denied" : "failed" });
+  }
+  return JSON.stringify({ windows: out });
+}
+"#;
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct NativeWindow {
+    pub urls: Vec<Option<String>>,
+    pub titles: Vec<Option<String>>,
+    /// 1-based index of the active tab; 0 when unknown.
+    #[serde(default)]
+    pub active: u32,
+    #[serde(default)]
+    pub incognito: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum NativeRead {
+    NotRunning,
+    /// The user hasn't allowed TabKeeper to control this browser (System Settings › Privacy &
+    /// Security › Automation).
+    Denied,
+    Failed(String),
+    Tabs { pid: i32, windows: Vec<NativeWindow> },
+}
+
+#[derive(Deserialize)]
+struct Output {
+    windows: Option<Vec<NativeWindow>>,
+    error: Option<String>,
+}
+
+/// Parses the script's output. `pid` identifies this run of the browser.
+pub fn parse(stdout: &str, pid: i32) -> NativeRead {
+    let s = stdout.trim();
+    if s.is_empty() || s == "null" {
+        return NativeRead::NotRunning;
+    }
+    match serde_json::from_str::<Output>(s) {
+        Ok(Output { error: Some(e), .. }) if e == "denied" => NativeRead::Denied,
+        Ok(Output { error: Some(e), .. }) => NativeRead::Failed(e),
+        Ok(Output { windows: Some(windows), .. }) => NativeRead::Tabs { pid, windows },
+        _ => NativeRead::Failed("unexpected answer from the browser".into()),
+    }
+}
+
+/// Start and new-tab pages are not history.
+fn is_blank(url: &str) -> bool {
+    url.is_empty()
+        || matches!(url, "about:blank" | "favorites://" | "topsites://" | "bookmarks://")
+        || url.starts_with("chrome://newtab")
+        || url.starts_with("edge://newtab")
+        || url.starts_with("brave://newtab")
+        || url.starts_with("vivaldi://startpage")
+        || url.starts_with("arc://newtab")
+}
+
+/// The session is this run of the browser: a quit and relaunch (new pid) is a restart, which is
+/// what starts the recovery comparison.
+pub fn session_id(boot_id: &str, pid: i32) -> String {
+    let boot: String = boot_id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(40).collect();
+    format!("{boot}-pid{pid}")
+}
+
+pub fn build_push(b: &NativeBrowser, windows: &[NativeWindow], session: &str, now: i64) -> SnapshotPush {
+    let mut wins = vec![];
+    let mut tabs = vec![];
+    for (wi, w) in windows.iter().enumerate() {
+        let id = wi as i64 + 1;
+        wins.push(WindowInfo { id, order: wi as u32, focused: wi == 0, incognito: w.incognito });
+        let mut index = 0;
+        for (ti, url) in w.urls.iter().enumerate() {
+            let Some(url) = url.as_deref() else { continue };
+            if is_blank(url) || url.len() > MAX_URL_LENGTH {
+                continue;
+            }
+            let title = w.titles.get(ti).cloned().flatten().unwrap_or_default();
+            tabs.push(TabInfo {
+                window_id: id,
+                index,
+                url: url.to_string(),
+                title: title.chars().take(MAX_TITLE_LENGTH).collect(),
+                active: w.active as usize == ti + 1,
+                pinned: false,
+                group_id: None,
+                group_title: None,
+                group_color: None,
+                discarded: false,
+                status: TabStatus::Complete,
+                broken: false,
+                app_id: None,
+            });
+            index += 1;
+        }
+    }
+    SnapshotPush {
+        protocol: PROTOCOL_VERSION,
+        client_id: client_id(b),
+        browser: b.browser,
+        browser_session_id: session.into(),
+        trigger: Trigger::Heartbeat,
+        captured_at: now,
+        buffered: false,
+        closing: false,
+        windows: wins,
+        tabs,
+        source: Some(Source { kind: SourceKind::Browser, app: b.id.into(), name: b.name.into() }),
+        favicons: vec![],
+        recently_closed: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_every_answer_the_script_gives() {
+        assert_eq!(parse("null\n", 1), NativeRead::NotRunning);
+        assert_eq!(parse(r#"{"error":"denied"}"#, 1), NativeRead::Denied);
+        assert!(matches!(parse(r#"{"error":"failed"}"#, 1), NativeRead::Failed(_)));
+        assert!(matches!(parse("garbage", 1), NativeRead::Failed(_)));
+        let r = parse(r#"{"windows":[{"urls":["https://a.com",null],"titles":["A",null],"active":1,"incognito":false}]}"#, 42);
+        let NativeRead::Tabs { pid, windows } = r else { panic!() };
+        assert_eq!((pid, windows.len(), windows[0].urls.len()), (42, 1, 2));
+    }
+
+    #[test]
+    fn builds_a_valid_snapshot_and_drops_start_pages() {
+        let chrome = by_id("chrome").unwrap();
+        let w = |urls: &[&str], active: u32, incognito: bool| NativeWindow {
+            urls: urls.iter().map(|u| Some(u.to_string())).collect(),
+            titles: urls.iter().map(|u| Some(format!("T {u}"))).collect(),
+            active,
+            incognito,
+        };
+        let p = build_push(
+            chrome,
+            &[w(&["https://a.com/", "chrome://newtab/", "https://b.com/"], 3, false), w(&["https://secret.com/"], 1, true)],
+            &session_id("boot-1796115371", 812),
+            1000,
+        );
+        assert!(p.validate().is_ok(), "{:?}", p.validate());
+        assert_eq!(p.client_id, "native-chrome");
+        assert_eq!(p.browser_session_id, "boot-1796115371-pid812");
+        let tabs: Vec<(i64, u32, &str, bool)> = p.tabs.iter().map(|t| (t.window_id, t.index, t.url.as_str(), t.active)).collect();
+        assert_eq!(
+            tabs,
+            [(1, 0, "https://a.com/", false), (1, 1, "https://b.com/", true), (2, 0, "https://secret.com/", true)]
+        );
+        // Incognito windows are marked so the ingest policy drops them unless allowed.
+        assert!(p.windows[1].incognito);
+        assert_eq!(p.source.as_ref().unwrap().name, "Chrome");
+    }
+
+    #[test]
+    fn client_ids_round_trip_and_ids_are_safe() {
+        for b in BROWSERS {
+            assert_eq!(from_client_id(&client_id(b)), Some(b));
+            assert!(crate::platform::is_safe_id(b.bundle_id));
+            assert!(Source { kind: SourceKind::Browser, app: b.id.into(), name: b.name.into() }.validate().is_ok());
+        }
+        assert_eq!(from_client_id("native-firefox"), None);
+    }
+}
