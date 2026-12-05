@@ -96,6 +96,24 @@ pub trait Platform: Send + Sync {
     fn boot_id(&self) -> Option<String> {
         None
     }
+
+    /// Whether browsers can be read without the extension here (macOS only).
+    fn native_browsers_supported(&self) -> bool {
+        false
+    }
+
+    /// Reads a browser's windows and tabs over Apple Events. Never launches the browser.
+    fn read_browser(
+        &self,
+        _b: &crate::core::native_browsers::NativeBrowser,
+    ) -> crate::core::native_browsers::NativeRead {
+        crate::core::native_browsers::NativeRead::Failed("only available on macOS".into())
+    }
+
+    /// Opens web pages in the browser with this bundle id. Callers pass URLs checked with `is_launchable`.
+    fn open_urls_in_bundle(&self, _bundle_id: &str, _urls: &[String]) -> Result<(), String> {
+        Err("only available on macOS".into())
+    }
 }
 
 /// Bundle ids, desktop ids: letters, digits and . - _ only, so they can never be read as options.

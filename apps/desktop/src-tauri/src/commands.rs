@@ -94,6 +94,12 @@ pub fn update_settings(
     if paused_changed {
         crate::server::set_paused(&state.server, settings.paused).map_err(err)?;
     }
+    if old.native_browsers != settings.native_browsers {
+        // Read newly turned-on browsers now, so macOS asks for permission while the user is
+        // looking at the switch rather than up to 15 seconds later.
+        let server = state.server.clone();
+        tauri::async_runtime::spawn_blocking(move || crate::server::native::sample_once(&server));
+    }
     let _ = state.server.events.send(ServerEvent::SettingsChanged);
     Ok(settings)
 }
@@ -286,6 +292,12 @@ pub fn documents_access(state: State<'_, AppState>) -> crate::platform::Document
 pub fn request_documents_access(state: State<'_, AppState>) -> crate::platform::DocumentsAccess {
     state.server.platform.request_documents_access();
     state.server.platform.documents_access()
+}
+
+/// Browsers read without the extension: which are on and what happened on the last read.
+#[tauri::command]
+pub fn native_browsers(state: State<'_, AppState>) -> crate::server::native::NativeReport {
+    crate::server::native::report(&state.server)
 }
 
 /// Launches an app recorded in a snapshot. Only the app starts; its documents are not restored.

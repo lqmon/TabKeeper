@@ -9,11 +9,12 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tabkeeper_lib::core::apps::RunningApp;
 use tabkeeper_lib::core::documents::{path_to_file_url, OpenDocument};
+use tabkeeper_lib::core::native_browsers::{NativeBrowser, NativeRead, NativeWindow};
 use tabkeeper_lib::db::Db;
 use tabkeeper_lib::platform::Platform;
 use tabkeeper_lib::protocol::Browser;
 use tabkeeper_lib::server::restore::{restore, RestoreRequest};
-use tabkeeper_lib::server::{self, local, ServerEvent, ServerState};
+use tabkeeper_lib::server::{self, local, native, ServerEvent, ServerState};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
@@ -23,6 +24,8 @@ struct Machine {
     boot: String,
     /// (app key or editor id, paths) for every reopen request.
     opened: Vec<(String, Vec<String>)>,
+    /// What Safari answers over Apple Events.
+    safari: Option<NativeRead>,
 }
 
 #[derive(Default, Clone)]
@@ -39,6 +42,19 @@ impl Platform for FakePlatform {
     }
     fn open_documents_in(&self, app: &RunningApp, paths: &[String]) -> Result<(), String> {
         self.0.lock().unwrap().opened.push((app.key(), paths.to_vec()));
+        Ok(())
+    }
+    fn native_browsers_supported(&self) -> bool {
+        true
+    }
+    fn read_browser(&self, b: &NativeBrowser) -> NativeRead {
+        match (b.id, &self.0.lock().unwrap().safari) {
+            ("safari", Some(r)) => r.clone(),
+            _ => NativeRead::NotRunning,
+        }
+    }
+    fn open_urls_in_bundle(&self, bundle: &str, urls: &[String]) -> Result<(), String> {
+        self.0.lock().unwrap().opened.push((bundle.to_string(), urls.to_vec()));
         Ok(())
     }
     fn open_in_editor(&self, editor: &str, paths: &[String]) -> Result<(), String> {
@@ -253,4 +269,77 @@ async fn editor_files_reopen_in_the_editor_when_its_extension_is_offline() {
     // An untitled buffer can only come back through the extension.
     assert_eq!(out.failed.len(), 1);
     assert_eq!(out.failed[0].url, "untitled:Untitled-1");
+}
+
+fn safari_tabs(pid: i32, urls: &[&str]) -> NativeRead {
+    NativeRead::Tabs {
+        pid,
+        windows: vec![NativeWindow {
+            urls: urls.iter().map(|u| Some(u.to_string())).collect(),
+            titles: urls.iter().map(|u| Some(format!("Page {u}"))).collect(),
+            active: 1,
+            incognito: false,
+        }],
+    }
+}
+
+#[tokio::test]
+async fn safari_without_the_extension_recovers_after_a_relaunch() {
+    let (st, addr, fake) = start().await;
+    {
+        let db = st.db.lock().unwrap();
+        let mut s = tabkeeper_lib::db::settings::load(&db.conn).unwrap();
+        s.native_browsers = vec!["safari".into()];
+        tabkeeper_lib::db::settings::save(&db.conn, &s).unwrap();
+    }
+    let seven = [
+        "https://mail.example.com/inbox",
+        "https://github.com/tauri-apps/tauri",
+        "https://docs.rs/rusqlite/",
+        "https://news.ycombinator.com/",
+        "https://en.wikipedia.org/wiki/Time_machine",
+        "https://example.org/recipes/soup",
+        "javascript:alert(1)",
+    ];
+    let mut rx = st.events.subscribe();
+    fake.0.lock().unwrap().boot = "boot-9".into();
+    fake.0.lock().unwrap().safari = Some(safari_tabs(100, &seven));
+    native::sample_once(&st);
+    native::sample_once(&st);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    // Safari quit and was started again (new process) with 3 of its tabs.
+    fake.0.lock().unwrap().safari = Some(safari_tabs(200, &seven[..3]));
+    native::sample_once(&st);
+    native::sample_once(&st);
+    let (id, kind, name, missing) = wait_recovery(&mut rx).await;
+    assert_eq!(
+        (kind.as_str(), name.as_deref(), missing),
+        ("browser", Some("Safari"), 4)
+    );
+
+    let out = restore(st.clone(), recovery_request(id)).await.unwrap();
+    assert_eq!(out.via, "system");
+    let opened = fake.0.lock().unwrap().opened.clone();
+    assert_eq!(
+        opened,
+        [(
+            "com.apple.Safari".to_string(),
+            seven[3..6].iter().map(|u| u.to_string()).collect::<Vec<_>>()
+        )]
+    );
+    // Never handed to the OS: only web pages are.
+    assert_eq!(out.failed.len(), 1);
+    assert_eq!(out.failed[0].url, "javascript:alert(1)");
+
+    // No extension can pair as one of TabKeeper's own sources.
+    let code = st.pairing.lock().unwrap().current().code;
+    let (status, _) = http(
+        addr,
+        "POST",
+        "/v1/pair",
+        None,
+        &json!({ "code": code, "clientId": "native-safari", "browser": "safari", "extensionVersion": "0.2.0" }),
+    )
+    .await;
+    assert_eq!(status, 400);
 }

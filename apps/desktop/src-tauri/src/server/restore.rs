@@ -162,13 +162,14 @@ fn to_reopen(t: &TabRow) -> ReopenTab {
 
 /// Opens through the OS: only http(s)/file URLs, in one call so the browser opens them in order.
 fn open_via_system(st: &ServerState, browser: Browser, tabs: &[TabRow]) -> Vec<OpenResult> {
+    open_web_pages(tabs, |urls| st.platform.open_urls(browser, urls))
+}
+
+/// Only web pages are handed to the OS (SECURITY.md, H1); other addresses get an error each.
+fn open_web_pages(tabs: &[TabRow], open: impl FnOnce(&[String]) -> Result<(), String>) -> Vec<OpenResult> {
     let (ok, bad): (Vec<&TabRow>, Vec<&TabRow>) = tabs.iter().partition(|t| is_launchable(&t.url));
     let urls: Vec<String> = ok.iter().map(|t| t.url.clone()).collect();
-    let launched = if urls.is_empty() {
-        Ok(())
-    } else {
-        st.platform.open_urls(browser, &urls)
-    };
+    let launched = if urls.is_empty() { Ok(()) } else { open(&urls) };
     let mut by_url: Vec<OpenResult> = vec![];
     for t in tabs {
         let error = if bad.iter().any(|b| b.id == t.id) {
@@ -306,6 +307,14 @@ pub async fn restore(st: Arc<ServerState>, req: RestoreRequest) -> Result<Restor
         ("simulated".to_string(), open_simulated(&st, &plan)?)
     } else if plan.client_id == super::local::LOCAL_CLIENT_ID {
         ("apps".to_string(), open_local_documents(&st, &plan))
+    } else if let Some(b) = crate::core::native_browsers::from_client_id(&plan.client_id) {
+        // Read without the extension: the pages open in that same browser (by bundle id), in its
+        // front window. Windows aren't recreated.
+        let bundle = b.bundle_id;
+        (
+            "system".to_string(),
+            open_web_pages(&plan.tabs, |urls| st.platform.open_urls_in_bundle(bundle, urls)),
+        )
     } else {
         let reopen: Vec<ReopenTab> = plan.tabs.iter().map(to_reopen).collect();
         match dispatch_reopen(&st, &plan.client_id, reopen, req.new_window).await {

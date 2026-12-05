@@ -6,6 +6,7 @@ use objc2_app_kit::{NSApplicationActivationPolicy, NSWorkspace};
 
 use super::{is_safe_id, spawn, Platform, RunningApp};
 use crate::core::apps::dedupe;
+use crate::core::native_browsers::{self, Dialect, NativeBrowser, NativeRead};
 use crate::protocol::Browser;
 
 pub struct MacOs;
@@ -107,6 +108,67 @@ impl Platform for MacOs {
         }
         let mut args = vec!["-b".to_string(), ed.mac_bundle_id.to_string()];
         args.extend(paths);
+        spawn("open", &args)
+    }
+
+    fn native_browsers_supported(&self) -> bool {
+        true
+    }
+
+    fn read_browser(&self, b: &NativeBrowser) -> NativeRead {
+        // Find the browser's process first: no process, no Apple Event, so it is never launched
+        // (the script checks again, in case it quit in between).
+        let pid = NSWorkspace::sharedWorkspace()
+            .runningApplications()
+            .iter()
+            .find(|a| a.bundleIdentifier().is_some_and(|id| id.to_string() == b.bundle_id))
+            .map(|a| a.processIdentifier());
+        let Some(pid) = pid else { return NativeRead::NotRunning };
+        let dialect = match b.dialect {
+            Dialect::Safari => "safari",
+            Dialect::Chromium => "chromium",
+        };
+        // Fixed script; the bundle id is an argument, never part of the script text.
+        let child = std::process::Command::new("/usr/bin/osascript")
+            .args(["-l", "JavaScript", "-e", native_browsers::SCRIPT, b.bundle_id, dialect])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+        let mut child = match child {
+            Ok(c) => c,
+            Err(e) => return NativeRead::Failed(e.to_string()),
+        };
+        // A browser busy with a modal dialog may not answer; don't hold up the loop.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            match child.try_wait() {
+                Ok(Some(_)) => break,
+                Ok(None) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(50))
+                }
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return NativeRead::Failed("the browser didn't answer in time".into());
+                }
+            }
+        }
+        let mut out = String::new();
+        if let Some(mut s) = child.stdout.take() {
+            use std::io::Read;
+            let _ = s.read_to_string(&mut out);
+        }
+        native_browsers::parse(&out, pid)
+    }
+
+    fn open_urls_in_bundle(&self, bundle_id: &str, urls: &[String]) -> Result<(), String> {
+        if !is_safe_id(bundle_id) {
+            return Err("bad bundle id".into());
+        }
+        let mut args = vec!["-b".to_string(), bundle_id.to_string()];
+        // Only http(s) URLs (checked by the caller), so none starts with '-'.
+        args.extend(urls.iter().filter(|u| super::is_launchable(u)).cloned());
         spawn("open", &args)
     }
 

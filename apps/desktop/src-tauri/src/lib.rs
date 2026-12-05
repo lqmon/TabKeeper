@@ -154,6 +154,8 @@ pub fn run() {
             tauri::async_runtime::spawn(core::scheduler::run(db_for_jobs.clone()));
             // "This computer": documents open in other apps, and running apps.
             tauri::async_runtime::spawn(server::local::run(server.clone()));
+            // Browsers read without the extension (macOS, only those turned on in Settings).
+            tauri::async_runtime::spawn(server::native::run(server.clone()));
 
             let handle = app.handle().clone();
             let mut rx = server.events.subscribe();
@@ -205,6 +207,7 @@ pub fn run() {
             commands::launch_app,
             commands::documents_access,
             commands::request_documents_access,
+            commands::native_browsers,
             commands::show_main_window,
             commands::hide_tray_popover,
             commands::quit_app,

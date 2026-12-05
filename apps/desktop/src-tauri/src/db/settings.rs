@@ -25,6 +25,9 @@ pub struct Settings {
     pub retention_by_source: std::collections::HashMap<String, u32>,
     /// Record which documents other apps have open (macOS: needs Accessibility permission).
     pub track_documents: bool,
+    /// macOS: browsers read without the extension, over Apple Events ("safari", "chrome", …;
+    /// see `core::native_browsers`). Off for all by default: each needs the user's permission.
+    pub native_browsers: Vec<String>,
     /// Global shortcut that shows the app with the command palette open. Empty = off.
     pub shortcut_palette: String,
     /// Global shortcut that asks every connected browser for a snapshot. Empty = off.
@@ -47,6 +50,7 @@ impl Default for Settings {
             include_private_windows: false,
             retention_by_source: Default::default(),
             track_documents: true,
+            native_browsers: vec![],
             shortcut_palette: "CmdOrCtrl+Alt+K".into(),
             shortcut_snapshot: "CmdOrCtrl+Alt+S".into(),
         }
@@ -74,6 +78,14 @@ impl Settings {
                 .any(|(k, d)| k.len() > 80 || !(1..=3650).contains(d))
         {
             return Err("each source must be remembered for 1 to 3650 days".into());
+        }
+        if self.native_browsers.len() > 20
+            || self
+                .native_browsers
+                .iter()
+                .any(|b| crate::core::native_browsers::by_id(b).is_none())
+        {
+            return Err("unknown browser in the list of browsers read without the extension".into());
         }
         if !(10..=1_000_000).contains(&self.max_snapshots) {
             return Err("max snapshots must be between 10 and 1,000,000".into());

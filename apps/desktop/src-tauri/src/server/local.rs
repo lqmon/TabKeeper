@@ -130,33 +130,43 @@ pub fn sample_once(st: &Arc<ServerState>) {
     }
     // Boot id identifies the session; without one, fall back to a fixed id (no reboot detection).
     let boot = st.platform.boot_id().unwrap_or_else(|| "boot-unknown".into());
-    let mut push = build_push(&docs, &boot, now_ms());
+    let push = build_push(&docs, &boot, now_ms());
+    store_own(st, &s, push, Some(&running));
+}
+
+/// Stores a snapshot TabKeeper took itself ("This computer", browsers read without the
+/// extension): ingest policy, dedupe, settle tracking and the UI event, as for extension pushes.
+pub(super) fn store_own(
+    st: &Arc<ServerState>,
+    s: &settings::Settings,
+    mut push: SnapshotPush,
+    running: Option<&[RunningApp]>,
+) {
+    let client = push.client_id.clone();
+    let session = push.browser_session_id.clone();
     let outcome = {
         let mut db = st.db.lock().unwrap();
-        let Ok(policy) = IngestPolicy::from_settings(&s) else {
+        let Ok(policy) = IngestPolicy::from_settings(s) else {
             return;
         };
         policy.apply(&mut push);
         let o = match snapshots::ingest(&mut db.conn, &push, now_ms()) {
             Ok(o) => o,
-            Err(e) => return tracing::warn!(error = %e, "could not store this computer's snapshot"),
+            Err(e) => return tracing::warn!(error = %e, client = %client, "could not store an own snapshot"),
         };
-        if let Err(e) = apps::record(&db.conn, o.snapshot_id, &running) {
-            tracing::warn!(error = %e, "could not store running apps");
+        if let Some(running) = running {
+            if let Err(e) = apps::record(&db.conn, o.snapshot_id, running) {
+                tracing::warn!(error = %e, "could not store running apps");
+            }
         }
         o
     };
-    // Counts only: never paths or titles in logs.
-    tracing::debug!(
-        documents = push.tabs.len(),
-        apps = running.len(),
-        deduped = outcome.deduped,
-        "sampled this computer"
-    );
-    super::recovery::on_snapshot(st, LOCAL_CLIENT_ID, &boot, &outcome.content_hash, outcome.new_session);
+    // Counts only: never paths, URLs or titles in logs.
+    tracing::debug!(client = %client, tabs = push.tabs.len(), deduped = outcome.deduped, "own snapshot");
+    super::recovery::on_snapshot(st, &client, &session, &outcome.content_hash, outcome.new_session);
     let _ = st.events.send(ServerEvent::SnapshotStored {
         snapshot_id: outcome.snapshot_id,
-        client_id: LOCAL_CLIENT_ID.into(),
+        client_id: client,
         deduped: outcome.deduped,
         new_session: outcome.new_session,
         tab_count: push.tabs.len(),

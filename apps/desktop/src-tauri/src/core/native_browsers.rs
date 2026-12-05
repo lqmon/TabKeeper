@@ -30,12 +30,48 @@ pub struct NativeBrowser {
 }
 
 pub const BROWSERS: &[NativeBrowser] = &[
-    NativeBrowser { id: "safari", name: "Safari", bundle_id: "com.apple.Safari", browser: Browser::Safari, dialect: Dialect::Safari },
-    NativeBrowser { id: "chrome", name: "Chrome", bundle_id: "com.google.Chrome", browser: Browser::Chrome, dialect: Dialect::Chromium },
-    NativeBrowser { id: "edge", name: "Edge", bundle_id: "com.microsoft.edgemac", browser: Browser::Edge, dialect: Dialect::Chromium },
-    NativeBrowser { id: "brave", name: "Brave", bundle_id: "com.brave.Browser", browser: Browser::Brave, dialect: Dialect::Chromium },
-    NativeBrowser { id: "arc", name: "Arc", bundle_id: "company.thebrowser.Browser", browser: Browser::Arc, dialect: Dialect::Chromium },
-    NativeBrowser { id: "vivaldi", name: "Vivaldi", bundle_id: "com.vivaldi.Vivaldi", browser: Browser::Unknown, dialect: Dialect::Chromium },
+    NativeBrowser {
+        id: "safari",
+        name: "Safari",
+        bundle_id: "com.apple.Safari",
+        browser: Browser::Safari,
+        dialect: Dialect::Safari,
+    },
+    NativeBrowser {
+        id: "chrome",
+        name: "Chrome",
+        bundle_id: "com.google.Chrome",
+        browser: Browser::Chrome,
+        dialect: Dialect::Chromium,
+    },
+    NativeBrowser {
+        id: "edge",
+        name: "Edge",
+        bundle_id: "com.microsoft.edgemac",
+        browser: Browser::Edge,
+        dialect: Dialect::Chromium,
+    },
+    NativeBrowser {
+        id: "brave",
+        name: "Brave",
+        bundle_id: "com.brave.Browser",
+        browser: Browser::Brave,
+        dialect: Dialect::Chromium,
+    },
+    NativeBrowser {
+        id: "arc",
+        name: "Arc",
+        bundle_id: "company.thebrowser.Browser",
+        browser: Browser::Arc,
+        dialect: Dialect::Chromium,
+    },
+    NativeBrowser {
+        id: "vivaldi",
+        name: "Vivaldi",
+        bundle_id: "com.vivaldi.Vivaldi",
+        browser: Browser::Unknown,
+        dialect: Dialect::Chromium,
+    },
 ];
 
 pub fn by_id(id: &str) -> Option<&'static NativeBrowser> {
@@ -101,7 +137,10 @@ pub enum NativeRead {
     /// Security › Automation).
     Denied,
     Failed(String),
-    Tabs { pid: i32, windows: Vec<NativeWindow> },
+    Tabs {
+        pid: i32,
+        windows: Vec<NativeWindow>,
+    },
 }
 
 #[derive(Deserialize)]
@@ -119,7 +158,9 @@ pub fn parse(stdout: &str, pid: i32) -> NativeRead {
     match serde_json::from_str::<Output>(s) {
         Ok(Output { error: Some(e), .. }) if e == "denied" => NativeRead::Denied,
         Ok(Output { error: Some(e), .. }) => NativeRead::Failed(e),
-        Ok(Output { windows: Some(windows), .. }) => NativeRead::Tabs { pid, windows },
+        Ok(Output {
+            windows: Some(windows), ..
+        }) => NativeRead::Tabs { pid, windows },
         _ => NativeRead::Failed("unexpected answer from the browser".into()),
     }
 }
@@ -138,7 +179,11 @@ fn is_blank(url: &str) -> bool {
 /// The session is this run of the browser: a quit and relaunch (new pid) is a restart, which is
 /// what starts the recovery comparison.
 pub fn session_id(boot_id: &str, pid: i32) -> String {
-    let boot: String = boot_id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(40).collect();
+    let boot: String = boot_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+        .take(40)
+        .collect();
     format!("{boot}-pid{pid}")
 }
 
@@ -147,7 +192,12 @@ pub fn build_push(b: &NativeBrowser, windows: &[NativeWindow], session: &str, no
     let mut tabs = vec![];
     for (wi, w) in windows.iter().enumerate() {
         let id = wi as i64 + 1;
-        wins.push(WindowInfo { id, order: wi as u32, focused: wi == 0, incognito: w.incognito });
+        wins.push(WindowInfo {
+            id,
+            order: wi as u32,
+            focused: wi == 0,
+            incognito: w.incognito,
+        });
         let mut index = 0;
         for (ti, url) in w.urls.iter().enumerate() {
             let Some(url) = url.as_deref() else { continue };
@@ -184,7 +234,11 @@ pub fn build_push(b: &NativeBrowser, windows: &[NativeWindow], session: &str, no
         closing: false,
         windows: wins,
         tabs,
-        source: Some(Source { kind: SourceKind::Browser, app: b.id.into(), name: b.name.into() }),
+        source: Some(Source {
+            kind: SourceKind::Browser,
+            app: b.id.into(),
+            name: b.name.into(),
+        }),
         favicons: vec![],
         recently_closed: None,
     }
@@ -200,7 +254,10 @@ mod tests {
         assert_eq!(parse(r#"{"error":"denied"}"#, 1), NativeRead::Denied);
         assert!(matches!(parse(r#"{"error":"failed"}"#, 1), NativeRead::Failed(_)));
         assert!(matches!(parse("garbage", 1), NativeRead::Failed(_)));
-        let r = parse(r#"{"windows":[{"urls":["https://a.com",null],"titles":["A",null],"active":1,"incognito":false}]}"#, 42);
+        let r = parse(
+            r#"{"windows":[{"urls":["https://a.com",null],"titles":["A",null],"active":1,"incognito":false}]}"#,
+            42,
+        );
         let NativeRead::Tabs { pid, windows } = r else { panic!() };
         assert_eq!((pid, windows.len(), windows[0].urls.len()), (42, 1, 2));
     }
@@ -216,17 +273,28 @@ mod tests {
         };
         let p = build_push(
             chrome,
-            &[w(&["https://a.com/", "chrome://newtab/", "https://b.com/"], 3, false), w(&["https://secret.com/"], 1, true)],
+            &[
+                w(&["https://a.com/", "chrome://newtab/", "https://b.com/"], 3, false),
+                w(&["https://secret.com/"], 1, true),
+            ],
             &session_id("boot-1796115371", 812),
             1000,
         );
         assert!(p.validate().is_ok(), "{:?}", p.validate());
         assert_eq!(p.client_id, "native-chrome");
         assert_eq!(p.browser_session_id, "boot-1796115371-pid812");
-        let tabs: Vec<(i64, u32, &str, bool)> = p.tabs.iter().map(|t| (t.window_id, t.index, t.url.as_str(), t.active)).collect();
+        let tabs: Vec<(i64, u32, &str, bool)> = p
+            .tabs
+            .iter()
+            .map(|t| (t.window_id, t.index, t.url.as_str(), t.active))
+            .collect();
         assert_eq!(
             tabs,
-            [(1, 0, "https://a.com/", false), (1, 1, "https://b.com/", true), (2, 0, "https://secret.com/", true)]
+            [
+                (1, 0, "https://a.com/", false),
+                (1, 1, "https://b.com/", true),
+                (2, 0, "https://secret.com/", true)
+            ]
         );
         // Incognito windows are marked so the ingest policy drops them unless allowed.
         assert!(p.windows[1].incognito);
@@ -238,7 +306,13 @@ mod tests {
         for b in BROWSERS {
             assert_eq!(from_client_id(&client_id(b)), Some(b));
             assert!(crate::platform::is_safe_id(b.bundle_id));
-            assert!(Source { kind: SourceKind::Browser, app: b.id.into(), name: b.name.into() }.validate().is_ok());
+            assert!(Source {
+                kind: SourceKind::Browser,
+                app: b.id.into(),
+                name: b.name.into()
+            }
+            .validate()
+            .is_ok());
         }
         assert_eq!(from_client_id("native-firefox"), None);
     }

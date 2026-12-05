@@ -6,6 +6,7 @@
 //! protocol-shaped 413 instead of a plain-text one.
 
 pub mod local;
+pub mod native;
 pub mod pairing;
 pub mod ratelimit;
 pub mod recovery;
@@ -202,6 +203,12 @@ pub fn is_extension_origin(origin: &str) -> bool {
 
 /// A token lets an install write as itself, or as one of its sub-clients `<install>-w<suffix>`:
 /// each VS Code window is a sub-client, so windows keep separate histories under one pairing.
+/// Client ids TabKeeper uses for snapshots it takes itself ("This computer", browsers read
+/// without the extension). No extension may pair as one, so none can write into their history.
+pub fn is_own_client(client_id: &str) -> bool {
+    client_id == local::LOCAL_CLIENT_ID || client_id.starts_with("native-")
+}
+
 pub fn may_write_as(token_client: &str, client: &str) -> bool {
     client == token_client
         || client
@@ -335,7 +342,7 @@ async fn pair(State(st): State<Arc<ServerState>>, req: Request) -> Result<Json<P
     let (parts, body) = req.into_parts();
     let p: PairRequest = read_json(body, &parts.headers, MAX_PAIR_BODY).await?;
     p.validate().map_err(ApiError::bad_request)?;
-    if p.source.as_ref().is_some_and(|s| s.kind == SourceKind::Apps) {
+    if p.source.as_ref().is_some_and(|s| s.kind == SourceKind::Apps) || is_own_client(&p.client_id) {
         return Err(ApiError::bad_request("the apps source is TabKeeper's own"));
     }
     if !st.pairing.lock().unwrap().try_consume(&p.code) {

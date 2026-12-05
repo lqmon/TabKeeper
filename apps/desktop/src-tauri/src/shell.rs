@@ -240,7 +240,10 @@ pub fn refresh_tray<R: Runtime>(app: &AppHandle<R>) {
 
 /// Asks every connected browser for a snapshot (tray, global shortcut, app button).
 pub fn snapshot_now<R: Runtime>(app: &AppHandle<R>) -> usize {
-    let n = crate::server::ws::request_snapshots(&app.state::<AppState>().server);
+    let server = app.state::<AppState>().server.clone();
+    let n = crate::server::ws::request_snapshots(&server);
+    // Browsers read without the extension are read right away too.
+    tauri::async_runtime::spawn_blocking(move || crate::server::native::sample_once(&server));
     tracing::info!(browsers = n, "snapshot requested");
     n
 }
