@@ -193,6 +193,8 @@ export interface Settings {
   trackApps: boolean;
   /** Record documents open in other apps ("This computer"). macOS asks for Accessibility. */
   trackDocuments: boolean;
+  /** macOS: browsers read without the extension ("safari", "chrome", "edge", "brave", "arc", "vivaldi"). */
+  nativeBrowsers: string[];
   launchAtLogin: boolean;
   excludedPatterns: string[];
   stripQueryStrings: boolean;
@@ -240,6 +242,14 @@ export interface ClosedRow {
 }
 
 /** granted / needsPermission (macOS, not yet allowed) / limited (Windows, Linux: files passed at app launch only). */
+export type NativeState = "off" | "notRunning" | "denied" | "failed" | "ok" | "extension" | "waiting";
+
+export interface NativeReport {
+  /** Only macOS can read browsers without the extension. */
+  supported: boolean;
+  browsers: { id: string; name: string; enabled: boolean; state: NativeState; tabs: number | null; checkedAt: number | null }[];
+}
+
 export type DocumentsAccess = "granted" | "needsPermission" | "limited";
 
 export interface Backend {
@@ -276,6 +286,8 @@ export interface Backend {
   documentsAccess(): Promise<DocumentsAccess>;
   /** macOS: shows the system prompt. Returns the state right after. */
   requestDocumentsAccess(): Promise<DocumentsAccess>;
+  /** Browsers read without the extension and the result of their last read. */
+  nativeBrowsers(): Promise<NativeReport>;
   /** Asks every connected browser for a snapshot; returns how many were asked. */
   snapshotNow(): Promise<number>;
   showMainWindow(): Promise<void>;

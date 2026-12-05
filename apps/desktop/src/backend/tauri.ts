@@ -33,6 +33,7 @@ export const tauriBackend: Backend = {
   launchApp: (entryId) => invoke("launch_app", { entryId }),
   documentsAccess: () => invoke("documents_access"),
   requestDocumentsAccess: () => invoke("request_documents_access"),
+  nativeBrowsers: () => invoke("native_browsers"),
   snapshotNow: () => invoke("snapshot_now"),
   showMainWindow: () => invoke("show_main_window"),
   hideTrayPopover: () => invoke("hide_tray_popover"),

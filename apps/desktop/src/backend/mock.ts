@@ -7,6 +7,7 @@ import type {
   AppEntry,
   Backend,
   DocumentsAccess,
+  NativeReport,
   RunningApp,
   CompareView,
   RecoveryRow,
@@ -33,7 +34,7 @@ const emit = (e: ServerEvent) => listeners.forEach((l) => l(e));
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 let settings: Settings = {
-  paused: false, retentionDays: 30, retentionBySource: { "local-apps": 7 }, trackDocuments: true, maxSnapshots: 2000, heartbeatSeconds: 60, notifications: true, trackApps: true,
+  paused: false, retentionDays: 30, retentionBySource: { "local-apps": 7 }, trackDocuments: true, nativeBrowsers: ["safari"], maxSnapshots: 2000, heartbeatSeconds: 60, notifications: true, trackApps: true,
   launchAtLogin: false, excludedPatterns: [], stripQueryStrings: false, includeInternalPages: false, includePrivateWindows: false,
   shortcutPalette: "CmdOrCtrl+Alt+K", shortcutSnapshot: "CmdOrCtrl+Alt+S",
 };
@@ -342,6 +343,19 @@ export const mockBackend: Backend = {
   },
   documentsAccess: async () => documentsAccess,
   requestDocumentsAccess: async () => (documentsAccess = "granted"),
+  async nativeBrowsers() {
+    const names: [string, string][] = [["safari", "Safari"], ["chrome", "Chrome"], ["edge", "Edge"], ["brave", "Brave"], ["arc", "Arc"], ["vivaldi", "Vivaldi"]];
+    // Chrome has the extension in the seeded history; Safari is read without it.
+    const state = (id: string, on: boolean) => (!on ? "off" : id === "safari" ? "ok" : id === "chrome" ? "extension" : "notRunning");
+    return {
+      supported: true,
+      browsers: names.map(([id, name]) => {
+        const enabled = settings.nativeBrowsers.includes(id);
+        const s = state(id, enabled) as NativeReport["browsers"][number]["state"];
+        return { id, name, enabled, state: s, tabs: s === "ok" ? 6 : null, checkedAt: enabled ? Date.now() - 4000 : null };
+      }),
+    };
+  },
   snapshotNow: async () => (paired ? 1 : 0),
   showMainWindow: async () => {},
   hideTrayPopover: async () => {},

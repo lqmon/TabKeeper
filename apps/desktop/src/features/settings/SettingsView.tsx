@@ -1,9 +1,9 @@
 // Settings as grouped panels with the explanation next to each control. Changes save as you make
 // them; the retention panel previews exactly what pruning would delete before you commit to it.
 import * as Dialog from "@radix-ui/react-dialog";
-import { Bell, Database, Download, Eye, HardDrive, Keyboard, MonitorSmartphone, Palette, Power, Shield, Timer, Trash2, Upload } from "lucide-react";
+import { AppWindow, Bell, Database, Download, Eye, HardDrive, Keyboard, MonitorSmartphone, Palette, Power, Shield, Timer, Trash2, Upload } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { backend, type DocumentsAccess, type PruneReport, type Settings, type TimelineEntry } from "../../backend";
+import { backend, type DocumentsAccess, type NativeReport, type PruneReport, type Settings, type TimelineEntry } from "../../backend";
 import { bytes, fmtDay, plural, timeAgo } from "../../lib/format";
 import type { ThemeChoice } from "../../lib/theme";
 import { installOf, kindOf, sourceLabel } from "../../lib/source";
@@ -223,6 +223,8 @@ export function SettingsView() {
           <button className="btn" onClick={() => useApp.getState().setOnboarding(true)}>Pair a browser or editor…</button>
         </Panel>
 
+        <NativeBrowsersPanel value={draft.nativeBrowsers} onChange={(v) => void commit({ ...draft, nativeBrowsers: v })} />
+
         <Panel icon={<Palette />} title="Appearance">
           <Row label="Theme" hint="System follows your OS setting.">
             <Segmented<ThemeChoice> label="Theme" value={theme} onChange={setTheme} options={[["system", "System"], ["dark", "Dark"], ["light", "Light"]]} />
@@ -332,6 +334,67 @@ function DocumentsAccessRow() {
         <button className="btn" onClick={() => void backend.requestDocumentsAccess().then(setAccess)}>Open the permission prompt</button>
       </div>
     </div>
+  );
+}
+
+const NATIVE_TEXT: Record<NativeReport["browsers"][number]["state"], string> = {
+  off: "Off",
+  waiting: "Checking…",
+  notRunning: "Not running",
+  ok: "Reading",
+  extension: "Using the extension instead",
+  denied: "Not allowed yet",
+  failed: "Didn't answer",
+};
+
+/** macOS: Safari and Chromium browsers read over Apple Events, no extension needed. */
+function NativeBrowsersPanel({ value, onChange }: { value: string[]; onChange(v: string[]): void }) {
+  const [report, setReport] = useState<NativeReport | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => void backend.nativeBrowsers().then((r) => alive && setReport(r));
+    load();
+    const t = setInterval(load, 3000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [value]);
+  if (!report?.supported) return null;
+  const denied = report.browsers.some((b) => b.state === "denied");
+  return (
+    <Panel icon={<AppWindow />} title="Browsers without the extension">
+      <p className="text-xs leading-relaxed text-muted">
+        TabKeeper can read the tabs of these browsers directly, so you don't need to install the extension. macOS asks once per browser (“TabKeeper wants to control Safari”).
+        TabKeeper only reads window and tab addresses and titles. Missing tabs reopen in the same browser, though not in their original windows. Firefox can't be read this way.
+      </p>
+      {report.browsers.map((b) => (
+        <Row
+          key={b.id}
+          label={b.name}
+          hint={
+            b.enabled ? (
+              <span className={b.state === "denied" || b.state === "failed" ? "text-suspect" : undefined}>
+                {NATIVE_TEXT[b.state]}
+                {b.state === "ok" && b.tabs !== null ? ` ${b.tabs} ${b.tabs === 1 ? "tab" : "tabs"}` : ""}
+              </span>
+            ) : undefined
+          }
+        >
+          <Toggle
+            checked={value.includes(b.id)}
+            onChange={(on) => onChange(on ? [...value, b.id] : value.filter((x) => x !== b.id))}
+            label={`Read ${b.name} without the extension`}
+          />
+        </Row>
+      ))}
+      {denied && (
+        <p className="rounded-xl border border-suspect/30 bg-suspect/[0.06] p-3 text-xs leading-relaxed text-muted">
+          To allow it later: System Settings › Privacy &amp; Security › Automation › TabKeeper, then turn on the browser.
+        </p>
+      )}
+      <p className="text-xs text-faint">If a browser also has the extension, the extension is used and this is skipped. Tabs are read every 15 seconds while the browser is open.</p>
+    </Panel>
   );
 }
 
