@@ -36,6 +36,8 @@ Request `PairRequest`: `{"code":"K7MXQ4","clientId":"client-…","browser":"chro
 
 Response `PairResponse`: `{"token":"<64 hex chars>","serverKey":"<64 hex chars>"}`. The server key is the same for every paired extension and changes when all data is deleted.
 
+Client ids `local-apps` and `native-…` belong to sources the app reads itself (decisions.md D47, D51); pairing with one is refused (400).
+
 An editor adds `"source":{"kind":"editor","app":"vscode","name":"Visual Studio Code"}` (`app` is `[a-z0-9-]{1,32}`: `vscode`, `vscode-insiders`, `cursor`, `windsurf`, `vscodium`; `name` up to 120 characters). `kind:"apps"` is refused: that source is the app's own.
 
 The code is shown in the app, case-insensitive, single-use, valid for 5 minutes, and replaced after 5 wrong attempts. The app stores only SHA-256 of the token. Pairing again from the same `clientId` replaces its token.

@@ -44,6 +44,7 @@ Run the README's [manual test checklist](../README.md#manual-test-checklist) on 
 
 ## 5. Publish
 
+- [ ] If you sign with a Developer ID and the hardened runtime, add the `com.apple.security.automation.apple-events` entitlement, or reading browsers without the extension stops working (decisions.md D51).
 - [ ] Add a `releases/v<version>/` folder: the installers and extension zips, `SHA256SUMS` (`shasum -a 256 *.dmg *.msi *.exe *.deb *.AppImage *.zip *.vsix > SHA256SUMS`, listing only the files present) and `NOTES.md`; add a row to `releases/README.md`.
 - [ ] Tag the release commit `v<version>` and push the tag.
 - [ ] Create a GitHub release for the tag, attach the installers and extension zips, and paste the changes since the last release.

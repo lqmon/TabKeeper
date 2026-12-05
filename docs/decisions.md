@@ -236,6 +236,18 @@ A document reopens only if the path exists, is a regular file, and has no progra
 
 `packages/client` holds the loopback transport, the hello proof and the live channel, moved out of the browser extension so the editor extension uses the same code. It has no dependencies beyond `@tabkeeper/shared`. The privacy check (`scripts/check-privacy.mjs`) covers it and the editor extension: network calls only in the listed files, loopback URLs only.
 
+### D51. Browsers without the extension on macOS, over Apple Events
+
+Safari and the Chromium browsers (Chrome, Edge, Brave, Arc, Vivaldi) answer Apple Events with every window's tabs, so on macOS the app can read them itself and no extension is needed. A native rewrite (Swift on macOS, .NET on Windows) was considered and rejected: the language grants no extra access. What an app may read is decided by OS permissions, and Rust calls the same APIs. Windows has no equivalent: UI Automation exposes only the active tab's address per window, so the extension stays necessary there and for Firefox.
+
+- `osascript -l JavaScript` with a fixed script (`core::native_browsers::SCRIPT`). The bundle id and dialect are arguments, never script text. No new crate; `NSAppleScript` in-process would need more `objc2` features for the same result. 10 s timeout.
+- A browser is read only if NSWorkspace lists it as running, and the script checks `running()` before sending any event, so TabKeeper never launches a browser.
+- Off for every browser by default; each is turned on in Settings, and macOS asks for the Automation permission at that moment (the read happens immediately). `NSAppleEventsUsageDescription` in `src-tauri/Info.plist` says why. A signed build with the hardened runtime also needs the `com.apple.security.automation.apple-events` entitlement (docs/release.md).
+- Every 15 s, as client `native-<id>`, with the browser's process id (plus boot id) as the session, so quitting and relaunching the browser is a restart and starts recovery. Identical reads are deduplicated as usual, so the database only grows when tabs change.
+- If the browser's extension was heard from in the last 10 minutes, the browser is skipped, so its tabs are not recorded twice. (Arc's extension reports itself as Chrome, so Arc can't be matched this way.)
+- Reopening goes to the same browser by bundle id (`open -b`), web pages only (H1). Original windows, pinned state and groups are not recreated; the extension is still better at that.
+- `local-apps` and `native-*` are the app's own client ids. Pairing with one is refused (`server::is_own_client`), so no extension can write into those histories.
+
 ## Platform
 
 ### D16. Linux tray is a menu, not a popover
@@ -276,6 +288,7 @@ Tauri's `app_data_dir` is based on the bundle identifier (`dev.tabkeeper.app`). 
 | `vitest`, `typescript`, `eslint` (+ `typescript-eslint`) | TS dev | Tests, type-check, lint. |
 | `@types/vscode` | editor extension dev | Types for the VS Code API (D44). |
 | `esbuild` | editor extension dev | Bundles the extension and `packages/client` into one file, as VS Code expects. |
+| (none) | macOS browsers without the extension | `osascript` is part of macOS (D51). |
 | `@vscode/vsce` | editor extension dev | Packages the `.vsix`. Build-time only; nothing from it ships. |
 
 ## Versions

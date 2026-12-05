@@ -49,6 +49,10 @@ Everything that must survive the MV3 service worker being killed is in `storage.
 
 `server/local.rs` samples `platform.open_documents()` every heartbeat as client `local-apps`, with the boot id as the session (D47). macOS reads each regular app's windows through the Accessibility API (`platform/macos_ax.rs`); Windows and Linux use the files on each app's command line. Restores go through `core::documents` checks (D48) and open each document in the app that had it.
 
+## Browsers without the extension (macOS)
+
+`server/native.rs` reads each browser turned on in Settings every 15 s through Apple Events (`core::native_browsers`, `platform::macos::read_browser`), only while it is running, and stores the result as client `native-<id>` with the browser's process as the session (decisions.md D51). From there it is a browser source like any other: timeline, search, recovery after a relaunch, and reopening in the same browser.
+
 ## Desktop core (Rust)
 
 | Module | Responsibility |

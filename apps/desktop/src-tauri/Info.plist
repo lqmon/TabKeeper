@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Shown in the macOS prompt when "Browsers without the extension" is turned on (decisions.md D51). -->
+  <key>NSAppleEventsUsageDescription</key>
+  <string>TabKeeper reads the addresses and titles of your open tabs so it can bring them back after the browser restarts. It never changes or closes tabs.</string>
+</dict>
+</plist>

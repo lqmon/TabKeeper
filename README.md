@@ -33,6 +33,7 @@ What has been verified, and how:
 | Editor extension | Unit tests, and an end-to-end test that loads the bundled extension with a stand-in `vscode` module against the real server: pair, restart with 3 of 5 files, recovery named "Visual Studio Code · api", reopen over the live channel (`pnpm --filter tabkeeper-vscode test:e2e`). Not yet run inside a real VS Code window |
 | This computer (documents) | Integration tests with a fake OS adapter: a reboot that loses 3 documents raises a recovery, they reopen in their own apps, and a script recorded in Terminal is refused (`tests/sources_flow.rs`). The macOS Accessibility reader compiles and reports its permission state correctly, but has not yet read real windows (it needs the permission, which is yours to grant); Windows and Linux readers are type-checked only |
 | Per-source retention | Rust unit tests for the planner, and the live preview in the web harness |
+| macOS browsers without the extension | Unit tests for the script's answers; an integration test where Safari quits and relaunches with 3 of 7 tabs and the missing ones reopen in Safari (`tests/sources_flow.rs`); the real script run against a browser that isn't running (answers "not running", doesn't launch it). Not yet run against a running browser with the permission granted |
 | Firefox, Edge, Brave, Arc, Opera; tray clicks; global shortcuts; open at login | Not yet tested by hand; see the [manual test checklist](#manual-test-checklist) |
 
 ## How it works
@@ -48,7 +49,7 @@ What has been verified, and how:
                                           └──────────────────────────────┘
 ```
 
-- The **browser extension** reads your browser tabs. It sends a snapshot whenever your tabs change and on a regular heartbeat. If the desktop app isn't running, it keeps the last few snapshots and sends them later.
+- The **browser extension** reads your browser tabs. On macOS the app can instead read Safari and Chromium browsers itself, with your permission, so no extension is needed for them. It sends a snapshot whenever your tabs change and on a regular heartbeat. If the desktop app isn't running, it keeps the last few snapshots and sends them later.
 - The **desktop app** stores snapshots in a local SQLite database, notices when a browser session ends and a new one starts, and compares the two.
 - The **editor extension** reads the editor tabs of each VS Code (or Cursor, Windsurf, VSCodium) window and sends them the same way.
 - **This computer**: the app itself checks which documents your other apps have open (on macOS, with your permission).
@@ -60,7 +61,9 @@ What has been verified, and how:
 | --- | --- |
 | Chrome, Edge, Brave, Arc, Opera | Supported (Chromium extension) |
 | Firefox | Supported |
-| Safari | Planned, macOS only |
+| Safari | macOS, without an extension (below) |
+
+**Without the extension, on macOS.** Safari, Chrome, Edge, Brave, Arc and Vivaldi can be read directly by the app, so nothing has to be installed in the browser. Turn each one on in Settings › Browsers without the extension. macOS asks once per browser whether TabKeeper may control it. TabKeeper only reads tab addresses and titles, every 15 seconds while the browser is open, and never launches a browser. Recovery after the browser restarts works as with the extension; missing tabs reopen in the same browser, but not in their original windows or groups. If a browser has the extension too, the extension is used. Firefox, and all browsers on Windows and Linux, need the extension: their tabs can't be read from outside.
 
 ## Supported editors and apps
 
@@ -214,6 +217,7 @@ Development helpers:
 ## Settings worth knowing about
 
 - **Retention.** Snapshots are kept for 30 days by default (up to 2000). Under "Remember per source" each browser, editor and "This computer" can have its own period, from 1 day to a year; the preview shows what would be deleted before anything is. Pinned snapshots, the newest snapshot of each source and the last one before each restart are always kept.
+- **Browsers without the extension (macOS).** Per browser, off by default. See [Supported browsers](#supported-browsers).
 - **Record documents open in other apps.** On by default together with "Record running apps". On macOS it needs the Accessibility permission; Settings has the button that shows the system prompt. TabKeeper only reads which file each window shows, and you can revoke the permission any time in System Settings › Privacy & Security › Accessibility.
 - **Excluded domains.** Add sites you never want stored (banking, email, health). These URLs are dropped before they reach the database, along with their favicons and recently-closed entries. Excluding a site does not delete history already stored. One pattern per line:
   - `bank.com`: that domain and all its subdomains
@@ -286,6 +290,13 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 - [ ] Quit the editor, then "Bring them back" from the app: the files open through the editor's program.
 - [ ] Two windows on two folders show as two sources and don't affect each other.
 
+**macOS browsers without the extension**
+- [ ] Settings › Browsers without the extension: turn on Safari. macOS asks "TabKeeper wants to control Safari"; allow. Within 15 seconds the switch says "Reading N tabs" and "Safari" appears under Sources.
+- [ ] Don't allow for another browser: the row says "Not allowed yet", and nothing is recorded for it.
+- [ ] Quit Safari with 7 tabs, start it again and close 4 within a few seconds: "4 tabs didn't come back"; "Bring them back" opens them in Safari.
+- [ ] With Safari quit, TabKeeper never starts it.
+- [ ] Turn on Chrome while its extension is connected: the row says "Using the extension instead" and Chrome's history isn't doubled.
+
 **This computer**
 - [ ] macOS: turn on "Record documents", click "Open the permission prompt", allow TabKeeper in System Settings. Open a PDF in Preview and a document in Pages: within a heartbeat they appear under "This Mac".
 - [ ] Reboot with them open, then close them right after login. The app shows "2 documents didn't come back"; "Bring them back" opens each in its app.
@@ -324,7 +335,7 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 - Documents on Windows and Linux: only files passed to an app at launch are seen. On macOS, apps that don't expose their document to Accessibility (some cross-platform apps) are not seen.
 - Editor tabs: unsaved untitled buffers, terminals, settings and webviews are not recorded; pinned editors reopen unpinned. Without a built-in WebSocket (VS Code before 1.101) files reopen through the editor's program instead of the live channel.
 - JetBrains IDEs and other editors without the extension are not tracked beyond their documents (if any) under "This computer".
-- Safari support is not finished.
+- Safari is supported on macOS through "Browsers without the extension" only; there is no Safari extension. Tabs read that way reopen in the browser's front window, without their original windows, groups or pinned state, and closed tabs between two reads (15 seconds) aren't seen.
 - Arc reports itself as Chrome to extensions, so Arc history is labeled "Chrome".
 - Favicons in Firefox come from `tab.favIconUrl`; when that is a web address Firefox may fetch it (usually from its cache). Chromium browsers read their own favicon cache and fetch nothing.
 - Changing an app setting such as the snapshot interval reaches the extension on its next heartbeat, so it can take up to a minute.
