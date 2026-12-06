@@ -117,9 +117,10 @@ export function Onboarding() {
                       </>
                     )}
                   </ol>
-                  {browser !== "editor" && /Mac/.test(navigator.platform) && (
+                  {browser !== "editor" && /Mac|Win/.test(navigator.platform) && (
                     <p className="mt-4 rounded-xl bg-line/[0.04] p-3 text-xs leading-relaxed text-muted">
-                      On a Mac, Safari, Chrome, Edge, Brave, Arc and Vivaldi can also be read without the extension: close this and turn them on in Settings › Browsers without the extension.
+                      {/Mac/.test(navigator.platform) ? "On a Mac, Safari, Chrome, Edge, Brave, Arc and Vivaldi" : "On Windows, Chrome, Edge, Brave, Vivaldi, Opera and Firefox"} can also be read
+                      without the extension: close this and turn them on in Settings › Browsers without the extension.
                     </p>
                   )}
                 </motion.div>

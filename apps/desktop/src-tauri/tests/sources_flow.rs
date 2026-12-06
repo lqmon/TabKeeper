@@ -47,6 +47,9 @@ impl Platform for FakePlatform {
     fn native_browsers_supported(&self) -> bool {
         true
     }
+    fn can_read_browser(&self, b: &NativeBrowser) -> bool {
+        !b.bundle_id.is_empty()
+    }
     fn read_browser(&self, b: &NativeBrowser) -> NativeRead {
         match (b.id, &self.0.lock().unwrap().safari) {
             ("safari", Some(r)) => r.clone(),
@@ -279,6 +282,7 @@ fn safari_tabs(pid: i32, urls: &[&str]) -> NativeRead {
             titles: urls.iter().map(|u| Some(format!("Page {u}"))).collect(),
             active: 1,
             incognito: false,
+            pinned: vec![],
         }],
     }
 }

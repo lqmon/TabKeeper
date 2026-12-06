@@ -308,12 +308,11 @@ pub async fn restore(st: Arc<ServerState>, req: RestoreRequest) -> Result<Restor
     } else if plan.client_id == super::local::LOCAL_CLIENT_ID {
         ("apps".to_string(), open_local_documents(&st, &plan))
     } else if let Some(b) = crate::core::native_browsers::from_client_id(&plan.client_id) {
-        // Read without the extension: the pages open in that same browser (by bundle id), in its
-        // front window. Windows aren't recreated.
-        let bundle = b.bundle_id;
+        // Read without the extension: the pages open in that same browser, in its front window.
+        // Windows aren't recreated.
         (
             "system".to_string(),
-            open_web_pages(&plan.tabs, |urls| st.platform.open_urls_in_bundle(bundle, urls)),
+            open_web_pages(&plan.tabs, |urls| st.platform.open_in_native_browser(b, urls)),
         )
     } else {
         let reopen: Vec<ReopenTab> = plan.tabs.iter().map(to_reopen).collect();

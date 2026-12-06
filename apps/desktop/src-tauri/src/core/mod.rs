@@ -11,8 +11,10 @@ pub mod paths;
 pub mod patterns;
 pub mod policy;
 pub mod prune;
+pub mod recent_docs;
 pub mod recovery;
 pub mod scheduler;
+pub mod session_files;
 pub mod settle;
 
 /// Milliseconds since the Unix epoch, UTC (decisions.md D9).

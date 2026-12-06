@@ -4,11 +4,15 @@
 //! spliced into the script. macOS asks the user once per browser ("TabKeeper wants to control
 //! Safari"). Firefox has no scripting support for tabs.
 //!
+//! On Windows the same browsers, and Firefox, are read from their session files instead
+//! (`core::session_files`, D52).
+//!
 //! This module is the pure part: the browser list, the script, parsing its answer and building a
 //! snapshot. Running the script is `platform::macos`; the sampling loop is `server::native`.
 
 use serde::Deserialize;
 
+use super::session_files::{Format, WindowsSource};
 use crate::protocol::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,9 +28,22 @@ pub struct NativeBrowser {
     /// Settings key and source app id, e.g. "safari".
     pub id: &'static str,
     pub name: &'static str,
+    /// macOS bundle id; empty when the browser can't be read on macOS (Firefox, Opera).
     pub bundle_id: &'static str,
     pub browser: Browser,
+    /// macOS only.
     pub dialect: Dialect,
+    /// Where its session files are on Windows; None when it isn't read there (Safari, Arc).
+    pub windows: Option<WindowsSource>,
+}
+
+const fn chromium(exe: &'static str, dir: &'static str) -> Option<WindowsSource> {
+    Some(WindowsSource {
+        format: Format::Chromium,
+        exe,
+        roaming: false,
+        dir,
+    })
 }
 
 pub const BROWSERS: &[NativeBrowser] = &[
@@ -36,6 +53,7 @@ pub const BROWSERS: &[NativeBrowser] = &[
         bundle_id: "com.apple.Safari",
         browser: Browser::Safari,
         dialect: Dialect::Safari,
+        windows: None,
     },
     NativeBrowser {
         id: "chrome",
@@ -43,6 +61,7 @@ pub const BROWSERS: &[NativeBrowser] = &[
         bundle_id: "com.google.Chrome",
         browser: Browser::Chrome,
         dialect: Dialect::Chromium,
+        windows: chromium("chrome.exe", "Google\\Chrome\\User Data"),
     },
     NativeBrowser {
         id: "edge",
@@ -50,6 +69,7 @@ pub const BROWSERS: &[NativeBrowser] = &[
         bundle_id: "com.microsoft.edgemac",
         browser: Browser::Edge,
         dialect: Dialect::Chromium,
+        windows: chromium("msedge.exe", "Microsoft\\Edge\\User Data"),
     },
     NativeBrowser {
         id: "brave",
@@ -57,6 +77,7 @@ pub const BROWSERS: &[NativeBrowser] = &[
         bundle_id: "com.brave.Browser",
         browser: Browser::Brave,
         dialect: Dialect::Chromium,
+        windows: chromium("brave.exe", "BraveSoftware\\Brave-Browser\\User Data"),
     },
     NativeBrowser {
         id: "arc",
@@ -64,6 +85,7 @@ pub const BROWSERS: &[NativeBrowser] = &[
         bundle_id: "company.thebrowser.Browser",
         browser: Browser::Arc,
         dialect: Dialect::Chromium,
+        windows: None,
     },
     NativeBrowser {
         id: "vivaldi",
@@ -71,6 +93,34 @@ pub const BROWSERS: &[NativeBrowser] = &[
         bundle_id: "com.vivaldi.Vivaldi",
         browser: Browser::Unknown,
         dialect: Dialect::Chromium,
+        windows: chromium("vivaldi.exe", "Vivaldi\\User Data"),
+    },
+    NativeBrowser {
+        id: "opera",
+        name: "Opera",
+        bundle_id: "",
+        browser: Browser::Opera,
+        dialect: Dialect::Chromium,
+        // Opera keeps a single profile in Roaming.
+        windows: Some(WindowsSource {
+            format: Format::Chromium,
+            exe: "opera.exe",
+            roaming: true,
+            dir: "Opera Software\\Opera Stable",
+        }),
+    },
+    NativeBrowser {
+        id: "firefox",
+        name: "Firefox",
+        bundle_id: "",
+        browser: Browser::Firefox,
+        dialect: Dialect::Chromium,
+        windows: Some(WindowsSource {
+            format: Format::Firefox,
+            exe: "firefox.exe",
+            roaming: true,
+            dir: "Mozilla\\Firefox",
+        }),
     },
 ];
 
@@ -128,6 +178,9 @@ pub struct NativeWindow {
     pub active: u32,
     #[serde(default)]
     pub incognito: bool,
+    /// Per tab, when known (session files); empty from Apple Events.
+    #[serde(default)]
+    pub pinned: Vec<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -137,6 +190,8 @@ pub enum NativeRead {
     /// Security › Automation).
     Denied,
     Failed(String),
+    /// Running, but it hasn't written its tabs since it started (session files).
+    Pending,
     Tabs {
         pid: i32,
         windows: Vec<NativeWindow>,
@@ -211,7 +266,7 @@ pub fn build_push(b: &NativeBrowser, windows: &[NativeWindow], session: &str, no
                 url: url.to_string(),
                 title: title.chars().take(MAX_TITLE_LENGTH).collect(),
                 active: w.active as usize == ti + 1,
-                pinned: false,
+                pinned: w.pinned.get(ti).copied().unwrap_or(false),
                 group_id: None,
                 group_title: None,
                 group_color: None,
@@ -270,6 +325,7 @@ mod tests {
             titles: urls.iter().map(|u| Some(format!("T {u}"))).collect(),
             active,
             incognito,
+            pinned: vec![],
         };
         let p = build_push(
             chrome,
@@ -305,7 +361,12 @@ mod tests {
     fn client_ids_round_trip_and_ids_are_safe() {
         for b in BROWSERS {
             assert_eq!(from_client_id(&client_id(b)), Some(b));
-            assert!(crate::platform::is_safe_id(b.bundle_id));
+            assert!(b.bundle_id.is_empty() || crate::platform::is_safe_id(b.bundle_id));
+            assert!(
+                !b.bundle_id.is_empty() || b.windows.is_some(),
+                "{} is read nowhere",
+                b.id
+            );
             assert!(Source {
                 kind: SourceKind::Browser,
                 app: b.id.into(),
@@ -314,6 +375,6 @@ mod tests {
             .validate()
             .is_ok());
         }
-        assert_eq!(from_client_id("native-firefox"), None);
+        assert_eq!(from_client_id("native-netscape"), None);
     }
 }

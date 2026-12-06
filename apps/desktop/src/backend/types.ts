@@ -245,12 +245,14 @@ export interface ClosedRow {
 export type NativeState = "off" | "notRunning" | "denied" | "failed" | "ok" | "extension" | "waiting";
 
 export interface NativeReport {
-  /** Only macOS can read browsers without the extension. */
+  /** macOS and Windows can read browsers without the extension. */
   supported: boolean;
+  /** macOS asks the browser over Apple Events; Windows reads the browser's session files. */
+  method: "appleEvents" | "sessionFiles";
   browsers: { id: string; name: string; enabled: boolean; state: NativeState; tabs: number | null; checkedAt: number | null }[];
 }
 
-export type DocumentsAccess = "granted" | "needsPermission" | "limited";
+export type DocumentsAccess = "granted" | "needsPermission" | "limited" | "recentFiles";
 
 export interface Backend {
   getStatus(): Promise<Status>;

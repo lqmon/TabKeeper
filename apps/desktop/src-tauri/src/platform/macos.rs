@@ -115,6 +115,10 @@ impl Platform for MacOs {
         true
     }
 
+    fn can_read_browser(&self, b: &NativeBrowser) -> bool {
+        !b.bundle_id.is_empty()
+    }
+
     fn read_browser(&self, b: &NativeBrowser) -> NativeRead {
         // Find the browser's process first: no process, no Apple Event, so it is never launched
         // (the script checks again, in case it quit in between).

@@ -33,8 +33,10 @@ pub enum DocumentsAccess {
     Granted,
     /// macOS: needs the Accessibility permission.
     NeedsPermission,
-    /// Windows/Linux: only files given to apps when they started are visible.
+    /// Linux: only files given to apps when they started are visible.
     Limited,
+    /// Windows: files given at start, plus window titles matched to the Recent folder (D53).
+    RecentFiles,
 }
 
 /// Checks shared by every OS before handing paths to an app. Returns the paths that pass.
@@ -97,12 +99,18 @@ pub trait Platform: Send + Sync {
         None
     }
 
-    /// Whether browsers can be read without the extension here (macOS only).
+    /// Whether browsers can be read without the extension here (macOS and Windows).
     fn native_browsers_supported(&self) -> bool {
         false
     }
 
-    /// Reads a browser's windows and tabs over Apple Events. Never launches the browser.
+    /// Whether this browser can be read here (macOS: Apple Events; Windows: session files).
+    fn can_read_browser(&self, _b: &crate::core::native_browsers::NativeBrowser) -> bool {
+        false
+    }
+
+    /// Reads a browser's windows and tabs (macOS over Apple Events, Windows from its session
+    /// files). Never launches the browser.
     fn read_browser(
         &self,
         _b: &crate::core::native_browsers::NativeBrowser,
@@ -113,6 +121,16 @@ pub trait Platform: Send + Sync {
     /// Opens web pages in the browser with this bundle id. Callers pass URLs checked with `is_launchable`.
     fn open_urls_in_bundle(&self, _bundle_id: &str, _urls: &[String]) -> Result<(), String> {
         Err("only available on macOS".into())
+    }
+
+    /// Opens web pages in a browser read without the extension. Callers pass URLs checked with
+    /// `is_launchable`.
+    fn open_in_native_browser(
+        &self,
+        b: &crate::core::native_browsers::NativeBrowser,
+        urls: &[String],
+    ) -> Result<(), String> {
+        self.open_urls_in_bundle(b.bundle_id, urls)
     }
 }
 

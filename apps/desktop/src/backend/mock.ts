@@ -350,6 +350,7 @@ export const mockBackend: Backend = {
     const state = (id: string, on: boolean) => (!on ? "off" : id === "safari" ? "ok" : id === "chrome" ? "extension" : "notRunning");
     return {
       supported: true,
+      method: "appleEvents" as const,
       browsers: names.map(([id, name]) => {
         const enabled = settings.nativeBrowsers.includes(id);
         const s = state(id, enabled) as NativeReport["browsers"][number]["state"];

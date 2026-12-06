@@ -323,6 +323,14 @@ function DocumentsAccessRow() {
     return () => window.removeEventListener("focus", onFocus);
   }, []);
   if (!access || access === "granted") return null;
+  if (access === "recentFiles") {
+    return (
+      <p className="rounded-xl bg-line/[0.04] p-3 text-xs leading-relaxed text-muted">
+        TabKeeper matches each window's title to the files in Windows' Recent items, so it sees a document when its name is in the title and it was opened recently. Files opened by a
+        program without a name in the title, or kept out of Recent items (Settings › Personalization › Start), aren't seen.
+      </p>
+    );
+  }
   if (access === "limited") {
     return <p className="rounded-xl bg-line/[0.04] p-3 text-xs leading-relaxed text-muted">On this system TabKeeper only sees files that were passed to an app when it started (for example by double-clicking them). Files opened later from inside the app aren't seen.</p>;
   }
@@ -347,7 +355,13 @@ const NATIVE_TEXT: Record<NativeReport["browsers"][number]["state"], string> = {
   failed: "Didn't answer",
 };
 
-/** macOS: Safari and Chromium browsers read over Apple Events, no extension needed. */
+/** Windows wording where it differs: there the browser's session files are read. */
+const NATIVE_TEXT_FILES: Partial<typeof NATIVE_TEXT> = {
+  waiting: "Waiting for it to save its tabs",
+  failed: "Couldn't read its tabs",
+};
+
+/** Browsers read without the extension: over Apple Events on macOS, from session files on Windows. */
 function NativeBrowsersPanel({ value, onChange }: { value: string[]; onChange(v: string[]): void }) {
   const [report, setReport] = useState<NativeReport | null>(null);
   useEffect(() => {
@@ -362,12 +376,22 @@ function NativeBrowsersPanel({ value, onChange }: { value: string[]; onChange(v:
   }, [value]);
   if (!report?.supported) return null;
   const denied = report.browsers.some((b) => b.state === "denied");
+  const files = report.method === "sessionFiles";
+  const text = (s: NativeReport["browsers"][number]["state"]) => (files && NATIVE_TEXT_FILES[s]) || NATIVE_TEXT[s];
   return (
     <Panel icon={<AppWindow />} title="Browsers without the extension">
-      <p className="text-xs leading-relaxed text-muted">
-        TabKeeper can read the tabs of these browsers directly, so you don't need to install the extension. macOS asks once per browser (“TabKeeper wants to control Safari”).
-        TabKeeper only reads window and tab addresses and titles. Missing tabs reopen in the same browser, though not in their original windows. Firefox can't be read this way.
-      </p>
+      {files ? (
+        <p className="text-xs leading-relaxed text-muted">
+          TabKeeper can read the tabs of these browsers from the files they keep to restore your session, so you don't need to install the extension. Nothing is sent to the browser.
+          TabKeeper only reads window and tab addresses and titles. A browser saves this file every few seconds, so the newest tab can take a moment to show up, and Chrome-based browsers
+          sometimes save a tab before its title. Missing tabs reopen in the same browser, though not in their original windows.
+        </p>
+      ) : (
+        <p className="text-xs leading-relaxed text-muted">
+          TabKeeper can read the tabs of these browsers directly, so you don't need to install the extension. macOS asks once per browser (“TabKeeper wants to control Safari”).
+          TabKeeper only reads window and tab addresses and titles. Missing tabs reopen in the same browser, though not in their original windows. Firefox can't be read this way.
+        </p>
+      )}
       {report.browsers.map((b) => (
         <Row
           key={b.id}
@@ -375,7 +399,7 @@ function NativeBrowsersPanel({ value, onChange }: { value: string[]; onChange(v:
           hint={
             b.enabled ? (
               <span className={b.state === "denied" || b.state === "failed" ? "text-suspect" : undefined}>
-                {NATIVE_TEXT[b.state]}
+                {text(b.state)}
                 {b.state === "ok" && b.tabs !== null ? ` ${b.tabs} ${b.tabs === 1 ? "tab" : "tabs"}` : ""}
               </span>
             ) : undefined

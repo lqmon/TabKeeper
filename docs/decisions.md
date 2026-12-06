@@ -248,6 +248,28 @@ Safari and the Chromium browsers (Chrome, Edge, Brave, Arc, Vivaldi) answer Appl
 - Reopening goes to the same browser by bundle id (`open -b`), web pages only (H1). Original windows, pinned state and groups are not recreated; the extension is still better at that.
 - `local-apps` and `native-*` are the app's own client ids. Pairing with one is refused (`server::is_own_client`), so no extension can write into those histories.
 
+### D52. Browsers without the extension on Windows, from session files
+
+Windows has no Apple Events, but every browser writes its open windows and tabs to disk so it can restore them after a crash. On Windows TabKeeper reads those files (`core::session_files`): Chrome, Edge, Brave, Vivaldi and Opera (`<profile>\Sessions\Session_*`, Chromium's SNSS command log, replayed) and Firefox (`<profile>\sessionstore-backups\recovery.jsonlz4`, JSON in Mozilla's LZ4 wrapper). Accessibility (UI Automation) was rejected because it only exposes the active tab's address; the remote debugging port because Chrome 136 blocks it on the default profile and it would hand any local program control of the browser (docs/no-extension-options.md).
+
+- Same settings, client ids (`native-<id>`), 15 s loop and "extension connected, skip" rule as D51. No prompt: the files are the user's own and are only read.
+- The browser's main process (named like the browser, with a parent that isn't) gives the session id and its start time. Files last written before that start belong to the previous run and are ignored, so a relaunch isn't recorded with the old tabs; until the browser writes, the state is "waiting".
+- Every Chromium profile with a fresh file is read; for Firefox, the profile in `profiles.ini` whose file changed last. If `recovery.jsonlz4` can't be parsed, `recovery.baklz4` is tried.
+- Parsing is bounds-checked, files over 64 MB are refused, and an unchanged file (same modified time) isn't parsed again.
+- Our own LZ4 block decoder (about 40 lines) instead of a crate: the format is small and fixed, and it keeps the dependency list as it is.
+- Reopening starts the running browser's own executable with the pages (it opens them in its front window), else its usual install path, else the default browser. Web pages only (H1).
+- Chromium's format is undocumented and can change; parsers are tested against a real Chromium 147 file. Chromium sometimes saves a tab before its title. Not run on Windows hardware yet.
+
+### D53. Documents in other apps on Windows, from window titles and Recent items
+
+Windows has no equivalent of the macOS Accessibility document attribute that every app fills in. Two things it gives any program of the same user: window titles, which most apps start with the document's name ("Budget.xlsx - Excel", "*notes.txt - Notepad", "Report - Word"), and the Recent folder (`%APPDATA%\Microsoft\Windows\Recent`), a shortcut with the full path for every file opened through Explorer or a common Open dialog. `core::recent_docs` parses the shortcuts ([MS-SHLLINK] LinkInfo, local targets only) and matches title parts to their file names.
+
+- A title part must equal the file name; the name without its extension counts only for office documents and PDFs, whose apps often hide it. Unsaved markers and notes like "[Read-Only]" are ignored. Two recent files with the same name: the one opened last.
+- Browser and editor windows are skipped: their titles name web pages or their own files (the editor extension covers those).
+- Files an app was started with are still read from its arguments; both lists are merged. Every path still passes `is_safe_document_path` and reopening goes through `vet_documents` as before.
+- The newest 300 shortcuts are read, each parsed once until it changes. No new crate.
+- Rejected: UI Automation (adds little over titles for most apps), Office automation (Office only; could be added for exact paths), open file handles (most apps close the file after loading it; slow, sometimes needs admin), jump lists (OLE compound files; the Recent folder holds the same paths).
+
 ## Platform
 
 ### D16. Linux tray is a menu, not a popover
@@ -289,6 +311,8 @@ Tauri's `app_data_dir` is based on the bundle identifier (`dev.tabkeeper.app`). 
 | `@types/vscode` | editor extension dev | Types for the VS Code API (D44). |
 | `esbuild` | editor extension dev | Bundles the extension and `packages/client` into one file, as VS Code expects. |
 | (none) | macOS browsers without the extension | `osascript` is part of macOS (D51). |
+| (none) | Windows browsers without the extension | Session files are read with `std`; the LZ4 decoder is ours (D52). |
+| (none) | Windows documents from window titles | Shortcut parsing is ours; `GetWindowTextW` is in `windows-sys`'s existing feature (D53). |
 | `@vscode/vsce` | editor extension dev | Packages the `.vsix`. Build-time only; nothing from it ships. |
 
 ## Versions

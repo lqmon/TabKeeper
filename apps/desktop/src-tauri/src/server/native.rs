@@ -1,4 +1,5 @@
-//! Browsers read without the extension (macOS, Apple Events; see `core::native_browsers`). Every
+//! Browsers read without the extension (macOS over Apple Events, see `core::native_browsers`;
+//! Windows from session files, see `core::session_files`). Every
 //! 15 seconds each browser turned on in Settings is read, if it is running, and stored as client
 //! `native-<id>`. A relaunch of the browser (new process) is a new session, so recovery works as
 //! with the extension. A browser whose extension has been heard from recently is skipped, so its
@@ -47,8 +48,10 @@ pub struct NativeStatus {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeReport {
-    /// False everywhere but macOS.
+    /// True on macOS and Windows.
     pub supported: bool,
+    /// How they are read here: "appleEvents" (macOS) or "sessionFiles" (Windows).
+    pub method: &'static str,
     pub browsers: Vec<NativeStatus>,
 }
 
@@ -71,8 +74,10 @@ pub fn report(st: &ServerState) -> NativeReport {
     let status = STATUS.lock().unwrap().clone().unwrap_or_default();
     NativeReport {
         supported: st.platform.native_browsers_supported(),
+        method: if cfg!(windows) { "sessionFiles" } else { "appleEvents" },
         browsers: BROWSERS
             .iter()
+            .filter(|b| st.platform.can_read_browser(b))
             .map(|b| {
                 let on = enabled.iter().any(|e| e == b.id);
                 let (state, tabs, at) = match status.get(b.id) {
@@ -120,7 +125,9 @@ pub fn sample_once(st: &Arc<ServerState>) {
     }
     let boot = st.platform.boot_id().unwrap_or_else(|| "boot-unknown".into());
     for id in &s.native_browsers {
-        let Some(b) = native_browsers::by_id(id) else { continue };
+        let Some(b) = native_browsers::by_id(id).filter(|b| st.platform.can_read_browser(b)) else {
+            continue;
+        };
         let now = now_ms();
         if extension_connected(st, b, now) {
             set_status(b.id, NativeState::Extension, None);
@@ -129,6 +136,7 @@ pub fn sample_once(st: &Arc<ServerState>) {
         match st.platform.read_browser(b) {
             NativeRead::NotRunning => set_status(b.id, NativeState::NotRunning, None),
             NativeRead::Denied => set_status(b.id, NativeState::Denied, None),
+            NativeRead::Pending => set_status(b.id, NativeState::Waiting, None),
             NativeRead::Failed(e) => {
                 tracing::debug!(browser = b.id, error = %e, "could not read browser");
                 set_status(b.id, NativeState::Failed, None);
@@ -165,6 +173,9 @@ mod tests {
         fn native_browsers_supported(&self) -> bool {
             true
         }
+        fn can_read_browser(&self, b: &NativeBrowser) -> bool {
+            !b.bundle_id.is_empty()
+        }
         fn boot_id(&self) -> Option<String> {
             Some("boot-1".into())
         }
@@ -186,6 +197,7 @@ mod tests {
                 titles: urls.iter().map(|u| Some(u.to_string())).collect(),
                 active: 1,
                 incognito: false,
+                pinned: vec![],
             }],
         }
     }
