@@ -45,11 +45,41 @@ pub fn restrict_file(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
+/// The bundle identifier was `dev.tabkeeper.app` until D54. macOS treats any folder
+/// ending in `.app` as an app, so the folders Tauri and WebKit named after it showed
+/// up as a broken TabKeeper component ("will not open in macOS 28").
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub const OLD_IDENTIFIER: &str = "dev.tabkeeper.app";
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub const IDENTIFIER: &str = "dev.tabkeeper.desktop";
+
+/// Moves `~/Library/{Application Support,WebKit,Caches}/dev.tabkeeper.app` to the new
+/// identifier, keeping window position and theme. If the new folder already exists the
+/// old one is removed. Runs before Tauri or WebKit create anything.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn move_old_identifier_dirs(home: &Path) {
+    for parent in ["Library/Application Support", "Library/WebKit", "Library/Caches"] {
+        let parent = home.join(parent);
+        let old = parent.join(OLD_IDENTIFIER);
+        if !old.is_dir() {
+            continue;
+        }
+        let new = parent.join(IDENTIFIER);
+        let result = if new.exists() {
+            std::fs::remove_dir_all(&old)
+        } else {
+            std::fs::rename(&old, &new)
+        };
+        if let Err(e) = result {
+            tracing::warn!(error = %e, "could not move a folder named after the old identifier");
+        }
+    }
+}
+
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn private_dir_is_user_only() {
         use std::os::unix::fs::PermissionsExt;
@@ -58,5 +88,39 @@ mod tests {
         ensure_private_dir(&d).unwrap();
         let mode = std::fs::metadata(&d).unwrap().permissions().mode() & 0o777;
         assert_eq!(mode, 0o700);
+    }
+
+    #[test]
+    fn old_identifier_dirs_move_or_go() {
+        let home = tempfile::tempdir().unwrap();
+        let lib = |p: &str| home.path().join("Library").join(p);
+        std::fs::create_dir_all(lib("Application Support").join(OLD_IDENTIFIER)).unwrap();
+        std::fs::write(
+            lib("Application Support")
+                .join(OLD_IDENTIFIER)
+                .join(".window-state.json"),
+            "{}",
+        )
+        .unwrap();
+        std::fs::create_dir_all(lib("WebKit").join(OLD_IDENTIFIER)).unwrap();
+        std::fs::create_dir_all(lib("WebKit").join(IDENTIFIER)).unwrap();
+
+        move_old_identifier_dirs(home.path());
+
+        assert!(lib("Application Support")
+            .join(IDENTIFIER)
+            .join(".window-state.json")
+            .is_file());
+        assert!(!lib("Application Support").join(OLD_IDENTIFIER).exists());
+        assert!(!lib("WebKit").join(OLD_IDENTIFIER).exists());
+        assert!(lib("WebKit").join(IDENTIFIER).is_dir());
+        assert!(!lib("Caches").exists());
+    }
+
+    #[test]
+    fn identifier_matches_tauri_conf() {
+        let conf = include_str!("../../tauri.conf.json");
+        assert!(conf.contains(&format!("\"identifier\": \"{IDENTIFIER}\"")));
+        assert!(!IDENTIFIER.ends_with(".app"));
     }
 }

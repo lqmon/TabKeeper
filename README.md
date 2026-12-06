@@ -183,6 +183,8 @@ The extension restores tabs into their original windows, with pins and tab group
 
 TabKeeper only reads tab addresses and titles, every 15 seconds while the browser is open, and never starts a browser. If a browser also has the extension connected, the extension is used instead.
 
+Updating from 0.2.0 or earlier: macOS asks once more for each browser and for notifications, because the app's identifier changed (it used to end in `.app`, which made macOS 27 warn that TabKeeper "will not open in macOS 28").
+
 ### Without the extension (Windows)
 
 1. Open TabKeeper's Settings (Ctrl+,) › **Browsers without the extension**.

@@ -270,6 +270,14 @@ Windows has no equivalent of the macOS Accessibility document attribute that eve
 - The newest 300 shortcuts are read, each parsed once until it changes. No new crate.
 - Rejected: UI Automation (adds little over titles for most apps), Office automation (Office only; could be added for exact paths), open file handles (most apps close the file after loading it; slow, sometimes needs admin), jump lists (OLE compound files; the Recent folder holds the same paths).
 
+### D54. Bundle identifier `dev.tabkeeper.desktop`, not `dev.tabkeeper.app`
+
+Tauri and WebKit name folders after the identifier (`~/Library/Application Support/dev.tabkeeper.app`, `~/Library/WebKit/dev.tabkeeper.app`, `~/Library/Caches/dev.tabkeeper.app`). macOS treats any folder ending in `.app` as an app; these have no executable, so macOS 27 counted them as a TabKeeper component without Apple silicon code and warned "App Update Required ... will not open in macOS 28". The app itself was already universal (arm64 and x86_64).
+
+- The identifier is now `dev.tabkeeper.desktop`. Tauri's own docs advise against one ending in `.app`.
+- On macOS, `core::paths::move_old_identifier_dirs` runs first at launch and moves those folders to the new name, keeping window position and theme; if a new folder already exists the old one is removed. The database is unaffected (D18 keeps it in `TabKeeper`).
+- macOS keys permissions to the identifier, so after updating, the Automation prompt for each browser and the notifications prompt appear once more. The Preferences plist under the old name is left alone; it isn't a folder.
+
 ## Platform
 
 ### D16. Linux tray is a menu, not a popover
@@ -282,7 +290,7 @@ The global-shortcut plugin relies on X11 key grabs. Under Wayland it does nothin
 
 ### D18. Data directory is computed by us, not by Tauri's `app_data_dir`
 
-Tauri's `app_data_dir` is based on the bundle identifier (`dev.tabkeeper.app`). The spec wants `TabKeeper` / `tabkeeper`. `core::paths::data_dir()` computes it from `HOME`, `APPDATA` and `XDG_DATA_HOME` with no extra crate. On Unix the directory is created with mode `0700` and the database file with `0600`.
+Tauri's `app_data_dir` is based on the bundle identifier (`dev.tabkeeper.desktop`, D54). The spec wants `TabKeeper` / `tabkeeper`. `core::paths::data_dir()` computes it from `HOME`, `APPDATA` and `XDG_DATA_HOME` with no extra crate. On Unix the directory is created with mode `0700` and the database file with `0600`.
 
 ## Dependencies beyond the spec's list
 

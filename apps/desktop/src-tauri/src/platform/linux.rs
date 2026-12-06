@@ -66,7 +66,7 @@ fn desktop_entries() -> HashMap<String, DesktopEntry> {
         let Ok(read) = std::fs::read_dir(&dir) else { continue };
         for f in read.flatten() {
             let path = f.path();
-            if path.extension().is_none_or(|e| e != "desktop") {
+            if path.extension() != Some(std::ffi::OsStr::new("desktop")) {
                 continue;
             }
             let id = path.file_name().unwrap().to_string_lossy().to_string();

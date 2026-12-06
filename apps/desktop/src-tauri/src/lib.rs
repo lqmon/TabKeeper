@@ -79,6 +79,10 @@ fn notify_if_needed(app: &tauri::AppHandle, event: &server::ServerEvent) {
 
 pub fn run() {
     init_tracing();
+    #[cfg(target_os = "macos")]
+    if let Some(home) = std::env::var_os("HOME") {
+        core::paths::move_old_identifier_dirs(std::path::Path::new(&home));
+    }
     let data_dir = core::paths::data_dir().expect("cannot determine the data directory (HOME/APPDATA not set)");
     let db = Db::open(&data_dir).unwrap_or_else(|e| panic!("cannot open database in {}: {e}", data_dir.display()));
     tracing::info!("database opened");
