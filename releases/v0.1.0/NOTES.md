@@ -18,7 +18,7 @@ Windows (`.msi`, `-setup.exe`) and Linux (`.deb`, `.AppImage`) installers are bu
 
 1. Open the `.dmg` and drag TabKeeper to Applications.
 2. The build is not signed with an Apple Developer ID, so the first time: right-click TabKeeper in Applications, choose Open, then Open again. (Or System Settings → Privacy & Security → "Open Anyway".)
-3. Install the browser extension from the zip for your browser and enter the pairing code the app shows. Full steps: [README](../../README.md#install-the-extension).
+3. Install the browser extension from the zip for your browser and enter the pairing code the app shows. Full steps: [README](../../README.md#with-the-extension).
 
 ## What's in it
 

@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TabKeeper: get back the tabs a restart lost</title>
+  <meta name="description" content="TabKeeper keeps a local history of your browser tabs, editor tabs and open documents, and reopens what a crash or restart lost. Set it up on macOS, Windows or Linux.">
+  <!-- No external requests: no web fonts, no analytics, no CDN. Same rule as the app. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#setup">Skip to setup</a>
+
+  <header class="top">
+    <a class="brand" href="#top"><img src="assets/icon.png" alt="" width="28" height="28"> TabKeeper</a>
+    <nav aria-label="Page">
+      <a href="#setup">Set up</a>
+      <a href="#browsers">Browsers</a>
+      <a href="#editor">Editor</a>
+      <a href="#privacy">Privacy</a>
+      <a href="https://github.com/lqmon/TabKeeper">Source</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="strip" aria-hidden="true">
+        <span class="tab">Inbox (3)</span>
+        <span class="tab">Flights to Osaka</span>
+        <span class="tab lost">Q3 planning doc</span>
+        <span class="tab">Hacker News</span>
+        <span class="tab lost">Rust book: lifetimes</span>
+        <span class="tab lost">Apartment listing</span>
+        <span class="tab lost">That one Stack Overflow answer</span>
+      </div>
+      <h1 id="hero-title">Seven tabs open.<br>Three came back.</h1>
+      <p class="lede">TabKeeper keeps a local history of what you had open: browser tabs, editor tabs and the documents in your other apps. When a crash, an update or a restart brings back less than you had, it shows you what's missing and reopens it with one click.</p>
+      <div class="actions">
+        <a class="button primary" href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/TabKeeper_0.2.0_universal.dmg">Download for macOS</a>
+        <a class="button" href="#setup">All the ways to set it up</a>
+      </div>
+      <p class="fine">Version 0.2.0 · macOS 11 or newer, Apple Silicon and Intel · Windows and Linux builds from CI · free and open source (MIT)</p>
+    </section>
+
+    <section class="shots" aria-label="Screenshots">
+      <figure>
+        <img src="assets/recovery.jpg" alt="The recovery sheet: Chrome reopened with 3 tabs, 4 are missing, with a button to bring them back." width="1280" height="800" loading="lazy">
+        <figcaption>After a bad restart: the four missing tabs, ready to reopen.</figcaption>
+      </figure>
+      <figure>
+        <img src="assets/timeline.jpg" alt="The timeline: tabs grouped by window, with a scrubber of snapshots along the bottom." width="1280" height="800" loading="lazy">
+        <figcaption>Every snapshot on a timeline you can scrub, search and compare.</figcaption>
+      </figure>
+    </section>
+
+    <section id="setup" class="block" aria-labelledby="setup-title">
+      <h2 id="setup-title">Set up TabKeeper</h2>
+      <p>Pick how you want to install it. All of them end with the same app; building from source also gets you features that haven't been released yet.</p>
+
+      <div class="tabs" data-tabs>
+        <div class="tablist" role="tablist" aria-label="Ways to install">
+          <button role="tab" id="t-mac" aria-controls="p-mac" aria-selected="true">macOS app</button>
+          <button role="tab" id="t-winlin" aria-controls="p-winlin" aria-selected="false">Windows and Linux</button>
+          <button role="tab" id="t-src" aria-controls="p-src" aria-selected="false">From source</button>
+          <button role="tab" id="t-stores" aria-controls="p-stores" aria-selected="false">Stores</button>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-mac" aria-labelledby="t-mac">
+          <h3>Download the macOS app</h3>
+          <p>One file for Apple Silicon and Intel, macOS 11 or newer.</p>
+          <ol class="steps">
+            <li>Download <a href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/TabKeeper_0.2.0_universal.dmg"><code>TabKeeper_0.2.0_universal.dmg</code></a> and, if you want to check it, <a href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/SHA256SUMS"><code>SHA256SUMS</code></a>.</li>
+            <li>Optional: check the download. In Terminal, in the folder with both files:
+              <pre><code>shasum -a 256 -c SHA256SUMS --ignore-missing</code></pre>
+              It should print <code>TabKeeper_0.2.0_universal.dmg: OK</code>.</li>
+            <li>Open the <code>.dmg</code> and drag TabKeeper into Applications.</li>
+            <li>The first time only: right-click TabKeeper in Applications, choose <strong>Open</strong>, then <strong>Open</strong> again. The build isn't signed with an Apple Developer ID yet, so macOS asks once.</li>
+            <li>TabKeeper opens with a first-run screen and a pairing code, and puts an icon in the menu bar. Now <a href="#browsers">connect your browsers</a>.</li>
+          </ol>
+          <p class="note">Upgrading: quit TabKeeper from its menu bar icon, then replace the app in Applications. Your history is kept.</p>
+          <p class="note">Reading browsers without the extension, and the offer to reopen a browser's tabs when you launch it, are on the main branch and arrive in the next release. To use them today, <a href="#p-src" data-open-tab="t-src">build from source</a>.</p>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-winlin" aria-labelledby="t-winlin" hidden>
+          <h3>Windows and Linux builds</h3>
+          <p>There's no download on this page yet. GitHub's CI builds the installers on every change to the main branch.</p>
+          <ol class="steps">
+            <li>On GitHub, open <a href="https://github.com/lqmon/TabKeeper/actions/workflows/ci.yml">Actions › CI</a> and pick the latest green run on <code>main</code>.</li>
+            <li>Under <strong>Artifacts</strong>, download the one for your system:
+              <ul>
+                <li>Windows: the <code>.msi</code>, or the <code>-setup.exe</code></li>
+                <li>Linux: the <code>.AppImage</code> (any distribution) or the <code>.deb</code> (Debian, Ubuntu)</li>
+              </ul>
+            </li>
+            <li>Install it.
+              <ul>
+                <li>Windows: run the installer. It isn't signed yet, so SmartScreen may warn: choose <strong>More info</strong>, then <strong>Run anyway</strong>. It installs the WebView2 runtime if it's missing.</li>
+                <li>Linux, AppImage:<pre><code>chmod +x TabKeeper_*.AppImage
+./TabKeeper_*.AppImage</code></pre></li>
+                <li>Linux, .deb:<pre><code>sudo apt install ./tabkeeper_*.deb</code></pre></li>
+              </ul>
+            </li>
+            <li>Start TabKeeper and <a href="#browsers">connect your browsers</a>. On Windows, Chrome, Edge, Brave, Vivaldi, Opera and Firefox can be read without it; on Linux every browser needs the extension.</li>
+          </ol>
+          <p class="note">These builds come out of CI and have been type-checked and built, but not yet run on real Windows or Linux machines. Reports are welcome.</p>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-src" aria-labelledby="t-src" hidden>
+          <h3>Build from source</h3>
+          <p>Works on macOS, Windows and Linux, and gets you everything on the main branch.</p>
+          <ol class="steps">
+            <li>Install the tools:
+              <ul>
+                <li>Node.js 24 (or 22.18 or newer) and pnpm 9:<pre><code>npm install -g pnpm@9</code></pre></li>
+                <li>Rust, stable, through <a href="https://rustup.rs">rustup</a>. On macOS with Homebrew:<pre><code>brew install rustup
+rustup default stable</code></pre></li>
+                <li>Your system's build tools:
+                  <ul>
+                    <li>macOS:<pre><code>xcode-select --install</code></pre></li>
+                    <li>Windows: Microsoft C++ Build Tools with the "Desktop development with C++" workload, and the WebView2 runtime (already there on most Windows 10 and 11 machines).</li>
+                    <li>Debian or Ubuntu:<pre><code>sudo apt update
+sudo apt install build-essential curl wget file libwebkit2gtk-4.1-dev \
+  libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev</code></pre></li>
+                  </ul>
+                </li>
+              </ul>
+            </li>
+            <li>Get the code and install its dependencies:
+              <pre><code>git clone https://github.com/lqmon/TabKeeper.git tabkeeper
+cd tabkeeper
+pnpm install</code></pre></li>
+            <li>Build the browser extension. It goes to <code>extension/.output/</code>:
+              <pre><code>pnpm build:ext</code></pre></li>
+            <li>Start the app. The first run compiles the Rust side, which takes a few minutes:
+              <pre><code>pnpm dev</code></pre></li>
+            <li>Or build an installer for your machine instead (it lands in <code>apps/desktop/src-tauri/target/release/bundle/</code>):
+              <pre><code>pnpm build</code></pre>
+              On a Mac, <code>pnpm build:mac</code> makes one app for Apple Silicon and Intel; it needs <code>rustup target add aarch64-apple-darwin x86_64-apple-darwin</code> once.</li>
+            <li><a href="#browsers">Connect your browsers</a>.</li>
+          </ol>
+          <p class="note">Just want to look at the interface? <code>pnpm dev:web</code> runs it in your browser at <code>localhost:5173</code> with made-up history, no Rust needed.</p>
+          <p class="note">The repository is private for now, so cloning needs access until it's published.</p>
+        </div>
+
+        <div class="panel" role="tabpanel" id="p-stores" aria-labelledby="t-stores" hidden>
+          <h3>App stores and package managers</h3>
+          <p>TabKeeper isn't listed anywhere yet. Until it is, use the downloads above or build from source.</p>
+          <table>
+            <thead><tr><th scope="col">Where</th><th scope="col">What would be there</th><th scope="col">Status</th></tr></thead>
+            <tbody>
+              <tr><td>Chrome Web Store</td><td>The extension for Chrome, Edge, Brave, Arc, Opera</td><td>Not published</td></tr>
+              <tr><td>Firefox Add-ons</td><td>The Firefox extension, installed permanently</td><td>Not published</td></tr>
+              <tr><td>VS Code Marketplace, Open VSX</td><td>The editor extension</td><td>Not published</td></tr>
+              <tr><td>Homebrew, winget, Flathub</td><td>The desktop app</td><td>Not published</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="browsers" class="block" aria-labelledby="browsers-title">
+      <h2 id="browsers-title">Connect your browsers</h2>
+      <p>On a Mac and on Windows, most browsers can be read by the app directly, so there's nothing to install in them. On Linux, the browser needs TabKeeper's extension.</p>
+      <table class="matrix">
+        <thead><tr><th scope="col">Browser</th><th scope="col">macOS</th><th scope="col">Windows</th><th scope="col">Linux</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Safari</th><td>Without the extension</td><td>Not available</td><td>Not available</td></tr>
+          <tr><th scope="row">Chrome, Edge, Brave, Vivaldi</th><td>Either</td><td>Either</td><td>Extension</td></tr>
+          <tr><th scope="row">Arc</th><td>Either</td><td>Extension</td><td>Not available</td></tr>
+          <tr><th scope="row">Opera</th><td>Extension</td><td>Either</td><td>Extension</td></tr>
+          <tr><th scope="row">Firefox</th><td>Extension</td><td>Either</td><td>Extension</td></tr>
+        </tbody>
+      </table>
+      <p class="note">The difference shows when tabs come back: with the extension they reopen in their original windows, pinned and in their tab groups. Without it, they reopen together in one window.</p>
+
+      <div class="two">
+        <div>
+          <h3>Without the extension (macOS, Windows)</h3>
+          <ol class="steps">
+            <li>Open TabKeeper's Settings (<kbd>⌘</kbd><kbd>,</kbd> or <kbd>Ctrl</kbd><kbd>,</kbd>) and find <strong>Browsers without the extension</strong>.</li>
+            <li>Turn on the browsers you use.</li>
+            <li>On a Mac, macOS asks whether TabKeeper may control each one: click <strong>Allow</strong>. Windows asks nothing.</li>
+            <li>Within 15 seconds the browser appears under <strong>Sources</strong>.</li>
+          </ol>
+          <p class="note">TabKeeper only reads addresses and titles, every 15 seconds while the browser is open, and never starts a browser. On a Mac it asks the browser; on Windows it reads the file the browser keeps to restore your session, so a tab opened a moment ago may take a few seconds to appear.</p>
+        </div>
+        <div>
+          <h3>With the extension</h3>
+          <ol class="steps">
+            <li>Get the extension: unzip <a href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/tabkeeper-extension-0.2.0-chrome.zip">the Chrome zip</a> or keep <a href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/tabkeeper-extension-0.2.0-firefox.zip">the Firefox zip</a> as it is. From source it's in <code>extension/.output/</code>, a hidden folder on a Mac: press <kbd>⌘</kbd><kbd>⇧</kbd><kbd>.</kbd> in the file picker to see it.</li>
+            <li>Chrome and its relatives: open <code>chrome://extensions</code>, turn on <strong>Developer mode</strong>, click <strong>Load unpacked</strong> and pick the folder.<br>
+              Firefox: open <code>about:debugging#/runtime/this-firefox</code>, click <strong>Load Temporary Add-on</strong> and pick the zip. It's removed when Firefox closes, until a signed version is published.</li>
+            <li>Click the TabKeeper icon in the toolbar and enter the pairing code the app shows. Lost it? Settings › Browsers and editors › <strong>Pair a browser or editor…</strong></li>
+            <li>The popup and the app both say "Connected".</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section id="editor" class="block" aria-labelledby="editor-title">
+      <h2 id="editor-title">Connect your editor</h2>
+      <p>For VS Code, Cursor, Windsurf and VSCodium. Each window gets its own history, and files a restart lost reopen in that window.</p>
+      <ol class="steps">
+        <li>Download <a href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/tabkeeper-vscode-0.2.0.vsix"><code>tabkeeper-vscode-0.2.0.vsix</code></a>, or build it with <code>pnpm package:editor</code>.</li>
+        <li>Install it from the Extensions view (<strong>…</strong> menu › <strong>Install from VSIX…</strong>), or from a terminal:
+          <pre><code>code --install-extension tabkeeper-vscode-0.2.0.vsix</code></pre>
+          Use <code>cursor</code>, <code>windsurf</code> or <code>codium</code> for the others.</li>
+        <li>Run <strong>TabKeeper: Pair with the TabKeeper app</strong> from the command palette and enter the code from the app.</li>
+      </ol>
+      <p class="note">Documents in your other apps need no setup. On a Mac, TabKeeper asks for the Accessibility permission once, from its Settings. On Windows it matches window titles to your recently opened files, with nothing to allow.</p>
+    </section>
+
+    <section id="privacy" class="block" aria-labelledby="privacy-title">
+      <h2 id="privacy-title">It stays on your computer</h2>
+      <ul class="plain">
+        <li>History lives in a database in your user folder. Nothing is uploaded, ever.</li>
+        <li>No accounts, analytics, crash reports or update checks. A check in every build fails if network code sneaks in.</li>
+        <li>Extensions talk to the app over <code>127.0.0.1</code> only, after you pair them with a code.</li>
+        <li>Leave out sites you never want kept, and choose how long each source is remembered.</li>
+        <li>Nothing reopens until you click.</li>
+      </ul>
+      <p>This page follows the same rule: no fonts, scripts or images from anywhere else.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>TabKeeper 0.2.0 · MIT licence · <a href="https://github.com/lqmon/TabKeeper#readme">README</a> · <a href="https://github.com/lqmon/TabKeeper/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/lqmon/TabKeeper/tree/main/releases">All releases</a></p>
+  </footer>
+</body>
+</html>

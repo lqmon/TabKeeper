@@ -28,12 +28,14 @@ What has been verified, and how:
 | UI in both themes, small windows, 150% scale, reduced motion | Playwright screenshot pass on the web harness |
 | No outbound network, loopback only, no URLs in logs | `pnpm check:privacy` (static) and an end-to-end log check |
 | macOS installer | Built locally with `pnpm build`; the app inside the `.dmg` starts, migrates its database and serves the extension |
-| README commands from a fresh clone | `pnpm install`, `pnpm build:ext`, `pnpm test`, `pnpm lint` and the extension e2e suite run in a new clone on macOS. One e2e run there had a single failure that did not happen again in 5 later runs; CI retries a failed browser test once and reports it as flaky |
+| README commands from a fresh clone | `pnpm install`, `pnpm build:ext`, `pnpm package:editor`, `pnpm test` and `pnpm lint` run in a new clone on macOS (December 2026, all passing). The `.dmg`, extension zips and `.vsix` in `releases/v0.2.0` match `SHA256SUMS`, and the `.dmg` holds a universal app (arm64 and x86_64) for macOS 11+. Every link and section link in this README and on the website resolves. Earlier, one browser e2e run in a fresh clone had a single failure that did not happen again in 5 later runs; CI retries a failed browser test once and reports it as flaky |
 | Windows and Linux installers | Built by CI only; Windows and Linux app adapters type-checked from macOS and built by CI, not run on real hardware yet |
 | Editor extension | Unit tests, and an end-to-end test that loads the bundled extension with a stand-in `vscode` module against the real server: pair, restart with 3 of 5 files, recovery named "Visual Studio Code · api", reopen over the live channel (`pnpm --filter tabkeeper-vscode test:e2e`). Not yet run inside a real VS Code window |
-| This computer (documents) | Integration tests with a fake OS adapter: a reboot that loses 3 documents raises a recovery, they reopen in their own apps, and a script recorded in Terminal is refused (`tests/sources_flow.rs`). The macOS Accessibility reader compiles and reports its permission state correctly, but has not yet read real windows (it needs the permission, which is yours to grant); Windows and Linux readers are type-checked only |
+| This computer (documents) | Integration tests with a fake OS adapter: a reboot that loses 3 documents raises a recovery, they reopen in their own apps, and a script recorded in Terminal is refused (`tests/sources_flow.rs`). The macOS Accessibility reader compiles and reports its permission state correctly, but has not yet read real windows (it needs the permission, which is yours to grant); Windows and Linux readers are type-checked only. Windows title matching: unit tests for shortcut (`.lnk`) parsing, including Unicode and network targets, and for matching titles from Excel, Word, Notepad, Acrobat and Outlook, with browsers skipped |
 | Per-source retention | Rust unit tests for the planner, and the live preview in the web harness |
-| macOS browsers without the extension | Unit tests for the script's answers; an integration test where Safari quits and relaunches with 3 of 7 tabs and the missing ones reopen in Safari (`tests/sources_flow.rs`); the real script run against a browser that isn't running (answers "not running", doesn't launch it). Not yet run against a running browser with the permission granted |
+| Windows browsers without the extension | Parsers tested against a real Chromium 147 session file (three local pages, read back in order with the right active tab) and a Firefox `recovery.jsonlz4` compressed with the real `lz4` tool; hand-built files cover closed tabs and windows, back/forward, pruned history, pinned tabs, app windows, a half-written command, the backup copy and files from a previous run. The Windows-only process code type-checked against the Windows target. Not run on Windows yet |
+| macOS browsers without the extension | Unit tests for the script's answers; an integration test where Safari quits and relaunches with 3 of 7 tabs and the missing ones reopen in Safari (`tests/sources_flow.rs`). By hand on macOS with a debug build: Safari and Chrome read with the permission granted (5 and 4 tabs); Chrome quit and reopened empty, the recovery named the 4 missing tabs, and the 3 chosen reopened in Chrome. Edge, Brave, Arc and Vivaldi not tried yet |
+| Reopening a launched browser's tabs | The tab picker run in the web harness (4 of 8 ticked, exactly those 4 opened). Not yet tried in the desktop app |
 | Firefox, Edge, Brave, Arc, Opera; tray clicks; global shortcuts; open at login | Not yet tested by hand; see the [manual test checklist](#manual-test-checklist) |
 
 ## How it works
@@ -63,7 +65,7 @@ What has been verified, and how:
 | Firefox | Supported |
 | Safari | macOS, without an extension (below) |
 
-**Without the extension, on macOS.** Safari, Chrome, Edge, Brave, Arc and Vivaldi can be read directly by the app, so nothing has to be installed in the browser. Turn each one on in Settings › Browsers without the extension. macOS asks once per browser whether TabKeeper may control it. TabKeeper only reads tab addresses and titles, every 15 seconds while the browser is open, and never launches a browser. Recovery after the browser restarts works as with the extension; missing tabs reopen in the same browser, but not in their original windows or groups. If a browser has the extension too, the extension is used. Firefox, and all browsers on Windows and Linux, need the extension: their tabs can't be read from outside.
+**Without the extension, on macOS and Windows.** On macOS, Safari, Chrome, Edge, Brave, Arc and Vivaldi are asked for their tabs over Apple Events; macOS asks once per browser whether TabKeeper may control it. On Windows, Chrome, Edge, Brave, Vivaldi, Opera and Firefox are read from the session files they keep on disk, with no prompt. Either way nothing has to be installed in the browser: turn each one on in Settings › Browsers without the extension. TabKeeper only reads tab addresses and titles, every 15 seconds while the browser is open, and never launches a browser. Recovery after the browser restarts works as with the extension; missing tabs reopen in the same browser, but not in their original windows or groups. If a browser has the extension too, the extension is used. Firefox on macOS, and every browser on Linux, still need the extension; the options are written up in [`docs/no-extension-options.md`](docs/no-extension-options.md).
 
 ## Supported editors and apps
 
@@ -71,43 +73,159 @@ What has been verified, and how:
 | --- | --- | --- |
 | VS Code, VS Code Insiders, Cursor, Windsurf, VSCodium | Editor extension (`editor-extension/`, a `.vsix`). One history per window/project | Files in the running editor through the extension; if it isn't connected, through the editor's own program. Untitled (unsaved, never named) buffers are not recorded |
 | Documents in other apps, macOS | The app reads each window's document with the Accessibility API. Needs the Accessibility permission once (Settings shows the prompt) | In the app that had them: Preview, Pages, Word, Photoshop… anything that shows a document in its window |
-| Documents in other apps, Windows and Linux | Files passed to an app when it started (double-clicked, "Open with") | Same. Files opened later from inside an app are not seen |
+| Documents in other apps, Windows | Files passed to an app when it started, and files whose name is in a window title and in Windows' Recent items | Same |
+| Documents in other apps, Linux | Files passed to an app when it started (double-clicked, "Open with") | Same. Files opened later from inside an app are not seen |
 | JetBrains IDEs, Office internals, terminals | Not supported. JetBrains needs its own plugin; terminals and script runners are never used to reopen anything | |
 
-## Install (from a build)
+## Get started
 
-Built files are in the [`releases/`](releases/) folder: for 0.2.0, the macOS `.dmg` (universal, Apple Silicon and Intel), the Chrome and Firefox extension zips and the editor extension `.vsix`, with SHA-256 checksums. Windows and Linux installers come from CI: every run on `main` produces them as downloadable artifacts (Actions → CI → a run → Artifacts). See [`docs/release.md`](docs/release.md).
+There are three ways to get TabKeeper. The [setup website](website/index.html) (`website/` in this repo) has the same steps with a picker for your OS.
 
-1. Download the installer for your OS: `.dmg` (macOS, one universal file for Apple Silicon and Intel, macOS 11 or newer), `.msi` or `-setup.exe` (Windows), `.AppImage` or `.deb` (Linux), and `tabkeeper-extension-<version>-chrome.zip` or `-firefox.zip`.
-2. Start TabKeeper. The first-run screen walks you through the rest.
-3. Install the extension (see below) and enter the pairing code the app shows.
+| Way | For | What you get |
+| --- | --- | --- |
+| [A. Download the macOS app](#a-download-the-macos-app-dmg) | Most Mac users | The app from `releases/`, ready to run |
+| [B. Download a Windows or Linux build](#b-windows-and-linux-builds) | Windows, Linux | Installers built by CI |
+| [C. Build from source](#c-build-from-source-git-clone) | Developers, newest features | Everything on `main`, including changes not released yet |
 
-Builds are unsigned for now, so your OS may warn you on first launch. On macOS, right-click the app and choose Open. On Windows, choose "More info" then "Run anyway". The Windows installer downloads the WebView2 runtime if it is missing (Windows 10 and 11 usually have it); the app itself never goes online.
+Store listings (Chrome Web Store, Firefox Add-ons, VS Code Marketplace, Open VSX, Homebrew, winget) are [not published yet](#app-stores-and-package-managers).
 
-### Install the extension
+After installing, [connect your browsers](#connect-your-browsers), and if you like, [your editor](#connect-your-editor-vs-code-cursor-windsurf-vscodium).
 
-**Chrome, Edge, Brave, Arc, Opera**
+### A. Download the macOS app (.dmg)
+
+Needs macOS 11 or newer, Apple Silicon or Intel (one universal file).
+
+1. Download `TabKeeper_0.2.0_universal.dmg` from [`releases/v0.2.0`](releases/v0.2.0/) (on GitHub: the release page, once the repo is public).
+2. Optional, check the download. In Terminal, in the folder with the file and `SHA256SUMS`:
+   ```bash
+   shasum -a 256 -c SHA256SUMS --ignore-missing
+   ```
+   It should print `TabKeeper_0.2.0_universal.dmg: OK`.
+3. Open the `.dmg` and drag TabKeeper into Applications.
+4. The build isn't signed with an Apple Developer ID, so the first time: right-click TabKeeper in Applications, choose **Open**, then **Open** again. After that it opens normally.
+5. TabKeeper opens with a first-run screen and a pairing code, and adds an icon to the menu bar. Continue with [Connect your browsers](#connect-your-browsers).
+
+Upgrading: quit TabKeeper from its menu bar icon, then replace the app in Applications. Your history is kept.
+
+Version 0.2.0 doesn't yet include reading browsers without the extension or the offer to reopen a launched browser's tabs. They are on `main` and will be in the next release; to use them now, [build from source](#c-build-from-source-git-clone).
+
+### B. Windows and Linux builds
+
+There's no downloadable Windows or Linux build in `releases/` yet. CI builds them on every push to `main`:
+
+1. On GitHub, open **Actions** → **CI** → the latest green run on `main`.
+2. Under **Artifacts**, download the one for your OS:
+   - Windows: `.msi`, or `-setup.exe`
+   - Linux: `.AppImage` (any distro) or `.deb` (Debian, Ubuntu)
+3. Install it:
+   - Windows: run the installer. It's unsigned, so SmartScreen may warn: choose **More info** → **Run anyway**. The installer downloads the WebView2 runtime if it is missing (Windows 10 and 11 usually have it); the app itself never goes online.
+   - Linux AppImage: `chmod +x TabKeeper_*.AppImage` and run it.
+   - Linux .deb: `sudo apt install ./tabkeeper_*.deb`
+4. Start TabKeeper, then [connect your browsers](#connect-your-browsers). On Windows, Chrome, Edge, Brave, Vivaldi, Opera and Firefox can be read without the extension; on Linux every browser needs it.
+
+These builds haven't been run on real Windows or Linux hardware yet (see [Status](#status)).
+
+### C. Build from source (git clone)
+
+Runs on macOS, Windows and Linux. You need the [prerequisites](#prerequisites) first (Node.js, pnpm, Rust, and your OS's Tauri dependencies). Then:
+
+```bash
+git clone https://github.com/lqmon/TabKeeper.git tabkeeper
+cd tabkeeper
+pnpm install
+pnpm build:ext   # the browser extension, into extension/.output/
+pnpm dev         # starts the app (first run compiles Rust, a few minutes)
+```
+
+`pnpm dev` runs a development build. To build an installer for your machine instead:
+
+```bash
+pnpm build       # macOS: pnpm build:mac for one universal app
+```
+
+The installer lands in `apps/desktop/src-tauri/target/release/bundle/` (on macOS, `pnpm build:mac` puts it in `target/universal-apple-darwin/release/bundle/dmg/`). More in [Run from source](#run-from-source).
+
+The repository is private for now; cloning it needs access until it's published.
+
+### App stores and package managers
+
+Nothing is published to a store or package manager yet:
+
+| Where | For | Status |
+| --- | --- | --- |
+| Chrome Web Store | Chrome, Edge, Brave, Arc, Opera extension | Not published |
+| Firefox Add-ons (addons.mozilla.org) | Firefox extension (permanent install) | Not published; `releases/` has the source zip the review asks for |
+| VS Code Marketplace, Open VSX | Editor extension | Not published |
+| Homebrew cask, winget, Flathub | Desktop app | Not published |
+
+Until then, use the files in `releases/` or build from source. These steps will be updated when a listing goes live.
+
+## Connect your browsers
+
+Pick one per browser:
+
+| | macOS | Windows | Linux |
+| --- | --- | --- | --- |
+| Safari | Without the extension | Not available | Not available |
+| Chrome, Edge, Brave, Vivaldi | Either | Either | Extension |
+| Arc | Either | Extension | Not available |
+| Opera | Extension | Either | Extension |
+| Firefox | Extension | Either | Extension |
+
+The extension restores tabs into their original windows, with pins and tab groups. Without the extension, nothing is installed in the browser, but missing tabs reopen in one window.
+
+### Without the extension (macOS)
+
+1. Open TabKeeper's Settings (⌘,) › **Browsers without the extension**.
+2. Turn on each browser you use: Safari, Chrome, Edge, Brave, Arc or Vivaldi.
+3. macOS asks "TabKeeper wants to control *browser*". Click **Allow**. (Changed your mind? System Settings › Privacy & Security › Automation.)
+4. Within 15 seconds the row says it's reading your tabs, and the browser appears under **Sources** in the sidebar.
+
+TabKeeper only reads tab addresses and titles, every 15 seconds while the browser is open, and never starts a browser. If a browser also has the extension connected, the extension is used instead.
+
+### Without the extension (Windows)
+
+1. Open TabKeeper's Settings (Ctrl+,) › **Browsers without the extension**.
+2. Turn on each browser you use: Chrome, Edge, Brave, Vivaldi, Opera or Firefox.
+3. Within 15 seconds the row says it's reading your tabs, and the browser appears under **Sources** in the sidebar.
+
+Nothing is asked and nothing is sent to the browser: TabKeeper reads the files the browser itself keeps to restore your session (`Sessions\Session_*` in a Chrome-based browser's profile, `sessionstore-backups\recovery.jsonlz4` in Firefox's). Browsers write those files every few seconds, so a tab opened a moment ago may not be seen yet, and Chrome-based browsers sometimes save a tab before its title, so it shows by address until its next page. Every Chrome profile that is open is read; for Firefox, the profile used most recently.
+
+### With the extension
+
+**1. Get the extension files.** Either unzip `tabkeeper-extension-0.2.0-chrome.zip` (or `-firefox.zip`) from `releases/v0.2.0/`, or build them from source with `pnpm build:ext`, which writes `extension/.output/chrome-mv3` and `extension/.output/firefox-mv3`. On macOS, `.output` is a hidden folder: in a file picker press ⌘⇧. to show hidden folders, or ⌘⇧G and paste the path.
+
+**2. Load it.**
+
+*Chrome, Edge, Brave, Arc, Opera, Vivaldi*
 1. Open `chrome://extensions` (`edge://extensions` in Edge).
-2. Turn on Developer mode.
-3. Click "Load unpacked" and select `extension/.output/chrome-mv3` (from source) or the folder you unzipped `tabkeeper-extension-<version>-chrome.zip` into.
+2. Turn on **Developer mode**.
+3. Click **Load unpacked** and pick the unzipped folder, or `extension/.output/chrome-mv3`.
 
-**Firefox** (115 or newer)
+*Firefox* (115 or newer)
 1. Open `about:debugging#/runtime/this-firefox`.
-2. Click "Load Temporary Add-on" and select `extension/.output/firefox-mv3/manifest.json` (from source) or `tabkeeper-extension-<version>-firefox.zip` itself.
+2. Click **Load Temporary Add-on** and pick `tabkeeper-extension-0.2.0-firefox.zip` itself, or `extension/.output/firefox-mv3/manifest.json`.
 3. Open the TabKeeper popup. If it shows "Allow access to 127.0.0.1", click it: Firefox may not grant an MV3 extension's host permissions at install time.
-4. Temporary add-ons are removed when Firefox closes. A signed build is needed for permanent install.
+4. Temporary add-ons are removed when Firefox closes. A permanent install needs a signed build from Firefox Add-ons, which isn't published yet.
 
-### Install the editor extension (VS Code, Cursor, Windsurf, VSCodium)
+**3. Pair it.**
+1. TabKeeper shows a short pairing code on its first-run screen. Later, use Settings › Browsers and editors › **Pair a browser or editor…** to see it again.
+2. Click the TabKeeper icon in the browser toolbar and enter the code.
+3. The popup and the app both say "Connected". You do this once per browser.
 
-1. Get `tabkeeper-vscode.vsix` from the release, or build it with `pnpm package:editor` (writes `editor-extension/dist/tabkeeper-vscode.vsix`).
-2. In the editor: Extensions view, the `…` menu, "Install from VSIX…", pick the file. Or from a terminal: `code --install-extension tabkeeper-vscode.vsix` (`cursor`, `windsurf`, `codium` for the forks).
-3. Command palette: "TabKeeper: Pair with the TabKeeper app", and enter the code from the app. Every window of that editor is covered from then on; the status bar shows a TabKeeper item until it is paired.
+## Connect your editor (VS Code, Cursor, Windsurf, VSCodium)
 
-### Pair the extension with the app
+1. Get `tabkeeper-vscode-0.2.0.vsix` from `releases/v0.2.0/`, or build it with `pnpm package:editor` (writes `editor-extension/dist/tabkeeper-vscode.vsix`).
+2. In the editor: Extensions view → `…` menu → **Install from VSIX…** → pick the file. Or from a terminal:
+   ```bash
+   code --install-extension tabkeeper-vscode-0.2.0.vsix
+   ```
+   (`cursor`, `windsurf` or `codium` for the forks).
+3. Command palette → **TabKeeper: Pair with the TabKeeper app** → enter the code from the app. Every window of that editor is covered from then on; the status bar shows a TabKeeper item until it's paired.
 
-1. Open the TabKeeper app. It shows a short pairing code.
-2. Click the TabKeeper icon in your browser toolbar and enter the code.
-3. The popup and the app both show "Connected". You only do this once per browser.
+## Documents in other apps
+
+On by default ("Record documents open in other apps" in Settings). On macOS it needs the Accessibility permission once: Settings › Tracking › **Open the permission prompt**, then allow TabKeeper in System Settings › Privacy & Security › Accessibility. On Windows nothing needs setting up: TabKeeper sees files an app was started with, and matches each window's title ("Budget.xlsx - Excel", "Report - Word") to the files in Windows' Recent items, which hold the full path. A file is seen if its name is in the title and it was opened recently through Explorer or an Open dialog. On Linux nothing needs setting up, but only files an app was started with are seen.
 
 ## Run from source
 
@@ -137,7 +255,7 @@ Other distros: see the Tauri 2 prerequisites page for the equivalent package nam
 ### Steps
 
 ```bash
-git clone <your-repo-url> tabkeeper
+git clone https://github.com/lqmon/TabKeeper.git tabkeeper
 cd tabkeeper
 pnpm install
 
@@ -148,7 +266,7 @@ pnpm build:ext
 pnpm dev
 ```
 
-Then load the extension as described above and pair it.
+Then [connect your browsers](#connect-your-browsers): load the extension from `extension/.output/` and pair it, or on macOS or Windows turn on browsers without the extension.
 
 To run the browser end-to-end tests and the screenshot pass, install Playwright's Chromium once:
 
@@ -217,7 +335,7 @@ Development helpers:
 ## Settings worth knowing about
 
 - **Retention.** Snapshots are kept for 30 days by default (up to 2000). Under "Remember per source" each browser, editor and "This computer" can have its own period, from 1 day to a year; the preview shows what would be deleted before anything is. Pinned snapshots, the newest snapshot of each source and the last one before each restart are always kept.
-- **Browsers without the extension (macOS).** Per browser, off by default. See [Supported browsers](#supported-browsers).
+- **Browsers without the extension (macOS and Windows).** Per browser, off by default. See [Supported browsers](#supported-browsers).
 - **Record documents open in other apps.** On by default together with "Record running apps". On macOS it needs the Accessibility permission; Settings has the button that shows the system prompt. TabKeeper only reads which file each window shows, and you can revoke the permission any time in System Settings › Privacy & Security › Accessibility.
 - **Excluded domains.** Add sites you never want stored (banking, email, health). These URLs are dropped before they reach the database, along with their favicons and recently-closed entries. Excluding a site does not delete history already stored. One pattern per line:
   - `bank.com`: that domain and all its subdomains
@@ -297,10 +415,18 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 - [ ] With Safari quit, TabKeeper never starts it.
 - [ ] Turn on Chrome while its extension is connected: the row says "Using the extension instead" and Chrome's history isn't doubled.
 
+**Windows browsers without the extension**
+- [ ] Settings › Browsers without the extension lists Chrome, Edge, Brave, Vivaldi, Opera and Firefox (no Safari or Arc). Turn on Chrome with 5 tabs open: within 15 seconds the row says "Reading 5 tabs" and "Chrome" appears under Sources, with no prompt.
+- [ ] Two Chrome profiles open at once: tabs of both are read.
+- [ ] Firefox: turn it on; within about 30 seconds its tabs are read. Pinned tabs show as pinned.
+- [ ] Quit Chrome with 7 tabs, start it with "Continue where you left off" off: the row says "Waiting for it to save its tabs" until Chrome writes its new session, then "4 tabs didn't come back" (or 7); "Bring them back" opens them in Chrome.
+- [ ] With Chrome quit, TabKeeper never starts it.
+
 **This computer**
 - [ ] macOS: turn on "Record documents", click "Open the permission prompt", allow TabKeeper in System Settings. Open a PDF in Preview and a document in Pages: within a heartbeat they appear under "This Mac".
 - [ ] Reboot with them open, then close them right after login. The app shows "2 documents didn't come back"; "Bring them back" opens each in its app.
 - [ ] Windows/Linux: double-click a document to open it; it appears under "This PC" / "This computer".
+- [ ] Windows: in Word, File › Open a .docx that wasn't double-clicked; within a heartbeat it appears under "This PC". Same for a .txt opened from Notepad's File › Open. A page titled like a file in Chrome doesn't count as a document.
 - [ ] Set "This Mac" to 1 day under "Remember per source": the preview shows only its older snapshots being deleted.
 
 **UI in the desktop app** (the screenshot pass runs in a browser, not in the Tauri window)
@@ -332,9 +458,10 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 - Reopened tabs can't recover a page that requires a fresh login or that no longer exists.
 - Private/incognito windows are off by default and can't be tracked in browsers that don't allow extensions there.
 - App restore relaunches the app only (a browser's tabs are offered separately, see Apps above).
-- Documents on Windows and Linux: only files passed to an app at launch are seen. On macOS, apps that don't expose their document to Accessibility (some cross-platform apps) are not seen.
+- Documents on Windows: a file opened from inside an app is seen only if its name is in the window title and it is in Windows' Recent items (turned off by "Show recently opened items" in Settings › Personalization › Start); two recent files with the same name are told apart by which was opened last. Documents on Linux: only files passed to an app at launch are seen. On macOS, apps that don't expose their document to Accessibility (some cross-platform apps) are not seen.
 - Editor tabs: unsaved untitled buffers, terminals, settings and webviews are not recorded; pinned editors reopen unpinned. Without a built-in WebSocket (VS Code before 1.101) files reopen through the editor's program instead of the live channel.
 - JetBrains IDEs and other editors without the extension are not tracked beyond their documents (if any) under "This computer".
+- Windows browsers read without the extension are only as current as the browser's own session file (rewritten every few seconds while tabs change); Chrome-based browsers sometimes save a tab before its title. Chromium's file format is undocumented and may change in a browser update; if a read fails, the row says "Couldn't read its tabs" and the extension still works.
 - Safari is supported on macOS through "Browsers without the extension" only; there is no Safari extension. Tabs read that way reopen in the browser's front window, without their original windows, groups or pinned state, and closed tabs between two reads (15 seconds) aren't seen.
 - Arc reports itself as Chrome to extensions, so Arc history is labeled "Chrome".
 - Favicons in Firefox come from `tab.favIconUrl`; when that is a web address Firefox may fetch it (usually from its cache). Chromium browsers read their own favicon cache and fetch nothing.
@@ -352,7 +479,8 @@ packages/shared/      Protocol JSON schema (source of truth), TS types, test fix
 packages/client/      Loopback transport and live channel shared by both extensions
 scripts/              check-privacy.mjs
 releases/             Built installers and extension zips per version, with checksums
-docs/                 Architecture, protocol, decisions, release checklist, screenshots
+website/              Setup website (static HTML, no external requests)
+docs/                 Architecture, protocol, decisions, release checklist, research notes, screenshots
 SECURITY.md           Threat model, security review, how to report a vulnerability
 .github/workflows/    CI: lint, test and build on Linux, Windows and macOS
 ```
