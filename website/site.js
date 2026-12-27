@@ -2,9 +2,66 @@
 (function () {
   document.documentElement.classList.remove("no-js");
 
-  // The hero's missing tabs come back once, unless the reader prefers less motion.
-  const strip = document.querySelector(".strip");
-  if (strip && !matchMedia("(prefers-reduced-motion: reduce)").matches) strip.classList.add("restoring");
+  // The hero demo: one window across a working day. Which of the seven tabs were open at each
+  // snapshot; the last one is after a restart that brought back three.
+  const demo = document.querySelector("[data-demo]");
+  if (demo) {
+    const LAST = 11;
+    const SNAPSHOTS = [
+      ["9:12 AM", [0]], ["9:40 AM", [0, 3]], ["10:05 AM", [0, 2, 3]], ["10:31 AM", [0, 2, 3]], ["11:20 AM", [0, 2, 3, 4]],
+      ["12:08 PM", [0, 1, 2, 3, 4]], ["1:15 PM", [0, 1, 2, 3, 4]], ["2:02 PM", [0, 1, 2, 3, 4, 5]], ["2:47 PM", [0, 1, 2, 3, 4, 5]],
+      ["3:30 PM", [0, 1, 2, 3, 4, 5, 6]], ["4:58 PM", [0, 1, 2, 3, 4, 5, 6]], ["5:04 PM", [0, 1, 3]],
+    ];
+    const slots = [...demo.querySelectorAll(".slot")];
+    const range = demo.querySelector("input");
+    const mark = demo.querySelector(".index-tab");
+    const status = demo.querySelector("[data-status]");
+    const count = demo.querySelector("[data-count]");
+    const button = demo.querySelector("[data-restore]");
+    let restored = false;
+
+    const left = (i) => `calc(40px + (100% - 80px) * ${i / LAST})`;
+    SNAPSHOTS.forEach(([, open], i) => {
+      const t = document.createElement("i");
+      t.style.left = `${(i / LAST) * 100}%`;
+      t.style.height = `${8 + open.length * 4}px`;
+      if (i === LAST - 1) t.className = "restart";
+      demo.querySelector(".ticks").append(t);
+    });
+
+    const show = () => {
+      const i = Number(range.value);
+      const [time, saved] = SNAPSHOTS[i];
+      const after = i === LAST;
+      const open = after && restored ? [0, 1, 2, 3, 4, 5, 6] : saved;
+      slots.forEach((s, n) => {
+        const here = open.includes(n);
+        s.classList.toggle("empty", after && !here);
+        s.classList.toggle("unopened", !after && !here);
+        if (!after) s.classList.remove("back");
+      });
+      mark.textContent = time;
+      mark.style.left = left(i);
+      range.setAttribute("aria-valuetext", `${time}, ${open.length} tabs`);
+      count.textContent = after && !restored ? "3 of 7 tabs" : `${open.length} ${open.length === 1 ? "tab" : "tabs"}`;
+      status.textContent = !after ? (i === LAST - 1 ? "The last snapshot before the restart." : `What was open at ${time}.`) : restored ? "Everything's back." : "4 tabs didn't come back.";
+      button.textContent = !after ? "Go to after the restart" : restored ? "Lose them again" : "Bring them back";
+      button.classList.toggle("primary", after && !restored);
+    };
+    range.addEventListener("input", show);
+    button.addEventListener("click", () => {
+      if (Number(range.value) !== LAST) range.value = String(LAST);
+      else {
+        restored = !restored;
+        slots.filter((s) => s.classList.contains("empty") || !restored).forEach((s, n) => {
+          s.style.setProperty("--n", n);
+          s.classList.toggle("back", restored);
+        });
+      }
+      show();
+    });
+    show();
+  }
 
   // Setup chooser: tabs with arrow-key navigation (WAI-ARIA tabs pattern).
   for (const root of document.querySelectorAll("[data-tabs]")) {

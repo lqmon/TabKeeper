@@ -5,15 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TabKeeper: get back the tabs a restart lost</title>
   <meta name="description" content="TabKeeper keeps a local history of your browser tabs, editor tabs and open documents, and reopens what a crash or restart lost. Set it up on macOS, Windows or Linux.">
-  <!-- No external requests: no web fonts, no analytics, no CDN. Same rule as the app. -->
+  <!-- No external requests: the fonts and the music are in assets/, no analytics, no CDN. Same rule as the app. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="assets/icon.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="film.css">
+  <link rel="preload" href="assets/young-serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/figtree.woff2" as="font" type="font/woff2" crossorigin>
   <script src="site.js" defer></script>
+  <script src="film.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#setup">Skip to setup</a>
 
+
+
+  <section class="movie" id="top" aria-label="Film">
   <header class="top">
     <a class="brand" href="#top"><img src="assets/icon.png" alt="" width="28" height="28"> TabKeeper</a>
     <nav aria-label="Page">
@@ -24,36 +31,75 @@
       <a href="https://github.com/lqmon/TabKeeper">Source</a>
     </nav>
   </header>
-
-  <main id="top">
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="strip" aria-hidden="true">
-        <span class="tab">Inbox (3)</span>
-        <span class="tab">Flights to Osaka</span>
-        <span class="tab lost">Q3 planning doc</span>
-        <span class="tab">Hacker News</span>
-        <span class="tab lost">Rust book: lifetimes</span>
-        <span class="tab lost">Apartment listing</span>
-        <span class="tab lost">That one Stack Overflow answer</span>
-      </div>
-      <h1 id="hero-title">Seven tabs open.<br>Three came back.</h1>
-      <p class="lede">TabKeeper keeps a local history of what you had open: browser tabs, editor tabs and the documents in your other apps. When a crash, an update or a restart brings back less than you had, it shows you what's missing and reopens it with one click.</p>
-      <div class="actions">
-        <a class="button primary" href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/TabKeeper_0.2.0_universal.dmg">Download for macOS</a>
-        <a class="button" href="#setup">All the ways to set it up</a>
-      </div>
-      <p class="fine">Version 0.2.0 · macOS 11 or newer, Apple Silicon and Intel · Windows and Linux builds from CI · free and open source (MIT)</p>
+<div class="film"><div class="perf"><i></i></div>
+<div id="stage" role="img" aria-label="A short film. Seven browser tabs are open. The computer restarts, four of them can't be opened, and only three come back. TabKeeper says four are missing, and one click brings them all back.">
+ <div id="scene" hidden>
+  <div class="menu"><span><b>Browser</b><span>File</span><span>Edit</span><span>View</span><span>History</span></span><span id="clock"></span></div>
+  <div class="win"><div class="tabsrow"><div class="lights"><i></i><i></i><i></i></div></div>
+   <div class="bar2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12H5m6-7-7 7 7 7"/></svg><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b6b9c0" stroke-width="2"><path d="M4 12h15m-6-7 7 7-7 7"/></svg><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 5v5h-5M19 10a8 8 0 1 0 1 5"/></svg><div class="url"></div></div>
+   <div class="pg"></div></div>
+  <div id="dlg"><img src="assets/restart.png" alt=""><b>Updates are ready</b>Your computer will restart to install them.<span>Restarting…</span></div>
+  <div id="isl"><div><b><span></span><span class="sp"></span></b><p></p><div class="acts"><u>Bring them back</u><span>Review</span><span>Not now</span></div></div></div>
+  <div id="off"></div>
+  <svg id="cur" viewBox="0 0 17 25"><path d="M1.5 1.5v18.5l4.4-4 3 7 3-1.300-3-6.800h6z" fill="#000" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>
+ </div>
+ <div id="card" class="clean"><p>TabKeeper brought them back.</p></div>
+ <div id="lead" hidden><i></i><b></b></div>
+ <div id="tint" hidden></div><div id="vig" hidden></div><div id="grain" hidden></div><div id="dust" hidden></div><div id="scr" hidden></div><div id="flick" hidden></div>
+</div><div class="perf"><i></i></div></div>
+<div class="bar"><h1>TabKeeper brings back the tabs a restart lost.</h1>
+<div class="ctl js"><button id="play" type="button"></button><button id="snd" type="button" aria-pressed="false"></button><input id="seek" type="range" min="0" max="27" step="0.05" value="0" aria-label="Film position"></div>
+<a class="dl" href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/TabKeeper_0.2.0_universal.dmg">Download for macOS</a></div>
+</section>
+  <main>
+    <section class="block intro" aria-label="What TabKeeper does">
+      <p class="big">TabKeeper keeps a local history of your browser tabs, editor tabs and open documents. When a crash or a restart brings back less than you had, it shows you what's missing and reopens it.</p>
+      <div class="actions"><a class="button" href="#setup">All the ways to set it up</a></div>
+      <p class="fine">Version 0.2.0 for macOS 11 or newer, Apple Silicon and Intel. Windows and Linux builds come from CI. Free and open source (MIT).</p>
     </section>
 
-    <section class="shots" aria-label="Screenshots">
-      <figure>
-        <img src="assets/recovery.jpg" alt="The recovery sheet: Chrome reopened with 3 tabs, 4 are missing, with a button to bring them back." width="1280" height="800" loading="lazy">
-        <figcaption>After a bad restart: the four missing tabs, ready to reopen.</figcaption>
-      </figure>
-      <figure>
-        <img src="assets/timeline.jpg" alt="The timeline: tabs grouped by window, with a scrubber of snapshots along the bottom." width="1280" height="800" loading="lazy">
-        <figcaption>Every snapshot on a timeline you can scrub, search and compare.</figcaption>
-      </figure>
+    <section class="block shots" aria-labelledby="shots-title">
+      <div class="words">
+        <h2 id="shots-title">Every window, at every hour</h2>
+        <p>TabKeeper saves a snapshot whenever your tabs change. Go back to any of them, search everything you've had open, or compare a past window with what's open now. Try it:</p>
+      </div>
+      <div class="demo" data-demo role="group" aria-label="Try it: a browser window before and after a restart">
+        <div class="folder-tab"><strong>Window 1</strong> <span data-count>3 of 7 tabs</span></div>
+        <div class="folder">
+          <ul class="slots">
+            <li class="slot" data-tab="0"><span class="spine" data-c="0"></span><span class="t">Inbox (3)</span><span class="d">mail.example.com</span></li>
+            <li class="slot" data-tab="1"><span class="spine" data-c="1"></span><span class="t">Flights to Osaka</span><span class="d">flights.example.com</span></li>
+            <li class="slot empty" data-tab="2"><span class="spine" data-c="2"></span><span class="t">Q3 planning doc</span><span class="d">docs.example.com</span></li>
+            <li class="slot" data-tab="3"><span class="spine" data-c="3"></span><span class="t">Hacker News</span><span class="d">news.ycombinator.com</span></li>
+            <li class="slot empty" data-tab="4"><span class="spine" data-c="4"></span><span class="t">Rust book: lifetimes</span><span class="d">doc.rust-lang.org</span></li>
+            <li class="slot empty" data-tab="5"><span class="spine" data-c="5"></span><span class="t">Two-bed flat, 3rd floor</span><span class="d">homes.example.com</span></li>
+            <li class="slot empty" data-tab="6"><span class="spine" data-c="6"></span><span class="t">That one Stack Overflow answer</span><span class="d">stackoverflow.com</span></li>
+          </ul>
+          <div class="demo-bar js">
+            <p data-status role="status">4 tabs didn't come back.</p>
+            <button type="button" class="button primary" data-restore>Bring them back</button>
+          </div>
+        </div>
+        <div class="drawer js">
+          <div class="ticks" aria-hidden="true"></div>
+          <input type="range" min="0" max="11" value="11" step="1" aria-label="Snapshot" aria-valuetext="5:04 PM, after the restart">
+          <output class="index-tab">5:04 PM</output>
+        </div>
+        <p class="hint js">Drag the violet tab back to see the window at an earlier time.</p>
+      </div>
+      <img src="assets/timeline.jpg" alt="The timeline: tabs in folders, one per window, with a drawer of snapshots along the bottom." width="1280" height="800" loading="lazy">
+    </section>
+
+    <section id="island" class="block island" aria-labelledby="island-title">
+      <div class="words">
+        <h2 id="island-title">Or keep it at the top of your screen</h2>
+        <p>Turn on the island in Settings and TabKeeper sits around your Mac's camera notch, or in a small pill where there isn't one. It stays out of the way until tabs go missing. Click it for a snapshot, pause, search or the last few hours of history.</p>
+        <p class="note">The island is on the main branch and arrives in the next release.</p>
+      </div>
+      <div class="screens">
+        <img src="assets/island-alert.png" alt="The island, grown to say that 4 tabs didn't come back, with a button to bring them back." width="400" height="148" loading="lazy">
+        <img src="assets/island-open.png" alt="The island opened: recent snapshots, and buttons for Snapshot now, Pause and Search." width="420" height="236" loading="lazy">
+      </div>
     </section>
 
     <section id="setup" class="block" aria-labelledby="setup-title">
@@ -222,12 +268,14 @@ pnpm install</code></pre></li>
         <li>Leave out sites you never want kept, and choose how long each source is remembered.</li>
         <li>Nothing reopens until you click.</li>
       </ul>
-      <p>This page follows the same rule: no fonts, scripts or images from anywhere else.</p>
+      <p>This page follows the same rule: its fonts, music, scripts and images are all served from here.</p>
     </section>
   </main>
 
+  <div class="dusk" role="presentation"></div>
   <footer class="foot">
-    <p>TabKeeper 0.2.0 · MIT licence · <a href="https://github.com/lqmon/TabKeeper#readme">README</a> · <a href="https://github.com/lqmon/TabKeeper/blob/main/SECURITY.md">Security</a> · <a href="https://github.com/lqmon/TabKeeper/tree/main/releases">All releases</a></p>
+    <p>TabKeeper 0.2.0, MIT licence. <a href="https://github.com/lqmon/TabKeeper#readme">README</a> <a href="https://github.com/lqmon/TabKeeper/blob/main/SECURITY.md">Security</a> <a href="https://github.com/lqmon/TabKeeper/tree/main/releases">All releases</a></p>
+    <p>Film music uses recordings of the <a class="in" href="https://archive.org/details/SalamanderGrandPianoV3">Salamander Grand Piano</a> by Alexander Holm, and cello and violin from <a class="in" href="https://github.com/nbrosowsky/tonejs-instruments">tonejs-instruments</a>, both <a class="in" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, edited and mixed.</p>
   </footer>
 </body>
 </html>
