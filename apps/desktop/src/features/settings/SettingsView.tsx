@@ -76,12 +76,15 @@ export function SettingsView() {
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<PruneReport | null>(null);
 
-  useEffect(() => {
-    if (saved && !draft) {
-      setDraft(saved);
-      setPatterns(saved.excludedPatterns.join("\n"));
-    }
-  }, [saved, draft]);
+  // Settings also change elsewhere (Pause in the header, tray or extension; setup). Follow them, or the
+  // next change made here would save the old values back. Reloads with the same values keep edits in progress.
+  const savedKey = saved && JSON.stringify([{ ...saved, retentionBySource: null }, Object.entries(saved.retentionBySource).sort()]);
+  const [seenKey, setSeenKey] = useState(savedKey);
+  if (saved && savedKey !== seenKey) {
+    setSeenKey(savedKey);
+    setDraft(saved);
+    setPatterns(saved.excludedPatterns.join("\n"));
+  }
 
   // Live "what would be deleted" for the retention values being edited.
   useEffect(() => {
