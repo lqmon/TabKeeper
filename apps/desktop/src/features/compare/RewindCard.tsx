@@ -26,7 +26,7 @@ export function RewindCard({ tab, state, onReopen }: { tab: TabRow; state: Rewin
       {state === "restored" && !reduce && (
         <motion.span
           aria-hidden
-          className="pointer-events-none absolute inset-0 rounded-card"
+          className="pointer-events-none absolute inset-0 rounded-lg"
           initial={{ boxShadow: "0 0 0 0 rgb(var(--restored) / 0.55)" }}
           animate={{ boxShadow: "0 0 0 10px rgb(var(--restored) / 0)" }}
           transition={{ duration: 0.6, ease: "easeOut" }}

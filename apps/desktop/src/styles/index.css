@@ -7,48 +7,51 @@
   html, body, #root { height: 100%; }
   body {
     @apply bg-bg text-fg font-sans antialiased;
-    font-feature-settings: "cv11", "ss01";
     overflow: hidden;
   }
   /* Tabular numerals wherever counts and times are shown. */
   .nums { font-variant-numeric: tabular-nums; }
-  :focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 8px; }
-  ::selection { background: rgb(var(--accent) / 0.35); }
+  :focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 2px; border-radius: 6px; }
+  ::selection { background: rgb(var(--accent) / 0.3); }
 }
 
 @layer components {
-  /* Glass: blurred translucent panel with a 1px inner highlight. */
-  .glass {
-    background: rgb(var(--panel) / 0.66);
-    backdrop-filter: blur(22px) saturate(140%);
-    -webkit-backdrop-filter: blur(22px) saturate(140%);
-    border: 1px solid rgb(var(--line) / 0.08);
-    @apply shadow-glass;
-  }
+  /* One typeface, three widths: wide for dates and titles, normal for text, narrow for labels. */
+  .wide { font-stretch: 118%; letter-spacing: -0.015em; }
+  .narrow { font-stretch: 86%; }
+
+  /* Anything lifted off the cabinet: dialogs, menus, previews. Folders lie flat and have no shadow. */
+  .sheet { @apply bg-elev text-fg border border-line/10 shadow-sheet; }
+
   .btn {
-    @apply inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-medium transition-colors
-      border border-line/10 bg-elev/60 hover:bg-elev text-fg disabled:opacity-50 disabled:cursor-default;
+    @apply inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors
+      border border-line/25 bg-transparent hover:bg-line/[0.07] text-fg disabled:opacity-50 disabled:cursor-default;
   }
   .btn-primary { @apply bg-accent-strong text-accent-fg border-transparent hover:brightness-110 hover:bg-accent-strong; }
-  .btn-ghost { @apply bg-transparent border-transparent hover:bg-line/5; }
-  .chip { @apply inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium leading-none border; }
-  .kbd { @apply font-mono text-[11px] rounded-md border border-line/15 px-1.5 py-0.5 text-muted; }
+  .btn-ghost { @apply border-transparent; }
+  .field { @apply rounded-md border border-line/25 bg-elev px-2 py-1 text-sm text-fg; }
+  .chip { @apply narrow inline-flex items-center gap-1 text-xs font-medium leading-none; }
+  .kbd { @apply font-sans narrow text-[11px] rounded border border-line/25 px-1.5 py-0.5 text-muted; }
+
+  /* A folder's index tab: rounded on the left, sloping away on the right. */
+  .folder-tab { @apply relative z-0 flex h-9 items-center gap-2.5 rounded-tl-lg bg-elev pl-3.5 pr-2; }
+  .folder-tab::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 0;
+    bottom: 0;
+    right: -22px;
+    width: 42px;
+    background: inherit;
+    border-top-right-radius: 8px;
+    transform: skewX(24deg);
+    transform-origin: bottom;
+  }
 }
 
-/* Window header mini-stack: fanned, spreads out on hover or keyboard focus within the header. */
-.stack-card { transform: rotate(var(--r)); transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.group\/stack:hover .stack-card, .group\/hdr:focus-within .stack-card { transform: translateX(var(--spread)) rotate(0deg); }
-
-/* Film grain: fixed SVG noise at very low opacity over everything, never interactive. */
-.grain::after {
-  content: "";
-  position: fixed;
-  inset: -50%;
-  pointer-events: none;
-  z-index: 100;
-  opacity: var(--grain-opacity);
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
-}
+/* The island window is see-through around the pill. */
+html.island, html.island body { background: transparent; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

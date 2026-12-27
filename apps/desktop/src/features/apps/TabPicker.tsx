@@ -65,11 +65,11 @@ export function TabPicker() {
   return (
     <Dialog.Root open onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px]" />
-        <Dialog.Content className="glass fixed left-1/2 top-1/2 z-50 flex max-h-[84vh] w-[min(560px,94vw)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-panel outline-none">
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-well/85" />
+        <Dialog.Content className="sheet fixed left-1/2 top-1/2 z-50 flex max-h-[84vh] w-[min(560px,94vw)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl outline-none">
           <div className="flex items-start justify-between gap-4 px-6 pb-3 pt-6">
             <div className="min-w-0">
-              <Dialog.Title className="text-lg font-semibold">Open {picker.appName}'s old tabs</Dialog.Title>
+              <Dialog.Title className="wide text-xl font-bold">Open {picker.appName}'s old tabs</Dialog.Title>
               <Dialog.Description className="mt-1 text-sm text-muted">
                 {snap ? `${plural(tabs.length, "tab")} from ${fmtFull(snap.snapshot.createdAt)}. Untick the ones you don't want.` : "Loading…"}
               </Dialog.Description>
@@ -98,9 +98,9 @@ export function TabPicker() {
               return (
                 <section key={w.windowOrder} className="mb-2">
                   {windows.length > 1 && (
-                    <label className="flex items-center gap-2 px-2 py-1.5 text-xs font-medium uppercase tracking-wider text-faint">
+                    <label className="flex items-center gap-2 px-2 py-1.5 text-xs font-medium text-faint">
                       <input type="checkbox" className="h-3.5 w-3.5 accent-[rgb(var(--accent-strong))]" checked={all} onChange={(e) => toggle(ids, e.target.checked)} />
-                      Window {wi + 1} · {plural(w.tabs.length, "tab")}
+                      Window {wi + 1}, {plural(w.tabs.length, "tab")}
                     </label>
                   )}
                   <ul>

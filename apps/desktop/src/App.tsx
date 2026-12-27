@@ -1,9 +1,8 @@
-// Layout: glass sidebar, main view (timeline, compare or settings) over the ambient gradient, the
-// scrubber along the bottom, and overlays (recovery sheet, palette, onboarding, toasts).
-import { Clock, Code2, FlaskConical, GitCompare, Globe, Monitor, Moon, Pause, Play, Search, Settings as SettingsIcon, Sun, Undo2 } from "lucide-react";
+// Layout: sidebar, main view (timeline, compare or settings), the snapshot drawer along the bottom,
+// and overlays (recovery sheet, palette, onboarding, toasts).
+import { Clock, Code2, FlaskConical, GitCompare, Globe, Monitor, Moon, Pause, Play, Search, Settings as SettingsIcon, Sun } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { backend, type ClosedRow } from "./backend";
-import { Ambient } from "./components/Ambient";
 import { Mark } from "./components/Art";
 import { Favicon } from "./components/Favicon";
 import { LivePulse } from "./components/LivePulse";
@@ -35,7 +34,7 @@ function NavItem({ view, icon, label }: { view: View; icon: ReactNode; label: st
       onClick={() => setView(view)}
       aria-current={active ? "page" : undefined}
       title={label}
-      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors [&_svg]:h-[18px] [&_svg]:w-[18px] ${active ? "bg-accent/15 text-fg" : "text-muted hover:bg-line/5 hover:text-fg"}`}
+      className={`flex w-full items-center gap-3 rounded-md px-3 py-1.5 text-sm font-medium transition-colors [&_svg]:h-[18px] [&_svg]:w-[18px] ${active ? "bg-elev text-fg" : "text-muted hover:bg-line/[0.07] hover:text-fg"}`}
     >
       <span className={active ? "text-accent" : ""}>{icon}</span>
       <span className="hidden lg:inline">{label}</span>
@@ -56,26 +55,26 @@ function Sidebar() {
   const KIND_ICON = { browser: <Globe />, editor: <Code2 />, apps: <Monitor /> };
   const dark = (document.documentElement.dataset.theme ?? "dark") === "dark";
   return (
-    <aside className="glass relative z-10 m-3 mr-0 flex w-[60px] shrink-0 flex-col rounded-panel p-2 lg:w-[232px] lg:p-3" aria-label="Sidebar">
+    <aside className="relative z-10 flex w-[64px] shrink-0 flex-col p-2 pt-4 lg:w-[228px] lg:p-3 lg:pt-4" aria-label="Sidebar">
       <div className="mb-4 flex items-center gap-2.5 px-1.5 pt-1">
         <Mark size={30} />
-        <span className="hidden text-[15px] font-semibold tracking-tight lg:inline">TabKeeper</span>
+        <span className="wide hidden text-[15px] font-bold lg:inline">TabKeeper</span>
       </div>
-      <nav className="space-y-1" aria-label="Views">
+      <nav className="space-y-0.5" aria-label="Views">
         <NavItem view="timeline" icon={<Clock />} label="Timeline" />
         <NavItem view="compare" icon={<GitCompare />} label="Compare" />
         <NavItem view="settings" icon={<SettingsIcon />} label="Settings" />
       </nav>
       {clients.length > 1 && (
         <div className="mt-6 hidden lg:block">
-          <div className="px-3 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-faint">Sources</div>
+          <div className="px-3 pb-1.5 text-xs font-semibold text-fg">Sources</div>
           {[[null, "Everything", null] as const, ...clients.map((e) => [e.clientId, sourceLabel(e), KIND_ICON[kindOf(e)]] as const)].map(([c, label, icon]) => (
             <button
               key={c ?? "all"}
               onClick={() => setFilter(c)}
               aria-pressed={filter === c}
               title={label}
-              className={`flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-sm [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0 ${filter === c ? "text-fg" : "text-muted hover:text-fg"}`}
+              className={`flex w-full items-center gap-2 rounded-md px-3 py-1 text-sm [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:shrink-0 ${filter === c ? "bg-line/[0.07] font-medium text-fg" : "text-muted hover:text-fg"}`}
             >
               {icon && <span className="text-faint" aria-hidden>{icon}</span>}
               <span className="min-w-0 flex-1 truncate text-left">{label}</span>
@@ -86,8 +85,8 @@ function Sidebar() {
       )}
       {closed.length > 0 && (
         <div className="mt-6 hidden min-h-0 flex-1 overflow-hidden lg:block">
-          <div className="flex items-center gap-1.5 px-3 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-faint">
-            <Undo2 className="h-3 w-3" aria-hidden /> Recently closed
+          <div className="px-3 pb-1.5 text-xs font-semibold text-fg">
+            Recently closed
           </div>
           <ul className="space-y-0.5">
             {closed.slice(0, 6).map((c) => (
@@ -102,7 +101,7 @@ function Sidebar() {
       )}
       <div className="mt-auto pt-3">
         <button
-          className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-muted hover:bg-line/5 hover:text-fg [&_svg]:h-[18px] [&_svg]:w-[18px]"
+          className="flex w-full items-center gap-3 rounded-md px-3 py-1.5 text-sm text-muted hover:bg-line/[0.07] hover:text-fg [&_svg]:h-[18px] [&_svg]:w-[18px]"
           onClick={() => setTheme(dark ? "light" : "dark")}
           aria-label={`Switch to ${dark ? "light" : "dark"} theme`}
           title={theme === "system" ? "Following the system theme" : undefined}
@@ -120,7 +119,7 @@ function Header() {
   const setPaused = useApp((s) => s.setPaused);
   const setPalette = useApp((s) => s.setPalette);
   return (
-    <header className="flex items-center gap-3 px-6 pt-4">
+    <header className="flex items-center gap-2 px-6 pt-3">
       <LivePulse />
       <span className="flex-1" />
       {SHOW_SIMULATE && (
@@ -175,8 +174,7 @@ export function App() {
   }, []);
 
   return (
-    <div className="grain relative flex h-full">
-      <Ambient />
+    <div className="relative flex h-full">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-elev focus:px-3 focus:py-2">Skip to content</a>
       <Sidebar />
       <main id="main" className="relative z-10 flex min-w-0 flex-1 flex-col">
@@ -184,9 +182,7 @@ export function App() {
         <RecoveryBanner />
         <div className="min-h-0 flex-1">{!ready ? null : view === "timeline" ? <TimelineView /> : view === "compare" ? <CompareView /> : <SettingsView />}</div>
         {view !== "settings" && (
-          <div className="px-3 pb-3">
-            <Scrubber />
-          </div>
+          <Scrubber />
         )}
       </main>
       <RecoverySheet />

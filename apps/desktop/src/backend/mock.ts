@@ -7,6 +7,7 @@ import type {
   AppEntry,
   Backend,
   DocumentsAccess,
+  IslandFit,
   NativeReport,
   RunningApp,
   CompareView,
@@ -36,7 +37,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let settings: Settings = {
   paused: false, retentionDays: 30, retentionBySource: { "local-apps": 7 }, trackDocuments: true, nativeBrowsers: ["safari"], maxSnapshots: 2000, heartbeatSeconds: 60, notifications: true, trackApps: true,
   launchAtLogin: false, excludedPatterns: [], stripQueryStrings: false, includeInternalPages: false, includePrivateWindows: false,
-  shortcutPalette: "CmdOrCtrl+Alt+K", shortcutSnapshot: "CmdOrCtrl+Alt+S",
+  shortcutPalette: "CmdOrCtrl+Alt+K", shortcutSnapshot: "CmdOrCtrl+Alt+S", island: false,
 };
 
 // Apps: a stable set with a couple that come and go, so "not running now" shows up.
@@ -360,6 +361,10 @@ export const mockBackend: Backend = {
   },
   snapshotNow: async () => (paired ? 1 : 0),
   showMainWindow: async () => {},
+  // ?fit=wayland (or notch, topEdge) pretends to be another computer.
+  islandFit: async () => (new URLSearchParams(location.search).get("fit") as IslandFit | null) ?? "menuBar",
+  // ?notch draws the island around a pretend camera notch.
+  islandResize: async () => (new URLSearchParams(location.search).has("notch") ? { notchWidth: 185, notchHeight: 32, barHeight: 32 } : { notchWidth: 0, notchHeight: 0, barHeight: 30 }),
   hideTrayPopover: async () => {},
   quitApp: async () => {},
   exportHistory: async () => snapshots.length,
@@ -371,6 +376,7 @@ export const mockBackend: Backend = {
     emit({ type: "settingsChanged" });
   },
   onOpenPalette: async () => () => {},
+  onOpenTarget: async () => () => {},
   recentlyClosed: async () => [
     { clientId: "chrome-main", browser: "chrome", url: "https://www.figma.com/file/x81Kq/TabKeeper-UI", title: "TabKeeper UI – Figma", closedAt: Date.now() - 4 * 60_000 },
     { clientId: "chrome-main", browser: "chrome", url: "https://stackoverflow.com/questions/31424561/sqlite-fts5-prefix-query", title: "SQLite FTS5 prefix query - Stack Overflow", closedAt: Date.now() - 22 * 60_000 },

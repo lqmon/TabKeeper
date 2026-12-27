@@ -1,4 +1,4 @@
-// Settings as grouped panels with the explanation next to each control. Changes save as you make
+// Settings as one ruled column: section names on the left, controls with their explanation on the right. Changes save as you make
 // them; the retention panel previews exactly what pruning would delete before you commit to it.
 import * as Dialog from "@radix-ui/react-dialog";
 import { AppWindow, Bell, Database, Download, Eye, HardDrive, Keyboard, MonitorSmartphone, Palette, Power, Shield, Timer, Trash2, Upload } from "lucide-react";
@@ -8,43 +8,55 @@ import { bytes, fmtDay, plural, timeAgo } from "../../lib/format";
 import type { ThemeChoice } from "../../lib/theme";
 import { installOf, kindOf, sourceLabel } from "../../lib/source";
 import { useApp } from "../../store/app";
+import { islandHint, useIslandFit } from "../island/fit";
 import { browserName } from "../recovery/message";
 import { Toggle } from "../timeline/TimelineView";
 
 function Panel({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <section className="glass rounded-panel p-5" aria-labelledby={`p-${title}`}>
-      <h2 id={`p-${title}`} className="mb-4 flex items-center gap-2 text-sm font-semibold [&_svg]:h-4 [&_svg]:w-4 [&_svg]:text-accent">
+    <section className="grid gap-x-8 gap-y-4 border-t border-line/15 py-6 first:border-t-0 lg:grid-cols-[190px_minmax(0,1fr)]" aria-labelledby={`p-${title}`}>
+      <h2 id={`p-${title}`} className="flex items-start gap-2.5 text-[15px] font-semibold leading-tight [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:shrink-0 [&_svg]:text-muted">
         {icon}
         {title}
       </h2>
-      <div className="space-y-4">{children}</div>
+      <div className="min-w-0 space-y-5">{children}</div>
     </section>
   );
 }
 
-function Row({ label, hint, children, htmlFor }: { label: string; hint?: ReactNode; children: ReactNode; htmlFor?: string }) {
+function Row({ label, hint, children, htmlFor, disabled }: { label: string; hint?: ReactNode; children: ReactNode; htmlFor?: string; disabled?: boolean }) {
   return (
     <div className="flex items-start justify-between gap-6">
       <label htmlFor={htmlFor} className="min-w-0 text-sm">
-        <span className="text-fg">{label}</span>
-        {hint && <span className="mt-0.5 block text-xs leading-relaxed text-muted">{hint}</span>}
+        <span className={disabled ? "text-faint" : "text-fg"}>{label}</span>
+        {hint && <span className="mt-0.5 block max-w-[62ch] text-[13px] leading-relaxed text-muted">{hint}</span>}
       </label>
       <div className="shrink-0 pt-0.5">{children}</div>
     </div>
   );
 }
 
+/** Greyed out, with the reason, on a computer where the island can't work. */
+export function IslandRow({ on, onChange }: { on: boolean; onChange(v: boolean): void }) {
+  const fit = useIslandFit();
+  const off = fit === "wayland";
+  return (
+    <Row label="Show the island" hint={islandHint(fit)} disabled={off}>
+      <Toggle checked={on && !off} disabled={off} onChange={onChange} label="Show the island" />
+    </Row>
+  );
+}
+
 function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange(v: T): void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="inline-flex rounded-xl border border-line/10 bg-line/5 p-0.5">
+    <div role="radiogroup" aria-label={label} className="inline-flex rounded-md border border-line/25 p-0.5">
       {options.map(([v, text]) => (
         <button
           key={v}
           role="radio"
           aria-checked={value === v}
           onClick={() => onChange(v)}
-          className={`rounded-[10px] px-3 py-1 text-xs font-medium transition-colors ${value === v ? "bg-elev text-fg shadow-card" : "text-muted hover:text-fg"}`}
+          className={`rounded px-3 py-1 text-sm font-medium transition-colors ${value === v ? "bg-accent-strong text-accent-fg" : "text-muted hover:text-fg"}`}
         >
           {text}
         </button>
@@ -92,14 +104,14 @@ export function SettingsView() {
 
   return (
     <div className="h-full overflow-y-auto px-6 pb-10 pt-5">
-      <h1 className="mb-1 text-2xl font-semibold tracking-tight">Settings</h1>
-      <p className="mb-5 text-sm text-muted">Changes save immediately.</p>
+      <h1 className="wide text-[26px] font-bold leading-tight">Settings</h1>
+      <p className="mb-4 mt-1 text-sm text-muted">Changes save immediately.</p>
       {error && (
         <p role="alert" className="mb-4 rounded-xl border border-missing/30 bg-missing/10 px-4 py-2 text-sm text-missing">
           {error}
         </p>
       )}
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="max-w-[900px] rounded-folder bg-elev px-7">
         <Panel icon={<Eye />} title="Tracking">
           <Row label="Pause tracking" hint="Stops recording in every paired browser. The tray and the extension popups follow this switch.">
             <Toggle checked={draft.paused} onChange={(v) => set("paused", v)} label="Pause tracking" />
@@ -109,7 +121,7 @@ export function SettingsView() {
               aria-label="Heartbeat interval"
               value={draft.heartbeatSeconds}
               onChange={(e) => set("heartbeatSeconds", Number(e.target.value))}
-              className="rounded-lg border border-line/10 bg-elev px-2 py-1 text-sm"
+              className="field"
             >
               {[30, 60, 120, 300, 900].map((s) => (
                 <option key={s} value={s}>{s < 60 ? `${s} seconds` : plural(s / 60, "minute")}</option>
@@ -154,10 +166,10 @@ export function SettingsView() {
               rows={4}
               spellCheck={false}
               placeholder={"mybank.com\nmail.example.com"}
-              className="w-full rounded-xl border border-line/10 bg-elev/70 px-3 py-2 font-mono text-xs text-fg placeholder:text-faint focus:border-accent/50 focus:outline-none"
+              className="w-full rounded-md border border-line/25 bg-transparent px-3 py-2 font-mono text-xs text-fg placeholder:text-faint focus:border-accent/50 focus:outline-none"
             />
           </div>
-          <div className="rounded-xl bg-line/[0.04] p-3 text-xs leading-relaxed text-muted">
+          <div className="rounded-md bg-line/[0.06] p-3 text-[13px] leading-relaxed text-muted">
             Browsing history is sensitive. TabKeeper keeps it only on this computer, readable only by your user account, and never sends it anywhere. It lives in
             <code className="mt-1 block break-all font-mono text-fg">{status?.dataDir}</code>
           </div>
@@ -177,11 +189,11 @@ export function SettingsView() {
           />
           <Row label="At most" htmlFor="max">
             <div className="flex items-center gap-2">
-              <input id="max" type="number" min={10} max={1000000} step={100} value={draft.maxSnapshots} onChange={(e) => setDraft({ ...draft, maxSnapshots: Math.max(10, Number(e.target.value) || 10) })} onBlur={() => void commit(draft)} className="nums w-24 rounded-lg border border-line/10 bg-elev px-2 py-1 text-right text-sm" />
+              <input id="max" type="number" min={10} max={1000000} step={100} value={draft.maxSnapshots} onChange={(e) => setDraft({ ...draft, maxSnapshots: Math.max(10, Number(e.target.value) || 10) })} onBlur={() => void commit(draft)} className="field nums w-24 text-right" />
               <span className="text-sm text-muted">snapshots</span>
             </div>
           </Row>
-          <div className="rounded-xl border border-line/10 p-3 text-sm" aria-live="polite">
+          <div className="rounded-md bg-line/[0.06] p-3 text-sm" aria-live="polite">
             {preview ? (
               preview.snapshots === 0 ? (
                 <span className="text-muted">Nothing would be deleted. All {plural(preview.totalSnapshots, "snapshot")} are kept.</span>
@@ -214,7 +226,7 @@ export function SettingsView() {
           {status?.clients.map((c) => (
             <Row
               key={c.id}
-              label={`${c.kind === "editor" ? (c.name?.split(" · ")[0] ?? "Editor") : browserName(c.browser)} · extension ${c.extensionVersion}`}
+              label={`${c.kind === "editor" ? (c.name?.split(" · ")[0] ?? "Editor") : browserName(c.browser)}, extension ${c.extensionVersion}`}
               hint={c.lastSeenAt ? `Last heard from ${timeAgo(c.lastSeenAt)}` : "Not heard from yet"}
             >
               <span className="font-mono text-[11px] text-faint">{c.id.slice(0, 14)}</span>
@@ -229,6 +241,7 @@ export function SettingsView() {
           <Row label="Theme" hint="System follows your OS setting.">
             <Segmented<ThemeChoice> label="Theme" value={theme} onChange={setTheme} options={[["system", "System"], ["dark", "Dark"], ["light", "Light"]]} />
           </Row>
+          <IslandRow on={draft.island} onChange={(v) => set("island", v)} />
         </Panel>
 
         <Panel icon={<Power />} title="System">
@@ -298,7 +311,7 @@ function SourceRetention({ value, fallback, onChange }: { value: Record<string, 
                 else next[key] = Number(e.target.value);
                 onChange(next);
               }}
-              className="rounded-lg border border-line/10 bg-elev px-2 py-1 text-sm"
+              className="field"
             >
               <option value="">Default ({plural(fallback, "day")})</option>
               {RETENTION_CHOICES.map((d) => (
@@ -325,17 +338,17 @@ function DocumentsAccessRow() {
   if (!access || access === "granted") return null;
   if (access === "recentFiles") {
     return (
-      <p className="rounded-xl bg-line/[0.04] p-3 text-xs leading-relaxed text-muted">
+      <p className="rounded-md bg-line/[0.06] p-3 text-[13px] leading-relaxed text-muted">
         TabKeeper matches each window's title to the files in Windows' Recent items, so it sees a document when its name is in the title and it was opened recently. Files opened by a
         program without a name in the title, or kept out of Recent items (Settings › Personalization › Start), aren't seen.
       </p>
     );
   }
   if (access === "limited") {
-    return <p className="rounded-xl bg-line/[0.04] p-3 text-xs leading-relaxed text-muted">On this system TabKeeper only sees files that were passed to an app when it started (for example by double-clicking them). Files opened later from inside the app aren't seen.</p>;
+    return <p className="rounded-md bg-line/[0.06] p-3 text-[13px] leading-relaxed text-muted">On this system TabKeeper only sees files that were passed to an app when it started (for example by double-clicking them). Files opened later from inside the app aren't seen.</p>;
   }
   return (
-    <div className="rounded-xl border border-suspect/30 bg-suspect/[0.06] p-3 text-xs leading-relaxed text-muted">
+    <div className="rounded-md border border-suspect/50 p-3 text-[13px] leading-relaxed text-muted">
       <span className="block text-sm text-fg">Allow TabKeeper to see open documents</span>
       macOS asks for the Accessibility permission. TabKeeper uses it only to read which file each window shows; it never clicks, types or reads window contents.
       <div className="mt-2">
@@ -413,7 +426,7 @@ function NativeBrowsersPanel({ value, onChange }: { value: string[]; onChange(v:
         </Row>
       ))}
       {denied && (
-        <p className="rounded-xl border border-suspect/30 bg-suspect/[0.06] p-3 text-xs leading-relaxed text-muted">
+        <p className="rounded-md border border-suspect/50 p-3 text-[13px] leading-relaxed text-muted">
           To allow it later: System Settings › Privacy &amp; Security › Automation › TabKeeper, then turn on the browser.
         </p>
       )}
@@ -436,7 +449,7 @@ function ShortcutRow({ label, value, onSave }: { label: string; value: string; o
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
         spellCheck={false}
         placeholder="off"
-        className="w-44 rounded-lg border border-line/10 bg-elev px-2 py-1 font-mono text-xs"
+        className="field w-52"
       />
     </Row>
   );
@@ -482,19 +495,19 @@ function DataPanel() {
         <button className="btn" onClick={() => void importIt()}><Upload className="h-4 w-4" aria-hidden /> Import…</button>
       </Row>
       <Row label="Delete all data" hint="Removes the database, its journal files and the favicon cache, forgets paired browsers and resets settings. This cannot be undone.">
-        <button className="btn border-missing/40 text-missing hover:bg-missing/10" onClick={() => setConfirmOpen(true)}><Trash2 className="h-4 w-4" aria-hidden /> Delete all…</button>
+        <button className="btn border-missing/60 text-missing hover:bg-missing/10" onClick={() => setConfirmOpen(true)}><Trash2 className="h-4 w-4" aria-hidden /> Delete all…</button>
       </Row>
       <Dialog.Root open={confirmOpen} onOpenChange={setConfirmOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px]" />
-          <Dialog.Content className="glass fixed left-1/2 top-1/2 z-50 w-[min(440px,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-panel p-6">
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-well/85" />
+          <Dialog.Content className="sheet fixed left-1/2 top-1/2 z-50 w-[min(440px,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-xl p-6">
             <Dialog.Title className="text-lg font-semibold text-missing">Delete all TabKeeper data?</Dialog.Title>
             <Dialog.Description className="mt-2 text-sm text-muted">
               Every snapshot, tab, favicon and recorded app is removed from this computer, paired browsers must pair again, and settings go back to their defaults. Export first if you might want it back.
             </Dialog.Description>
             <label className="mt-4 block text-sm">
               Type <strong className="font-mono">delete</strong> to confirm
-              <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-1 w-full rounded-lg border border-line/15 bg-elev px-3 py-2 font-mono text-sm" />
+              <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-1 w-full rounded-md border border-line/25 bg-elev px-3 py-2 font-mono text-sm" />
             </label>
             <div className="mt-5 flex justify-end gap-2">
               <Dialog.Close className="btn">Cancel</Dialog.Close>

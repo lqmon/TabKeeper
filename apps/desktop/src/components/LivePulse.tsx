@@ -16,10 +16,11 @@ export function pulseState(lastSeen: number | null, heartbeatSeconds: number, pa
   return "live";
 }
 
-const LABEL: Record<PulseState, string> = { live: "Receiving", quiet: "Quiet", off: "Not connected", paused: "Paused" };
+const LABEL: Record<PulseState, string> = { live: "Recording", quiet: "Nothing new", off: "Not connected", paused: "Paused" };
 const COLOR: Record<PulseState, string> = { live: "bg-restored", quiet: "bg-suspect", off: "bg-missing", paused: "bg-faint" };
 
-export function LivePulse() {
+/** Recording state for the header, the tray popover and the island, refreshed every second. */
+export function usePulse() {
   const status = useApp((s) => s.status);
   const heartbeat = useApp((s) => s.settings?.heartbeatSeconds ?? 60);
   const pulseAt = useApp((s) => s.pulseAt);
@@ -30,15 +31,20 @@ export function LivePulse() {
   }, []);
   const lastSeen = status?.clients.reduce<number | null>((m, c) => (c.lastSeenAt && (m === null || c.lastSeenAt > m) ? c.lastSeenAt : m), null) ?? null;
   const state = pulseState(lastSeen, heartbeat, status?.paused ?? false, now);
+  return { state, label: LABEL[state], color: COLOR[state], lastSeen, now, at: pulseAt };
+}
+
+export function LivePulse() {
+  const { state, label, color, lastSeen, now, at } = usePulse();
   return (
     <div className="flex min-w-0 items-center gap-2 whitespace-nowrap text-xs text-muted" role="status" aria-live="polite">
       <span className="relative inline-flex h-2.5 w-2.5">
-        {state === "live" && <span key={pulseAt} className={`absolute inset-0 rounded-full ${COLOR[state]} animate-ping1`} />}
-        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${COLOR[state]}`} />
+        {state === "live" && <span key={at} className={`absolute inset-0 rounded-full ${color} animate-ping1`} />}
+        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${color}`} />
       </span>
       <span>
-        {LABEL[state]}
-        {lastSeen !== null && state !== "paused" && <span className="nums hidden text-faint sm:inline"> · saved {timeAgo(lastSeen, now)}</span>}
+        {label}
+        {lastSeen !== null && state !== "paused" && <span className="nums hidden text-faint sm:inline">, saved {timeAgo(lastSeen, now)}</span>}
       </span>
     </div>
   );

@@ -64,23 +64,23 @@ export function AppsStrip({ snapshotId, onlyMissing = false }: { snapshotId: num
       <h3 id={`apps-${snapshotId}`} className="flex items-center gap-2 text-sm font-semibold">
         <AppWindow className="h-4 w-4 text-accent" aria-hidden /> {onlyMissing ? "Apps that were open and aren't running now" : "Apps running then"}
       </h3>
-      <p className="mb-3 mt-0.5 text-xs text-faint">Launch starts the app again. It does not reopen its documents or windows; for a browser, TabKeeper offers to open its old tabs.</p>
-      <ul className="flex flex-wrap gap-2">
+      <p className="mb-3 mt-0.5 text-[13px] text-muted">Launch starts the app again. It does not reopen its documents or windows; for a browser, TabKeeper offers to open its old tabs.</p>
+      <ul className={`flex flex-wrap gap-2 ${onlyMissing ? "[&>li]:bg-line/[0.06]" : ""}`}>
         {shown.map((a) => {
           const isRunning = running.has(appKey(a)) || launched.has(a.id);
           const g = glyphFor(a.displayName);
           return (
-            <li key={a.id} className="flex items-center gap-2 rounded-xl border border-line/10 bg-elev/70 py-1.5 pl-2 pr-1.5 text-sm shadow-card">
+            <li key={a.id} className="flex items-center gap-2 rounded-md bg-elev py-1.5 pl-2 pr-2.5 text-sm">
               <span aria-hidden className="grid h-5 w-5 place-items-center rounded-md text-[11px] font-semibold text-white" style={{ background: g.color }}>
                 {g.letter}
               </span>
               <span className="text-fg">{a.displayName}</span>
               {isRunning ? (
-                <span className="chip border-restored/40 bg-restored/10 text-restored">
+                <span className="chip text-restored">
                   <Check className="h-3 w-3" aria-hidden /> {launched.has(a.id) ? "started" : "running"}
                 </span>
               ) : (
-                <button className="chip border-accent/40 bg-accent/10 text-accent hover:bg-accent/20" onClick={() => void launch(a)} aria-label={`Launch ${a.displayName}`}>
+                <button className="chip rounded px-1 py-1 text-accent underline-offset-2 hover:underline" onClick={() => void launch(a)} aria-label={`Launch ${a.displayName}`}>
                   <Play className="h-3 w-3" aria-hidden /> Launch
                 </button>
               )}

@@ -17,7 +17,7 @@ export function RecoveryBanner() {
       initial={{ opacity: 0, y: offset(-8) }}
       animate={{ opacity: 1, y: 0 }}
       transition={transition}
-      className="mx-6 mt-4 flex flex-wrap items-center gap-3 rounded-panel border border-missing/30 bg-missing/[0.08] px-4 py-3 text-sm"
+      className="mx-6 mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-missing/70 px-4 py-2.5 text-sm"
       role="alert"
     >
       <Unlink className="h-4 w-4 text-missing" aria-hidden />

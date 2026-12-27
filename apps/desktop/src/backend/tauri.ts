@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Backend, ServerEvent } from "./types";
+import type { Backend, OpenTarget, ServerEvent } from "./types";
 
 export const tauriBackend: Backend = {
   getStatus: () => invoke("get_status"),
@@ -35,11 +35,14 @@ export const tauriBackend: Backend = {
   requestDocumentsAccess: () => invoke("request_documents_access"),
   nativeBrowsers: () => invoke("native_browsers"),
   snapshotNow: () => invoke("snapshot_now"),
-  showMainWindow: () => invoke("show_main_window"),
+  showMainWindow: (open) => invoke("show_main_window", { open: open ?? null }),
+  islandFit: () => invoke("island_fit"),
+  islandResize: (width, height) => invoke("island_resize", { width, height }),
   hideTrayPopover: () => invoke("hide_tray_popover"),
   quitApp: () => invoke("quit_app"),
   exportHistory: () => invoke("export_history"),
   importHistory: () => invoke("import_history"),
   deleteAllData: (confirm) => invoke("delete_all_data", { confirm }),
   onOpenPalette: (cb) => listen("open-palette", () => cb()),
+  onOpenTarget: (cb) => listen<OpenTarget>("open-target", (e) => cb(e.payload)),
 };

@@ -18,7 +18,7 @@ export function Toasts() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: offset(6) }}
             transition={transition}
-            className="glass pointer-events-auto flex max-w-[min(640px,92vw)] items-center gap-3 rounded-xl px-4 py-2.5 text-sm"
+            className="sheet pointer-events-auto flex max-w-[min(640px,92vw)] items-center gap-3 rounded-xl px-4 py-2.5 text-sm"
             role={t.tone === "error" ? "alert" : "status"}
           >
             {t.tone === "error" ? (

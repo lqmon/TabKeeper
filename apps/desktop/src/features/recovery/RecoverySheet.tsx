@@ -1,9 +1,9 @@
-// The recovery moment. Opens straight into a focused sheet: a big count, the missing tabs as ghost
-// cards arriving in a staggered cascade, one primary "Bring them back" and a secondary "Choose
-// which". On success a ring draws itself and the cards solidify. Nothing opens without a click.
+// The recovery moment. Opens straight into a focused sheet: what is missing, the empty slots
+// arriving in a staggered cascade, one primary "Bring them back" and a secondary "Choose
+// which". On success a ring draws itself and the slots fill in. Nothing opens without a click.
 // This is the one sequence allowed to run longer than 600 ms.
 import * as Dialog from "@radix-ui/react-dialog";
-import { AnimatePresence, motion } from "framer-motion";
+import { motion } from "framer-motion";
 import { Check, CircleCheck, RotateCcw, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { backend, type RecoveryView, type RestoreOutcome } from "../../backend";
@@ -109,33 +109,16 @@ export function RecoverySheet() {
     <Dialog.Root open={open} onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>
         <Dialog.Overlay asChild>
-          <motion.div className="fixed inset-0 z-40 bg-bg/70 backdrop-blur-md" initial={{ opacity: 0 }} animate={{ opacity: 1 }} />
+          <motion.div className="fixed inset-0 z-40 bg-well/85" initial={{ opacity: 0 }} animate={{ opacity: 1 }} />
         </Dialog.Overlay>
         <Dialog.Content
-          className="glass fixed left-1/2 top-1/2 z-50 flex max-h-[88vh] w-[min(860px,94vw)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[22px] p-0 outline-none"
+          className="sheet fixed left-1/2 top-1/2 z-50 flex max-h-[88vh] w-[min(860px,94vw)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl p-0 outline-none"
           aria-describedby="recovery-desc"
         >
           <div className="flex items-start gap-5 px-8 pb-5 pt-8">
-            <AnimatePresence mode="wait" initial={false}>
-              {allBack ? (
-                <motion.div key="ring" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                  <Ring reduce={reduce} />
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="count"
-                  className="nums grid h-[72px] min-w-[72px] place-items-center rounded-2xl bg-missing/10 px-3 text-4xl font-semibold text-missing"
-                  initial={reduce ? { opacity: 0 } : { scale: 0.6, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={{ type: "spring", stiffness: 420, damping: 22 }}
-                  aria-hidden
-                >
-                  {remaining.length}
-                </motion.div>
-              )}
-            </AnimatePresence>
+            {allBack && <Ring reduce={reduce} />}
             <div className="min-w-0 flex-1">
-              <Dialog.Title className="text-3xl font-semibold tracking-tight">
+              <Dialog.Title className="wide text-3xl font-bold">
                 {allBack ? "Everything's back" : remaining.length === 0 ? "Nothing missing" : headline(remaining.length, view.baseline)}
               </Dialog.Title>
               <Dialog.Description id="recovery-desc" className="mt-1.5 text-[15px] text-muted">
@@ -150,14 +133,14 @@ export function RecoverySheet() {
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-8 pb-2">
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3" aria-label="Missing tabs">
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-x-3 gap-y-4" aria-label="Missing tabs">
               {shown.map((t, i) => {
                 const state = opened.has(t.id) || !stillMissing.has(t.id) ? "restored" : "ghost";
                 return (
                   <motion.li
                     key={t.id}
-                    initial={reduce ? { opacity: 0 } : { opacity: 0, y: 18, rotate: -1.5 }}
-                    animate={{ opacity: 1, y: 0, rotate: 0 }}
+                    initial={reduce ? { opacity: 0 } : { opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
                     transition={reduce ? { duration: 0.2 } : { type: "spring", stiffness: 380, damping: 26, delay: 0.12 + i * 0.07 }}
                     className="relative"
                   >

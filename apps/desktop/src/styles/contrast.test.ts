@@ -29,7 +29,8 @@ for (const [name, sel] of [["dark", '[data-theme="dark"]'], ["light", '[data-the
     const t = tokens(sel);
     const pairs: [string, string][] = [
       ["fg", "bg"], ["muted", "bg"], ["faint", "bg"], ["fg", "elev"], ["muted", "elev"], ["faint", "elev"],
-      ["accent-fg", "accent-strong"], ["accent", "bg"], ["missing", "bg"], ["suspect", "bg"], ["restored", "bg"],
+      ["fg", "well"], ["muted", "well"], ["faint", "well"],
+      ["accent", "elev"], ["missing", "elev"], ["suspect", "elev"], ["restored", "elev"], ["accent-fg", "accent-strong"], ["accent", "bg"], ["missing", "bg"], ["suspect", "bg"], ["restored", "bg"],
       ["bg", "missing"], // text on the "Delete everything" button
     ];
     it.each(pairs)("%s on %s is at least 4.5:1", (fg, bg) => {

@@ -1,7 +1,7 @@
 // Compare two snapshots ("then" = the snapshot selected on the scrubber, "now" = the newest one of
 // the same browser by default). The "then" layout is kept: tabs that are gone appear as ghost
 // cards in their old places, tabs still open stay solid. Tabs opened since are listed after.
-import { ArrowRight, Plus, RotateCcw, Unlink } from "lucide-react";
+import { Plus, RotateCcw, Unlink } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { backend, type CompareView as Cmp, type TabRow } from "../../backend";
 import { CardSkeletons } from "../../components/Skeleton";
@@ -66,12 +66,10 @@ export function CompareView() {
 
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto px-6 pb-8 pt-5">
-      <header className="mb-4 flex flex-wrap items-end justify-between gap-4">
+      <header className="mb-2 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div className="text-xs font-medium uppercase tracking-wider text-faint">Compare</div>
-          <h1 className="mt-1 flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">
-            {fmtFull(data.old.createdAt)} <ArrowRight className="h-4 w-4 text-faint" aria-label="to" /> {data.new.id === data.old.id ? "same snapshot" : fmtFull(data.new.createdAt)}
-          </h1>
+          <h1 className="wide text-[26px] font-bold leading-tight text-accent">{fmtFull(data.old.createdAt)}</h1>
+          <p className="text-sm text-muted">{data.new.id === data.old.id ? "This is the newest snapshot, so there is nothing to compare yet." : `compared with ${fmtFull(data.new.createdAt)}`}</p>
           <p className="nums mt-1 flex flex-wrap gap-3 text-sm">
             <span className="inline-flex items-center gap-1 text-missing"><Unlink className="h-3.5 w-3.5" aria-hidden /> {pending.length} gone</span>
             <span className="inline-flex items-center gap-1 text-restored"><Plus className="h-3.5 w-3.5" aria-hidden /> {extraTabs.length} new</span>
@@ -85,12 +83,12 @@ export function CompareView() {
           </button>
         )}
       </header>
-      <p className="mb-2 text-xs text-faint">Drag the timeline to pick “then”. Dashed cards are tabs that are no longer open.</p>
-      <TabGrid tabs={data.oldTabs} scrollRef={scrollRef} renderCard={card} windowLabel={(w) => `Then · window ${w + 1}`} />
+      <p className="text-sm text-muted">Drag the drawer below to compare another moment. An empty slot is a tab that is no longer open.</p>
+      <TabGrid tabs={data.oldTabs} scrollRef={scrollRef} renderCard={card} windowLabel={(w) => `Window ${w + 1}, then`} />
       {extraTabs.length > 0 && (
         <section className="mt-6">
           <h2 className="mb-3 text-sm font-semibold">Opened since</h2>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-1.5 rounded-folder bg-elev p-2">
             {extraTabs.map((t) => <RewindCard key={t.id} tab={t} state="solid" />)}
           </div>
         </section>

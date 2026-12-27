@@ -113,6 +113,12 @@ export const useApp = create<State>((set, get) => ({
     if (open[0]) await get().openRecovery(open[0].id);
     await backend.onServerEvent((e) => void get().handleEvent(e));
     await backend.onOpenPalette(() => set({ paletteOpen: true }));
+    await backend.onOpenTarget((t) => {
+      if (t.type === "search") return set({ paletteOpen: true });
+      if (t.type === "recovery") return void get().openRecovery(t.id);
+      set({ view: "timeline", clientFilter: null, recoveryOpen: false });
+      void get().select(t.id);
+    });
   },
 
   async refresh() {
@@ -172,7 +178,7 @@ export const useApp = create<State>((set, get) => ({
     const next = { ...get().favicons };
     for (const f of got) next[f.id] = f;
     set({ favicons: next });
-    // Measure each icon's dominant color once and store it (drives the ambient gradient).
+    // Measure each icon's dominant color once and store it (drives the bars in folder tabs).
     for (const f of got.filter((f) => !f.dominantColor)) {
       const img = new Image();
       img.onload = () => {

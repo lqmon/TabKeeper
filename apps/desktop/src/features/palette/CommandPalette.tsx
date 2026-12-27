@@ -2,12 +2,13 @@
 // snapshot, or run an action. Results show when the page was last open and the matched words.
 import { Command } from "cmdk";
 import { AnimatePresence, motion } from "framer-motion";
-import { Camera, Clock, Download, GitCompare, Moon, Pause, Pin, Play, RotateCcw, Search, Settings, Sun, Unlink } from "lucide-react";
+import { Camera, Clock, Download, GitCompare, Moon, PanelTop, Pause, Pin, Play, RotateCcw, Search, Settings, Sun, Unlink } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { backend, type SearchHit } from "../../backend";
 import { Favicon } from "../../components/Favicon";
 import { domainOf, fmtFull, timeAgo } from "../../lib/format";
 import { useMotionSafe } from "../../lib/motion";
+import { useIslandFit } from "../island/fit";
 import { useApp } from "../../store/app";
 
 /** Wraps matched ranges in <mark>. Ranges are UTF-16 indices (the backend converts them). */
@@ -29,12 +30,13 @@ export function Highlight({ text, ranges }: { text: string; ranges: [number, num
   return <>{out}</>;
 }
 
-function Item({ onSelect, icon, children, hint, value }: { onSelect(): void; icon: ReactNode; children: ReactNode; hint?: ReactNode; value: string }) {
+function Item({ onSelect, icon, children, hint, value, disabled }: { onSelect(): void; icon: ReactNode; children: ReactNode; hint?: ReactNode; value: string; disabled?: boolean }) {
   return (
     <Command.Item
       value={value}
+      disabled={disabled}
       onSelect={onSelect}
-      className="flex cursor-default items-center gap-3 rounded-xl px-3 py-2.5 text-sm text-fg data-[selected=true]:bg-accent/15 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:text-muted"
+      className="flex cursor-default items-center gap-3 rounded-md px-3 py-2.5 text-sm text-fg data-[disabled=true]:text-faint data-[selected=true]:bg-accent/15 [&_svg]:h-4 [&_svg]:w-4 [&_svg]:shrink-0 [&_svg]:text-muted"
     >
       {icon}
       <span className="min-w-0 flex-1 truncate">{children}</span>
@@ -50,6 +52,8 @@ export function CommandPalette() {
   const status = useApp((s) => s.status);
   const selectedId = useApp((s) => s.selectedId);
   const theme = useApp((s) => s.theme);
+  const settings = useApp((s) => s.settings);
+  const fit = useIslandFit();
   const { reduce } = useMotionSafe();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -101,14 +105,14 @@ export function CommandPalette() {
           onOpenChange={setOpen}
           label="Command palette"
           shouldFilter={!q.trim()}
-          overlayClassName="fixed inset-0 z-40 bg-bg/50 backdrop-blur-[3px]"
+          overlayClassName="fixed inset-0 z-40 bg-well/70"
           contentClassName="fixed left-1/2 top-[14vh] z-50 w-[min(640px,92vw)] -translate-x-1/2"
         >
           <motion.div
             initial={reduce ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.985 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={reduce ? { duration: 0.12 } : { type: "spring", stiffness: 520, damping: 36 }}
-            className="glass overflow-hidden rounded-[18px]"
+            className="sheet overflow-hidden rounded-xl"
           >
             <div className="flex items-center gap-3 border-b border-line/[0.08] px-4">
               <Search className="h-4 w-4 text-faint" aria-hidden />
@@ -132,14 +136,14 @@ export function CommandPalette() {
                         key={h.tabId}
                         value={`hit-${h.tabId}`}
                         onSelect={() => jump(h.snapshotId)}
-                        className="flex cursor-default items-center gap-3 rounded-xl px-3 py-2 data-[selected=true]:bg-accent/15"
+                        className="flex cursor-default items-center gap-3 rounded-md px-3 py-2 data-[selected=true]:bg-accent/15"
                       >
                         <Favicon faviconId={h.faviconId} url={h.url} size={18} />
                         <div className="min-w-0 flex-1">
                           <div className="truncate text-sm text-fg">
                             <Highlight text={h.title || domainOf(h.url)} ranges={h.title ? h.titleMatches : []} />
                           </div>
-                          <div className="truncate font-mono text-[11px] text-faint">
+                          <div className="narrow truncate text-xs text-faint">
                             <Highlight text={h.url} ranges={h.urlMatches} />
                           </div>
                         </div>
@@ -170,6 +174,11 @@ export function CommandPalette() {
                     <Item value="restore snapshot" icon={<RotateCcw />} onSelect={() => run(() => document.querySelector<HTMLButtonElement>("[data-restore]")?.click())}>Restore selected snapshot…</Item>
                     <Item value="export history backup json" icon={<Download />} onSelect={() => run(() => void backend.exportHistory().then((n) => n !== null && st.toast({ text: `Exported ${n} snapshots.` })))}>Export history…</Item>
                     <Item value="open settings preferences" icon={<Settings />} onSelect={() => run(() => st.setView("settings"))} hint={<span className="kbd">⌘ ,</span>}>Open settings</Item>
+                    {settings && (
+                      <Item value="island show hide top of screen notch" disabled={fit === "wayland"} hint={fit === "wayland" ? "Not available on this computer" : undefined} icon={<PanelTop />} onSelect={() => run(() => void st.saveSettings({ ...settings, island: !settings.island }))}>
+                        {settings.island && fit !== "wayland" ? "Hide the island" : "Show the island"}
+                      </Item>
+                    )}
                     <Item value="toggle theme dark light" icon={theme === "light" ? <Moon /> : <Sun />} onSelect={() => run(() => st.setTheme(document.documentElement.dataset.theme === "light" ? "dark" : "light"))}>
                       Switch to {document.documentElement.dataset.theme === "light" ? "dark" : "light"} theme
                     </Item>
@@ -181,7 +190,7 @@ export function CommandPalette() {
                     )}
                     {pinned.map((p) => (
                       <Item key={p.id} value={`pinned ${p.note ?? ""} ${p.id}`} icon={<Pin />} onSelect={() => jump(p.id)} hint={timeAgo(p.createdAt)}>
-                        {p.note ?? `Pinned · ${fmtFull(p.createdAt)}`}
+                        {p.note ?? `Pinned, ${fmtFull(p.createdAt)}`}
                       </Item>
                     ))}
                   </Command.Group>

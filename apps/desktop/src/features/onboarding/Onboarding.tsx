@@ -2,7 +2,7 @@
 // extension pairs), optionally exclude sites. Can be reopened from Settings to pair another browser.
 import * as Dialog from "@radix-ui/react-dialog";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, Check, Copy, LoaderCircle, Puzzle, RefreshCw, ShieldCheck } from "lucide-react";
+import { Check, Copy, LoaderCircle, Puzzle, RefreshCw, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { backend } from "../../backend";
 import { AppIcon } from "../../components/Art";
@@ -75,12 +75,12 @@ export function Onboarding() {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-bg/75 backdrop-blur-md" />
-        <Dialog.Content className="glass fixed left-1/2 top-1/2 z-50 w-[min(620px,94vw)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[22px] outline-none">
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-well/85" />
+        <Dialog.Content className="sheet fixed left-1/2 top-1/2 z-50 w-[min(620px,94vw)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl outline-none">
           <div className="flex items-center gap-4 border-b border-line/[0.08] px-7 py-5">
             <AppIcon size={40} />
             <div className="min-w-0 flex-1">
-              <Dialog.Title className="text-lg font-semibold">Set up TabKeeper</Dialog.Title>
+              <Dialog.Title className="wide text-xl font-bold">Set up TabKeeper</Dialog.Title>
               <Dialog.Description className="text-xs text-muted">About a minute. Everything stays on this computer.</Dialog.Description>
             </div>
             <Steps at={step} />
@@ -91,9 +91,9 @@ export function Onboarding() {
                 <motion.div key="install" {...slide} transition={{ duration: reduce ? 0.12 : 0.22 }}>
                   <h3 className="flex items-center gap-2 text-base font-semibold"><Puzzle className="h-5 w-5 text-accent" aria-hidden /> Install the extension</h3>
                   <p className="mt-1 text-sm text-muted">The extension is the only part that reads your tabs. It talks to this app over 127.0.0.1 only.</p>
-                  <div role="tablist" aria-label="Browser" className="mt-4 inline-flex rounded-xl border border-line/10 bg-line/5 p-0.5 text-xs">
+                  <div role="tablist" aria-label="Browser" className="mt-4 inline-flex rounded-md border border-line/25 p-0.5 text-sm">
                     {([["chromium", "Chrome, Edge, Brave, Arc, Opera"], ["firefox", "Firefox"], ["editor", "VS Code, Cursor, Windsurf"]] as const).map(([k, t]) => (
-                      <button key={k} role="tab" aria-selected={browser === k} onClick={() => setBrowser(k)} className={`rounded-[10px] px-3 py-1.5 font-medium ${browser === k ? "bg-elev text-fg shadow-card" : "text-muted"}`}>{t}</button>
+                      <button key={k} role="tab" aria-selected={browser === k} onClick={() => setBrowser(k)} className={`rounded px-3 py-1.5 font-medium ${browser === k ? "bg-accent-strong text-accent-fg" : "text-muted"}`}>{t}</button>
                     ))}
                   </div>
                   <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm text-fg marker:text-faint">
@@ -118,7 +118,7 @@ export function Onboarding() {
                     )}
                   </ol>
                   {browser !== "editor" && /Mac|Win/.test(navigator.platform) && (
-                    <p className="mt-4 rounded-xl bg-line/[0.04] p-3 text-xs leading-relaxed text-muted">
+                    <p className="mt-4 rounded-md bg-line/[0.06] p-3 text-[13px] leading-relaxed text-muted">
                       {/Mac/.test(navigator.platform) ? "On a Mac, Safari, Chrome, Edge, Brave, Arc and Vivaldi" : "On Windows, Chrome, Edge, Brave, Vivaldi, Opera and Firefox"} can also be read
                       without the extension: close this and turn them on in Settings › Browsers without the extension.
                     </p>
@@ -128,7 +128,7 @@ export function Onboarding() {
               {step === 1 && (
                 <motion.div key="pair" {...slide} transition={{ duration: reduce ? 0.12 : 0.22 }} className="text-center">
                   <h3 className="text-base font-semibold">Enter this code in the extension</h3>
-                  <p className="mt-1 text-sm text-muted">{browser === "editor" ? "Command palette → TabKeeper: Pair with the TabKeeper app." : "Click the TabKeeper icon in your browser's toolbar."}</p>
+                  <p className="mt-1 text-sm text-muted">{browser === "editor" ? "In the command palette, run “TabKeeper: Pair with the TabKeeper app”." : "Click the TabKeeper icon in your browser's toolbar."}</p>
                   <div className="mt-6 flex justify-center gap-2" aria-label={`Pairing code ${code.split("").join(" ")}`}>
                     {code.split("").map((ch, i) => (
                       <motion.span
@@ -136,7 +136,7 @@ export function Onboarding() {
                         initial={reduce ? { opacity: 0 } : { opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ delay: reduce ? 0 : i * 0.05, type: "spring", stiffness: 500, damping: 30 }}
-                        className="grid h-14 w-11 place-items-center rounded-xl border border-line/15 bg-elev font-mono text-2xl font-semibold text-fg shadow-card"
+                        className="grid h-14 w-11 place-items-center rounded-md border border-line/25 bg-elev font-mono text-2xl font-semibold text-fg"
                         aria-hidden
                       >
                         {ch}
@@ -179,7 +179,7 @@ export function Onboarding() {
                           key={pattern}
                           aria-pressed={on}
                           onClick={() => setChosen((c) => { const n = new Set(c); if (on) n.delete(pattern); else n.add(pattern); return n; })}
-                          className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${on ? "border-accent bg-accent/15 text-fg" : "border-line/15 text-muted hover:text-fg"}`}
+                          className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${on ? "border-accent bg-accent/15 text-fg" : "border-line/30 text-muted hover:text-fg"}`}
                         >
                           {on && <Check className="mr-1 inline h-3.5 w-3.5" aria-hidden />}
                           {label}
@@ -195,10 +195,10 @@ export function Onboarding() {
           <div className="flex items-center gap-2 border-t border-line/[0.08] px-7 py-4">
             {step > 0 && <button className="btn btn-ghost" onClick={() => setStep(step - 1)}>Back</button>}
             <span className="flex-1" />
-            {step === 0 && <button className="btn btn-primary" onClick={() => setStep(1)}>I've installed it <ArrowRight className="h-4 w-4" aria-hidden /></button>}
+            {step === 0 && <button className="btn btn-primary" onClick={() => setStep(1)}>I've installed it</button>}
             {step === 1 && (
               <button className={`btn ${connected ? "btn-primary" : ""}`} onClick={() => setStep(2)}>
-                {connected ? "Continue" : "Skip for now"} <ArrowRight className="h-4 w-4" aria-hidden />
+                {connected ? "Continue" : "Skip for now"}
               </button>
             )}
             {step === 2 && <button className="btn btn-primary" onClick={() => void finish()}>Finish</button>}

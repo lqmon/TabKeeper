@@ -12,14 +12,15 @@ import { AppsStrip } from "../apps/AppsStrip";
 import { TabCard } from "./TabCard";
 import { TabGrid } from "./TabGrid";
 
-export function Toggle({ checked, onChange, label, id }: { checked: boolean; onChange(v: boolean): void; label: string; id?: string }) {
+export function Toggle({ checked, onChange, label, id, disabled }: { checked: boolean; onChange(v: boolean): void; label: string; id?: string; disabled?: boolean }) {
   return (
     <Switch.Root
       id={id}
       checked={checked}
+      disabled={disabled}
       onCheckedChange={onChange}
       aria-label={label}
-      className="relative h-5 w-9 shrink-0 rounded-full bg-line/20 transition-colors data-[state=checked]:bg-accent-strong"
+      className="relative h-5 w-9 shrink-0 rounded-full bg-line/35 transition-colors data-[state=checked]:bg-accent-strong disabled:cursor-not-allowed disabled:opacity-40"
     >
       <Switch.Thumb className="block h-4 w-4 translate-x-0.5 rounded-full bg-white shadow transition-transform data-[state=checked]:translate-x-[18px]" />
     </Switch.Root>
@@ -51,9 +52,9 @@ function RestoreDialog({ open, onOpenChange }: { open: boolean; onOpenChange(v: 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px]" />
-        <Dialog.Content className="glass fixed left-1/2 top-1/2 z-50 w-[min(440px,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-panel p-6">
-          <Dialog.Title className="text-lg font-semibold">Restore {noun(kind, n)}?</Dialog.Title>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-well/85" />
+        <Dialog.Content className="sheet fixed left-1/2 top-1/2 z-50 w-[min(440px,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-xl p-6">
+          <Dialog.Title className="wide text-xl font-bold">Restore {noun(kind, n)}?</Dialog.Title>
           <Dialog.Description className="mt-1 text-sm text-muted">
             From {fmtFull(snapshot.snapshot.createdAt)} in {sourceLabel(snapshot.snapshot)}.
           </Dialog.Description>
@@ -93,7 +94,7 @@ function NoteField() {
   if (!snap) return null;
   const commit = () => value.trim() !== (snap.note ?? "") && void setNote(snap.id, value);
   return (
-    <label className="group flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 text-sm text-muted focus-within:bg-line/5 hover:bg-line/5">
+    <label className="group flex min-w-0 items-center -ml-2 gap-2 rounded-md px-2 py-1 text-sm text-muted focus-within:bg-line/[0.07] hover:bg-line/[0.07]">
       <StickyNote className="h-4 w-4 shrink-0 text-faint" aria-hidden />
       <span className="sr-only">Note for this snapshot</span>
       <input
@@ -128,7 +129,7 @@ export function TimelineView() {
         <div>
           <EmptyIllustration className="mx-auto w-64" />
           <h2 className="mt-4 text-lg font-semibold">No snapshots yet</h2>
-          <p className="mt-1 max-w-sm text-sm text-muted">Pair the browser extension and open a few tabs. Each change shows up here within a couple of seconds.</p>
+          <p className="mt-1 max-w-sm text-sm text-muted">Connect a browser in Settings and open a few tabs. Each change shows up here within a couple of seconds.</p>
         </div>
       </div>
     );
@@ -139,16 +140,15 @@ export function TimelineView() {
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto px-6 pb-8 pt-5" id="main-scroll">
       {s && (
-        <header className="mb-2 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-faint">
-              {sourceLabel(s)}
-              {s.isPreClose && <span className="chip border-missing/40 bg-missing/10 normal-case tracking-normal text-missing">last before a restart</span>}
-              {s.id === newest?.id && <span className="chip border-restored/40 bg-restored/10 normal-case tracking-normal text-restored">now</span>}
-            </div>
-            <h1 className="mt-1 text-2xl font-semibold tracking-tight">{fmtFull(s.createdAt)}</h1>
-            <p className="nums mt-0.5 text-sm text-muted">
-              {kindOf(s) === "browser" ? `${plural(s.tabCount, "tab")} in ${plural(s.windowCount, "window")}` : noun(kindOf(s), s.tabCount)} · still open {timeAgo(s.lastSeenAt)}
+            <h1 className="wide text-[26px] font-bold leading-tight text-accent">{fmtFull(s.createdAt)}</h1>
+            <p className="nums mt-1 flex flex-wrap items-center gap-x-3 text-sm text-muted">
+              <span>
+                {sourceLabel(s)}, {kindOf(s) === "browser" ? `${plural(s.tabCount, "tab")} in ${plural(s.windowCount, "window")}` : noun(kindOf(s), s.tabCount)}
+              </span>
+              {s.id === newest?.id ? <span className="font-medium text-restored">Open now</span> : <span className="text-faint">last seen {timeAgo(s.lastSeenAt)}</span>}
+              {s.isPreClose && <span className="font-medium text-missing">Last one before a restart</span>}
             </p>
           </div>
           <div className="flex items-center gap-1.5">

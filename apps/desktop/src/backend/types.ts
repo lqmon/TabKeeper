@@ -202,6 +202,8 @@ export interface Settings {
   includePrivateWindows: boolean;
   shortcutPalette: string;
   shortcutSnapshot: string;
+  /** The small always-on-top control at the top of the screen. */
+  island: boolean;
 }
 
 export interface RunningApp {
@@ -254,6 +256,19 @@ export interface NativeReport {
 
 export type DocumentsAccess = "granted" | "needsPermission" | "limited" | "recentFiles";
 
+/** What the main window opens on when asked from the tray popover or the island. */
+export type OpenTarget = { type: "snapshot"; id: number } | { type: "recovery"; id: number } | { type: "search" };
+
+/** What the island would be on this computer. "wayland": it can't work, so the option is greyed out. */
+export type IslandFit = "notch" | "menuBar" | "topEdge" | "wayland";
+
+/** The top edge of the screen the island hangs from, in CSS pixels. No notch: width and height 0. */
+export interface IslandPlace {
+  notchWidth: number;
+  notchHeight: number;
+  barHeight: number;
+}
+
 export interface Backend {
   getStatus(): Promise<Status>;
   latestSnapshot(): Promise<SnapshotWithTabs | null>;
@@ -292,7 +307,11 @@ export interface Backend {
   nativeBrowsers(): Promise<NativeReport>;
   /** Asks every connected browser for a snapshot; returns how many were asked. */
   snapshotNow(): Promise<number>;
-  showMainWindow(): Promise<void>;
+  showMainWindow(open?: OpenTarget): Promise<void>;
+  /** Checked on this computer each time: a Mac may have been docked with its lid closed. */
+  islandFit(): Promise<IslandFit>;
+  /** Sizes the island window and reports what it hangs from. */
+  islandResize(width: number, height: number): Promise<IslandPlace>;
   hideTrayPopover(): Promise<void>;
   quitApp(): Promise<void>;
   /** null when the save dialog was cancelled. */
@@ -301,4 +320,6 @@ export interface Backend {
   deleteAllData(confirm: "delete"): Promise<void>;
   /** The global "open palette" shortcut fired. */
   onOpenPalette(cb: () => void): Promise<() => void>;
+  /** The tray popover or the island asked this window to show something. */
+  onOpenTarget(cb: (t: OpenTarget) => void): Promise<() => void>;
 }

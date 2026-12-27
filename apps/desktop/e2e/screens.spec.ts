@@ -29,6 +29,7 @@ for (const scheme of ["dark", "light"] as const) {
       // Step back to a busy research-week snapshot so the grid is full.
       await page.getByRole("slider", { name: "Snapshot timeline" }).focus();
       for (let i = 0; i < 40; i++) await page.keyboard.press("ArrowLeft");
+      await page.evaluate(() => (document.activeElement as HTMLElement).blur());
       await page.waitForTimeout(700);
       await shot(page, `timeline-${scheme}`);
       // Hover a tick for the preview card.
@@ -152,3 +153,25 @@ test("reduced motion: recovery still completes", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Everything's back" })).toBeVisible({ timeout: 5000 });
   expect(errors).toEqual([]);
 });
+
+for (const [name, path] of [["pill", "/?view=island"], ["notch", "/?view=island&notch"]] as const) {
+  test(`island ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width: 640, height: 320 });
+    const errors = await open(page, "light", path);
+    const island = page.getByRole("region", { name: "TabKeeper island" });
+    await shot(page, `island-${name}`);
+    await page.getByRole("button", { name: /Open the island/ }).click();
+    await expect(page.getByRole("slider", { name: "Recent snapshots" })).toBeVisible();
+    await page.waitForTimeout(500);
+    await shot(page, `island-${name}-open`);
+    await page.keyboard.press("Escape");
+    await expect(island).toHaveAttribute("data-mode", "rest");
+    await page.getByRole("button", { name: /Simulate bad restore/ }).click();
+    await expect(page.getByText("4 tabs didn't come back")).toBeVisible();
+    await page.waitForTimeout(500);
+    await shot(page, `island-${name}-alert`);
+    await page.getByRole("button", { name: "Bring them back" }).click();
+    await expect(page.getByText("Everything's back")).toBeVisible({ timeout: 5000 });
+    expect(errors).toEqual([]);
+  });
+}
