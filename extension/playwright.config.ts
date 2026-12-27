@@ -9,5 +9,6 @@ export default defineConfig({
   // One retry in CI only. Playwright still reports a test that needed it as "flaky", so it stays
   // visible. A single unexplained failure was seen once on a first run after a fresh build.
   retries: process.env.CI ? 1 : 0,
-  reporter: "list",
+  // On GitHub, failures also show as annotations on the run, readable without opening the log.
+  reporter: process.env.GITHUB_ACTIONS ? [["list"], ["github"]] : "list",
 });

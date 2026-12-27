@@ -69,12 +69,24 @@ jobs:
           pnpm package:editor
           pnpm --filter tabkeeper-vscode test:e2e
 
-      - name: End-to-end and screenshot passes (Chromium)
+      # Downloads a browser and system packages, so a network hiccup gets two more tries.
+      - name: Install Chromium for the browser tests
         if: runner.os == 'Linux'
         run: |
-          pnpm --filter @tabkeeper/extension exec playwright install --with-deps chromium
-          pnpm --filter @tabkeeper/extension test:e2e
-          pnpm --filter @tabkeeper/desktop screenshots
+          for try in 1 2 3; do
+            pnpm --filter @tabkeeper/extension exec playwright install --with-deps chromium && exit 0
+            echo "::warning::Installing Chromium failed (try $try of 3)"
+            sleep 15
+          done
+          exit 1
+
+      - name: Extension end-to-end tests
+        if: runner.os == 'Linux'
+        run: pnpm --filter @tabkeeper/extension test:e2e
+
+      - name: App screenshot tests
+        if: runner.os == 'Linux'
+        run: pnpm --filter @tabkeeper/desktop screenshots
 
       - name: Build installers
         if: runner.os != 'macOS'
