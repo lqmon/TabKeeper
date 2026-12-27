@@ -1,6 +1,7 @@
 // The front-page film. draw(t) paints any moment of it, so playing, pausing and skipping are the same thing.
 (function () {
-  const END = 27, $ = (s) => document.querySelector(s), stage = $("#stage");
+  // The film runs from START to END; the music file begins at START.
+  const START = 2.4, END = 27, $ = (s) => document.querySelector(s), stage = $("#stage");
   const row = (a, b, c, k = "") => `<div class="${k}"><b>${a}</b><span>${b}</span><i>${c}</i></div>`;
   // title, address, favicon color and letter, page
   const T = [
@@ -42,14 +43,13 @@
     st.setProperty("--k", seg(t, 21.05, 21.25)); document.body.classList.toggle("now", t >= 21.1);
     st.setProperty("--perf", Math.max(18, Math.min(58, innerWidth * 0.042)) * (1 - smooth(seg(t, 20.7, 22.1))) + "px");
     const card = CARDS.find(([a, b]) => t >= a && t < b), last = t >= 24.2;
-    show("#lead", t < 2.4); show("#card", !!card); show("#scene", t >= 2.4 && (!card || (last && t < 24.9))); $("#card").classList.toggle("clean", last);
-    if (t < 2.4) { $("#lead b").textContent = 3 - Math.floor(t / 0.8); $("#lead i").style.setProperty("--sweep", ((t / 0.8) % 1) * 360 + "deg"); }
+    show("#card", !!card); show("#scene", !card || (last && t < 24.9)); $("#card").classList.toggle("clean", last);
     if (card) {
       $("#card p").textContent = card[2];
       $("#card").style.opacity = last ? smooth(seg(t, 24.2, 24.9)) : 1;
       $("#card p").style.opacity = last ? smooth(seg(t, 24.6, 25.5)) : Math.min(seg(t, card[0] + 0.05, card[0] + 0.35), 1 - seg(t, card[1] - 0.3, card[1] - 0.05));
     }
-    if (t >= 2.4 && (!card || last)) scene(Math.min(t, 24.19));
+    if (!card || last) scene(Math.min(t, 24.19));
     stock(t, clean);
   }
 
@@ -119,7 +119,7 @@
   }
 
   // Playing
-  let t = matchMedia("(prefers-reduced-motion: reduce)").matches ? END : 0, on = t < END, prev, sound = false, away = false;
+  let t = matchMedia("(prefers-reduced-motion: reduce)").matches ? END : START, on = t < END, prev, sound = false, away = false;
   const btn = $("#play"), seek = $("#seek"), snd = $("#snd"), au = new Audio("assets/score.mp3"); au.preload = "metadata";
   const line = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
   const PLAY = '<svg width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3 1v14l12-7z"/></svg>', PAUSE = '<svg width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M2 1h4v14H2zM10 1h4v14h-4z"/></svg>', AGAIN = line + '<path d="M4 4v6h6"/><path d="M4.5 10a8.5 8.5 0 1 1-.6 5"/></svg>';
@@ -129,13 +129,13 @@
   }
   function sync() {
     if (!(sound && on && t < END)) { if (!au.paused) au.pause(); return; }
-    if (Math.abs(au.currentTime - t) > 0.12 && au.seekable.length) au.currentTime = t;
+    if (Math.abs(au.currentTime + START - t) > 0.12 && au.seekable.length) au.currentTime = t - START;
     if (au.paused) au.play().catch(() => { sound = false; ui(); });
   }
-  const play = (v) => { on = v; if (on && t >= END) t = 0; ui(); sync(); };
+  const play = (v) => { on = v; if (on && t >= END) t = START; ui(); sync(); };
   const jump = (v) => { t = v; play(false); draw(t); };
   btn.onclick = () => play(!on);
-  snd.onclick = () => { sound = !sound; if (sound && t >= END) { t = 0; on = true; } ui(); sync(); };
+  snd.onclick = () => { sound = !sound; if (sound && t >= END) { t = START; on = true; } ui(); sync(); };
   seek.oninput = () => jump(+seek.value);
   addEventListener("resize", () => draw(t)); setInterval(sync, 200);
   // Scrolled away: the film waits, and goes on when it is back in view.
@@ -150,7 +150,7 @@
   }
   function loop(now) {
     const dt = Math.min(0.1, (now - (prev ?? now)) / 1000); prev = now;
-    if (on) { t = Math.min(END, t + dt); draw(t); seek.value = t; seek.setAttribute("aria-valuetext", `${Math.round(t)} of ${END} seconds`); if (t >= END) { play(false); moveOn(); } }
+    if (on) { t = Math.min(END, t + dt); draw(t); seek.value = t; seek.setAttribute("aria-valuetext", `${Math.round(t - START)} of ${Math.round(END - START)} seconds`); if (t >= END) { play(false); moveOn(); } }
     requestAnimationFrame(loop);
   }
   ui(); draw(t); seek.value = t; requestAnimationFrame(loop);
