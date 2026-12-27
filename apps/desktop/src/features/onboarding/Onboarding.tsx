@@ -5,11 +5,15 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, LoaderCircle, Puzzle, RefreshCw, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { backend } from "../../backend";
+import type { Status } from "../../backend/types";
 import { AppIcon } from "../../components/Art";
 import { useMotionSafe } from "../../lib/motion";
 import { useApp } from "../../store/app";
 
 const STEPS = ["Install", "Pair", "Privacy"] as const;
+
+const lastPairedAt = (status: Status | null) => Math.max(0, ...(status?.clients.map((c) => c.pairedAt) ?? []));
+
 const SUGGESTED = [
   ["Banking", "re:^https://[^/]*(bank|banking)[^/]*/"],
   ["Email", "mail.google.com"],
@@ -44,20 +48,21 @@ export function Onboarding() {
   const [code, setCode] = useState(status?.pairing.code ?? "");
   const [connected, setConnected] = useState(false);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
-  const clientsAtOpen = useRef(status?.clients.length ?? 0);
+  const pairedAtOpen = useRef(0);
 
   useEffect(() => {
     if (!open) return;
     setStep(0);
     setConnected(false);
-    clientsAtOpen.current = useApp.getState().status?.clients.length ?? 0;
+    pairedAtOpen.current = lastPairedAt(useApp.getState().status);
     setCode(useApp.getState().status?.pairing.code ?? "");
   }, [open]);
 
-  // Live detection: a new paired client appears (via the `paired` server event refreshing status).
+  // Live detection: something paired since opening, a new client or a known one again (via the `paired` server event refreshing status).
+  const pairedAt = lastPairedAt(status);
   useEffect(() => {
-    if (open && step === 1 && (status?.clients.length ?? 0) > clientsAtOpen.current) setConnected(true);
-  }, [status?.clients.length, open, step]);
+    if (open && step === 1 && pairedAt > pairedAtOpen.current) setConnected(true);
+  }, [pairedAt, open, step]);
   useEffect(() => {
     if (!open || step !== 1 || connected) return;
     const t = setInterval(() => void useApp.getState().refresh(), 1500);
