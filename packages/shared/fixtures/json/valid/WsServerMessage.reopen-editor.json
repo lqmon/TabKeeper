@@ -1,0 +1,21 @@
+{
+  "type": "reopen",
+  "commandId": 4,
+  "newWindow": false,
+  "view": "{\"columns\":2,\"focused\":2}",
+  "tabs": [
+    {
+      "url": "file:///Users/me/code/api/main.rs",
+      "pinned": true,
+      "windowKey": 0,
+      "column": 2,
+      "index": 0,
+      "active": true,
+      "position": {
+        "line": 41,
+        "character": 7,
+        "top": 30
+      }
+    }
+  ]
+}

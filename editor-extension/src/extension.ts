@@ -3,32 +3,107 @@
 // secret storage (the OS keychain), shared by all windows of this install.
 import * as vscode from "vscode";
 import { HttpTransport, LiveChannel, randomId, TransportError, type SocketLike } from "@tabkeeper/client";
-import type { Trigger } from "@tabkeeper/shared";
-import { buildSnapshot, sessionIdFor, sourceFor, windowClientId, type EditorGroup } from "./model";
-import { reopenEditors } from "./reopen";
-import { EditorTracker, type TrackerStatus } from "./tracker";
+import type { Position, Trigger } from "@tabkeeper/shared";
+import { buildSnapshot, Positions, projectFor, sessionIdFor, sourceFor, windowClientId, type EditorGroup } from "./model";
+import { reopenEditors, type EditorApi } from "./reopen";
+import { EditorTracker, POSITION_DEBOUNCE_MS, type TrackerStatus } from "./tracker";
 
 const TOKEN = "tabkeeper.token";
 const SERVER_KEY = "tabkeeper.serverKey";
 const INSTALL_ID = "tabkeeper.installId";
 const PORT = "tabkeeper.port";
 const HEARTBEAT_MS = 60_000;
+const POSITIONS = "tabkeeper.positions";
 
-function readGroups(): EditorGroup[] {
+function uriOf(input: unknown): vscode.Uri | undefined {
+  if (input instanceof vscode.TabInputText || input instanceof vscode.TabInputNotebook || input instanceof vscode.TabInputCustom) return input.uri;
+  if (input instanceof vscode.TabInputTextDiff || input instanceof vscode.TabInputNotebookDiff) return input.modified;
+  return undefined;
+}
+
+function readGroups(positions: Positions): EditorGroup[] {
   return vscode.window.tabGroups.all.map((g) => ({
     column: g.viewColumn,
     tabs: g.tabs.map((t) => {
-      const input = t.input;
-      let uri: vscode.Uri | undefined;
-      if (input instanceof vscode.TabInputText || input instanceof vscode.TabInputNotebook || input instanceof vscode.TabInputCustom) {
-        uri = input.uri;
-      } else if (input instanceof vscode.TabInputTextDiff || input instanceof vscode.TabInputNotebookDiff) {
-        uri = input.modified;
-      }
-      return { label: t.label, uri: uri?.toString(), active: t.isActive, pinned: t.isPinned };
+      const uri = uriOf(t.input)?.toString();
+      return { label: t.label, uri, active: t.isActive, pinned: t.isPinned, position: uri ? positions.get(g.viewColumn, uri) : undefined };
     }),
   }));
 }
+
+/** VS Code only tells where the cursor is in files that are showing, so those are noted as they change. */
+function notePosition(positions: Positions, e: vscode.TextEditor): boolean {
+  if (e.viewColumn === undefined) return false;
+  const at = e.selection.active;
+  return positions.set(e.viewColumn, e.document.uri.toString(), { line: at.line, character: at.character, top: e.visibleRanges[0]?.start.line ?? at.line });
+}
+
+/** The project's address: its workspace file, else its folders. */
+function projectUris(): string[] {
+  const file = vscode.workspace.workspaceFile;
+  if (file && file.scheme !== "untitled") return [file.toString()];
+  return vscode.workspace.workspaceFolders?.map((f) => f.uri.toString()) ?? [];
+}
+
+async function readView() {
+  const groups = vscode.window.tabGroups;
+  let layout: unknown;
+  try {
+    layout = await vscode.commands.executeCommand("vscode.getEditorLayout");
+  } catch {
+    /* a fork without it: files still come back in their columns */
+  }
+  return { layout, columns: groups.all.length, focused: groups.activeTabGroup?.viewColumn };
+}
+
+/** Scrolls `line` to the top. VS Code leaves room for its sticky header, so it can land early; the second go allows for that. */
+async function scrollTo(editor: vscode.TextEditor, line: number): Promise<void> {
+  const reveal = (n: number) => editor.revealRange(new vscode.Range(n, 0, n, 0), vscode.TextEditorRevealType.AtTop);
+  reveal(line);
+  await new Promise((r) => setTimeout(r, 120)); // visibleRanges is updated by an event
+  const landed = editor.visibleRanges[0]?.start.line;
+  if (landed !== undefined && landed < line) reveal(line + (line - landed));
+}
+
+/** Text files go through showTextDocument, which can place the cursor; the rest open as VS Code likes. */
+async function openEditor(uri: vscode.Uri, viewColumn: number | undefined, position: Position | undefined): Promise<void> {
+  const options = { viewColumn, preview: false, preserveFocus: viewColumn === undefined };
+  if (position) {
+    let doc: vscode.TextDocument | undefined;
+    try {
+      doc = await vscode.workspace.openTextDocument(uri);
+    } catch {
+      /* not text, or gone: vscode.open below decides */
+    }
+    if (doc) {
+      const at = new vscode.Position(position.line, position.character);
+      const editor = await vscode.window.showTextDocument(doc, { ...options, selection: new vscode.Range(at, at) });
+      await scrollTo(editor, position.top);
+      return;
+    }
+  }
+  await vscode.workspace.fs.stat(uri); // vscode.open shows an error page for a missing file instead of failing
+  await vscode.commands.executeCommand("vscode.open", uri, options);
+}
+
+const FOCUS = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"];
+
+const editorApi: EditorApi = {
+  groups: () =>
+    vscode.window.tabGroups.all.map((g) => ({
+      column: g.viewColumn,
+      active: g.isActive,
+      tabs: g.tabs.map((t) => ({ uri: uriOf(t.input)?.toString(), active: t.isActive })),
+    })),
+  setLayout: async (layout) => void (await vscode.commands.executeCommand("vscode.setEditorLayout", layout)),
+  open: (uri, column, position) => openEditor(vscode.Uri.parse(uri, true), column, position),
+  pin: async () => void (await vscode.commands.executeCommand("workbench.action.pinEditor")),
+  moveTo: async (index) => void (await vscode.commands.executeCommand("moveActiveEditor", { to: "position", by: "tab", value: index + 1 })),
+  focusColumn: async (column) => {
+    const name = FOCUS[column - 1];
+    if (name) await vscode.commands.executeCommand(`workbench.action.focus${name}EditorGroup`);
+  },
+};
 
 /** Identifies the workspace across restarts: its .code-workspace file, else its folders. */
 function workspaceKey(): string | undefined {
@@ -48,6 +123,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const version = String(context.extension.packageJSON.version ?? "0.0.0");
   const clientId = windowClientId(installId, workspaceKey());
   const sessionId = sessionIdFor(vscode.env.sessionId);
+
+  const positions = new Positions(context.workspaceState.get<[string, Position][]>(POSITIONS));
 
   const transport = new HttpTransport({
     getServerKey: async () => (await secrets.get(SERVER_KEY)) ?? undefined,
@@ -80,35 +157,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     // through the editor's own program instead.
     open: (url) => new (globalThis as unknown as { WebSocket: new (u: string) => SocketLike }).WebSocket(url),
     snapshotNow: () => void tracker.send("manual"),
-    reopen: (tabs) =>
-      reopenEditors(
-        {
-          // Pinning isn't restored: VS Code can only pin the active editor, and these open in the
-          // background so the user's current editor keeps focus.
-          open: async (uri, column) => {
-            const doc = vscode.Uri.parse(uri, true);
-            await vscode.commands.executeCommand("vscode.open", doc, { preview: false, preserveFocus: true, viewColumn: column });
-          },
-        },
-        tabs,
-      ),
+    reopen: (tabs, _newWindow, view) => reopenEditors(editorApi, tabs, view),
   });
   const hasWebSocket = typeof (globalThis as { WebSocket?: unknown }).WebSocket === "function";
 
   const tracker = new EditorTracker({
     transport,
     token: async () => (await secrets.get(TOKEN)) ?? undefined,
-    capture: (trigger: Trigger, buffered: boolean) =>
-      buildSnapshot({
+    capture: async (trigger: Trigger, buffered: boolean) => {
+      vscode.window.visibleTextEditors.forEach((e) => notePosition(positions, e));
+      void context.workspaceState.update(POSITIONS, positions.entries());
+      return buildSnapshot({
         clientId,
         sessionId,
-        source: sourceFor(vscode.env.appName, vscode.workspace.name),
-        groups: readGroups(),
+        source: sourceFor(vscode.env.appName, vscode.workspace.name, projectFor(projectUris(), await readView())),
+        groups: readGroups(positions),
         focused: vscode.window.state.focused,
         trigger,
         now: Date.now(),
         buffered,
-      }),
+      });
+    },
     onStatus: showStatus,
     onDelivered: () => void (hasWebSocket && live.ensure()),
   });
@@ -146,6 +215,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
   };
 
+  const moved = (e: vscode.TextEditor) => {
+    if (notePosition(positions, e)) tracker.onChange(POSITION_DEBOUNCE_MS);
+  };
   const heartbeat = setInterval(() => void tracker.send("heartbeat"), HEARTBEAT_MS);
   context.subscriptions.push(
     status,
@@ -153,6 +225,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     { dispose: () => live.close() },
     vscode.window.tabGroups.onDidChangeTabs(() => tracker.onChange()),
     vscode.window.tabGroups.onDidChangeTabGroups(() => tracker.onChange()),
+    vscode.window.onDidChangeTextEditorSelection((e) => moved(e.textEditor)),
+    vscode.window.onDidChangeTextEditorVisibleRanges((e) => moved(e.textEditor)),
     vscode.commands.registerCommand("tabkeeper.pair", pair),
     vscode.commands.registerCommand("tabkeeper.snapshotNow", () => tracker.send("manual")),
     vscode.commands.registerCommand("tabkeeper.unpair", async () => {

@@ -82,6 +82,7 @@ pub fn build_push(docs: &[OpenDocument], boot_id: &str, now: i64) -> SnapshotPus
                 status: TabStatus::Complete,
                 broken: false,
                 app_id: Some(app.key()),
+                position: None,
             });
         }
     }
@@ -100,6 +101,7 @@ pub fn build_push(docs: &[OpenDocument], boot_id: &str, now: i64) -> SnapshotPus
             kind: SourceKind::Apps,
             app: LOCAL_APP.into(),
             name: computer_name().into(),
+            project: None,
         }),
         favicons: vec![],
         recently_closed: None,

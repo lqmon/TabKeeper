@@ -13,6 +13,22 @@ export interface Source {
   app: string;
   /** Display name, e.g. "Visual Studio Code · TabKeeper". */
   name: string;
+  /** Editors only: what the window has open as its project. */
+  project?: Project;
+}
+
+export interface Project {
+  /** The workspace file, or the folders. Empty for a window without a project. */
+  uris: string[];
+  /** Split layout and focused column; only the editor extension reads it. */
+  view?: string | null;
+}
+
+/** Cursor and first visible line in an editor's file, zero-based. */
+export interface Position {
+  line: number;
+  character: number;
+  top: number;
 }
 
 export interface WindowInfo {
@@ -37,6 +53,8 @@ export interface TabInfo {
   broken: boolean;
   /** Only TabKeeper sets this (documents it samples itself); extensions leave it out. */
   appId?: string | null;
+  /** Editors only. */
+  position?: Position | null;
 }
 
 export interface Favicon {
@@ -116,6 +134,11 @@ export interface ReopenTab {
   windowKey: number;
   groupTitle?: string | null;
   groupColor?: GroupColor | null;
+  /** Editors: the column the file was in, its place there, and whether it was the one showing. */
+  column?: number | null;
+  index?: number | null;
+  active?: boolean;
+  position?: Position | null;
 }
 
 export interface OpenResult {
@@ -129,7 +152,7 @@ export type WsServerMessage =
   | { type: "ready" }
   | { type: "ping" }
   | { type: "snapshotNow" }
-  | { type: "reopen"; commandId: number; tabs: ReopenTab[]; newWindow: boolean };
+  | { type: "reopen"; commandId: number; tabs: ReopenTab[]; newWindow: boolean; view?: string | null };
 
 /** Extension to app over /v1/ws. The first message must be `auth`. */
 export type WsClientMessage =

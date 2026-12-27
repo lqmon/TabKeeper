@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it } from "vitest";
 import { mockBackend } from "../../backend/mock";
 import { useApp } from "../../store/app";
-import { headline, recoveryMessage } from "./message";
+import { headline, recoveryMessage, viewMessage } from "./message";
 import { RecoverySheet } from "./RecoverySheet";
 
 describe("recovery message", () => {
@@ -25,6 +25,17 @@ describe("recovery message", () => {
     expect(rust).toContain(JSON.stringify(editor));
     expect(rust).toContain(JSON.stringify(mac));
     expect(headline(3, { browser: "unknown", sourceKind: "apps" })).toBe("3 documents didn't come back");
+  });
+});
+
+describe("a whole editor project", () => {
+  it("is named the way the notification names it", () => {
+    const rust = readFileSync(resolve(__dirname, "../../../src-tauri/src/server/recovery.rs"), "utf8");
+    const baseline = { browser: "unknown", sourceKind: "editor", sourceName: "Visual Studio Code · api", tabCount: 4 };
+    const closed = { recovery: { sessionId: "closed-1" }, baseline, current: { tabCount: 0 }, missing: [1, 2, 3, 4], suspect: [] };
+    expect(viewMessage(closed)).toBe("Visual Studio Code · api didn't come back. It had 4 files open.");
+    expect(rust).toContain(JSON.stringify(viewMessage(closed)));
+    expect(viewMessage({ ...closed, recovery: { sessionId: "sess-1" } })).toContain("reopened with 0 files");
   });
 });
 

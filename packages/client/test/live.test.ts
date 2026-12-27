@@ -48,9 +48,9 @@ describe("LiveChannel", () => {
     expect(live.ready).toBe(true);
     s.serverSends({ type: "ping" });
     expect(s.sent[1]).toEqual({ type: "pong" });
-    s.serverSends({ type: "reopen", commandId: 9, newWindow: false, tabs: [{ url: "https://a.com", pinned: false, windowKey: 0 }] });
+    s.serverSends({ type: "reopen", commandId: 9, newWindow: false, view: "v", tabs: [{ url: "https://a.com", pinned: false, windowKey: 0 }] });
     await vi.waitFor(() => expect(s.sent).toHaveLength(3));
-    expect(reopen).toHaveBeenCalledWith([{ url: "https://a.com", pinned: false, windowKey: 0 }], false);
+    expect(reopen).toHaveBeenCalledWith([{ url: "https://a.com", pinned: false, windowKey: 0 }], false, "v");
     expect(s.sent[2]).toEqual({ type: "result", commandId: 9, results: [{ url: "https://a.com", ok: true }] });
   });
 

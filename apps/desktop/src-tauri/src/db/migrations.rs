@@ -10,6 +10,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("sql/002_recently_closed.sql"),
     include_str!("sql/003_recovery.sql"),
     include_str!("sql/004_sources.sql"),
+    include_str!("sql/005_editor_state.sql"),
 ];
 
 pub fn current_version(conn: &Connection) -> rusqlite::Result<u32> {

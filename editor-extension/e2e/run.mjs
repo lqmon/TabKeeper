@@ -43,6 +43,7 @@ function waitFor(test, ms = 30_000, what = "event") {
     setTimeout(() => reject(new Error(`timed out waiting for ${what}`)), ms).unref();
   });
 }
+process.on("exit", () => server.kill()); // also when this script crashes
 const { pairingCode } = await waitFor((v) => v.pairingCode, 60_000, "server start");
 
 // --- the stand-in editor -------------------------------------------------------------------
@@ -65,6 +66,8 @@ const editor = {
 };
 const secretsStore = new Map();
 const secretListeners = [];
+const workspaceStore = new Map();
+const nothing = () => ({ dispose() {} });
 const globalStore = new Map();
 const vscode = {
   TabInputText,
@@ -80,15 +83,27 @@ const vscode = {
       return editor.sessionId;
     },
   },
-  workspace: { name: "api", workspaceFile: undefined, workspaceFolders: [{ uri: Uri.parse("file:///Users/me/api") }] },
+  workspace: {
+    name: "api",
+    workspaceFile: undefined,
+    workspaceFolders: [{ uri: Uri.parse("file:///Users/me/api") }],
+    fs: { stat: async () => ({}) },
+  },
   window: {
     state: { focused: true },
+    visibleTextEditors: [],
+    onDidChangeTextEditorSelection: nothing,
+    onDidChangeTextEditorVisibleRanges: nothing,
     tabGroups: {
       get all() {
         return editor.groups.map((g, i) => ({
           viewColumn: i + 1,
+          isActive: i === 0,
           tabs: g.map((u, j) => ({ label: u.split("/").pop(), input: new TabInputText(Uri.parse(u)), isActive: j === 0, isPinned: false })),
         }));
+      },
+      get activeTabGroup() {
+        return this.all[0];
       },
       onDidChangeTabs: (f) => (editor.listeners.push(f), { dispose() {} }),
       onDidChangeTabGroups: () => ({ dispose() {} }),
@@ -100,9 +115,17 @@ const vscode = {
   },
   commands: {
     registerCommand: (id, f) => (editor.commands.set(id, f), { dispose: () => editor.commands.delete(id) }),
-    executeCommand: async (id, uri) => {
-      assert.equal(id, "vscode.open");
+    executeCommand: async (id, ...args) => {
+      if (id === "vscode.getEditorLayout") return { orientation: 0, groups: editor.groups.map(() => ({})) };
+      if (id === "vscode.setEditorLayout") {
+        while (editor.groups.length < args[0].groups.length) editor.groups.push([]);
+        return;
+      }
+      if (id !== "vscode.open") return; // moving and focusing: covered by the unit tests
+      const [uri, { viewColumn }] = args;
       editor.opened.push(uri.toString());
+      const group = editor.groups[(viewColumn ?? 1) - 1];
+      if (!group.includes(uri.toString())) group.push(uri.toString());
     },
   },
 };
@@ -116,6 +139,7 @@ function context() {
   return {
     subscriptions: [],
     extension: { id: "tabkeeper.tabkeeper-vscode", packageJSON: { version: "0.2.0" } },
+    workspaceState: { get: (k) => workspaceStore.get(k), update: async (k, v) => void workspaceStore.set(k, v) },
     globalState: { get: (k) => globalStore.get(k), update: async (k, v) => void globalStore.set(k, v) },
     secrets: {
       get: async (k) => secretsStore.get(k),
@@ -160,7 +184,8 @@ try {
   const { restore } = await waitFor((v) => v.restore, 15_000, "restore outcome");
   assert.equal(restore.via, "extension");
   assert.equal(restore.opened.length, 3);
-  assert.deepEqual(editor.opened.sort(), [FILES[1], FILES[2], FILES[4]].sort());
+  assert.deepEqual([...new Set(editor.opened)].filter((u) => u !== FILES[0] && u !== FILES[3]).sort(), [FILES[1], FILES[2], FILES[4]].sort());
+  assert.deepEqual(editor.groups.map((g) => [...g].sort()), [[FILES[0], FILES[1], FILES[2], FILES[3]].sort(), [FILES[4]]], "each file is back in its own column");
   ctx.subscriptions.forEach((d) => d.dispose());
   console.log("editor e2e passed: pair, restart with 3 missing, recovery named for the editor, reopen over the live channel");
 } catch (e) {

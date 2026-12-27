@@ -160,6 +160,16 @@
           ],
           "maxLength": 256,
           "description": "Set only by TabKeeper for documents it samples itself; removed from anything an extension sends."
+        },
+        "position": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Position"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -479,6 +489,32 @@
               "type": "null"
             }
           ]
+        },
+        "column": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "position": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Position"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -555,6 +591,13 @@
             },
             "newWindow": {
               "type": "boolean"
+            },
+            "view": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 8192
             }
           }
         },
@@ -660,6 +703,61 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 120
+        },
+        "project": {
+          "$ref": "#/$defs/Project"
+        }
+      }
+    },
+    "Position": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Cursor and first visible line in an editor's file, zero-based.",
+      "required": [
+        "line",
+        "character",
+        "top"
+      ],
+      "properties": {
+        "line": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "character": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "top": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      }
+    },
+    "Project": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What an editor window has open as its project, so it can be opened again.",
+      "required": [
+        "uris"
+      ],
+      "properties": {
+        "uris": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "$ref": "#/$defs/Url"
+          }
+        },
+        "view": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 8192,
+          "description": "Split layout and focused column, as JSON. Written and read by the editor extension only."
         }
       }
     }

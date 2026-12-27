@@ -6,7 +6,7 @@ import { Mark } from "../../components/Art";
 import { LivePulse } from "../../components/LivePulse";
 import { fmtTime, plural, timeAgo } from "../../lib/format";
 import { useApp } from "../../store/app";
-import { browserName, recoveryMessage } from "../recovery/message";
+import { browserName, viewMessage } from "../recovery/message";
 
 /** `fill`: inside the real tray window, which has no transparency, so the panel fills it edge to edge. */
 export function TrayPopover({ onOpenApp, onQuit, fill = false }: { onOpenApp(target?: OpenTarget): void; onQuit(): void; fill?: boolean }) {
@@ -44,7 +44,7 @@ export function TrayPopover({ onOpenApp, onQuit, fill = false }: { onOpenApp(tar
         >
           <Unlink className="mt-0.5 h-4 w-4 shrink-0 text-missing" aria-hidden />
           <span>
-            <span className="block text-fg">{recoveryMessage(recovery.baseline, recovery.baseline.tabCount, recovery.current.tabCount, recovery.missing.length, recovery.suspect.length)}</span>
+            <span className="block text-fg">{viewMessage(recovery)}</span>
             <span className="mt-1 block font-medium text-accent">Review and reopen</span>
           </span>
         </button>

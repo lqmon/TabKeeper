@@ -41,7 +41,7 @@ Everything that must survive the MV3 service worker being killed is in `storage.
 ## Editor extension
 
 - `src/model.ts` turns `window.tabGroups` into a snapshot: one tab per file-backed editor, the editor column as the group. Untitled buffers, terminals and webviews are left out.
-- Each window writes as a sub-client `<install>-w<hash of its workspace>`, so reopening a folder continues its history (D45). The session is `vscode.env.sessionId`, so restarting the editor is a new session and triggers recovery.
+- Each window writes as a sub-client `<install>-w<hash of its workspace>`, so reopening a folder continues its history (D45). The session is `vscode.env.sessionId`, so restarting the editor is a new session and triggers recovery. Snapshots also carry the project's address, the split and the cursor positions, so a window can be put back as it was, and `server/projects.rs` notices a project whose window didn't return (D59).
 - `src/tracker.ts` sends on change (1.5 s debounce), every 60 s and twice after startup. If the app is away it keeps only the latest state and marks the next send `buffered`.
 - The token and the app's key live in VS Code secret storage (the OS keychain). Reopen commands arrive over the live channel when the host has a built-in WebSocket (VS Code 1.101+); without one, the app opens the files through the editor's own program.
 

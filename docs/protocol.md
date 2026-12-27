@@ -100,3 +100,12 @@ One live socket per client (install, or editor window); a new connection replace
 4. `pnpm test` runs both sides against the fixtures.
 
 Breaking changes bump `protocol`.
+
+## Editor state
+
+Editors may add these to a snapshot; browsers never send them. An app that is 0.3.0 or older answers 400 to them, and the extension then leaves them out.
+
+- `source.project`: `uris` (the workspace file or the folders, at most 20) and `view` (JSON the extension writes and reads: `layout`, `columns`, `focused`; at most 8192 characters). The app stores `view` without looking inside.
+- `tabs[].position`: `line`, `character` and `top` (first visible line), zero-based.
+
+`reopen` sends them back: `view`, and per tab `column`, `index`, `active` and `position`. All are optional.

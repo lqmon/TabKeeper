@@ -72,6 +72,33 @@ export const valid = {
       { windowId: 1, index: 1, url: "untitled:Untitled-1", title: "Untitled-1", active: false, pinned: false, groupId: 2, groupTitle: null, groupColor: null, discarded: false, status: "complete", broken: false },
     ],
   } satisfies SnapshotPush,
+  "SnapshotPush.editor-state": {
+    protocol: 1,
+    clientId: "vscode-0123456789abcdef-w89abcdef",
+    browser: "unknown",
+    browserSessionId: "sess-vscode-0001",
+    trigger: "change",
+    capturedAt: 1763800000000,
+    buffered: false,
+    closing: false,
+    source: {
+      kind: "editor",
+      app: "vscode",
+      name: "Visual Studio Code · api",
+      project: { uris: ["file:///Users/me/code/api"], view: '{"layout":{"orientation":0,"groups":[{},{}]},"columns":2,"focused":2}' },
+    },
+    windows: [{ id: 1, order: 0, focused: true, incognito: false }],
+    tabs: [
+      { windowId: 1, index: 0, url: "file:///Users/me/code/api/main.rs", title: "main.rs", active: true, pinned: true, groupId: 2, discarded: false, status: "complete", broken: false, position: { line: 41, character: 7, top: 30 } },
+    ],
+  } satisfies SnapshotPush,
+  "WsServerMessage.reopen-editor": {
+    type: "reopen",
+    commandId: 4,
+    newWindow: false,
+    view: '{"columns":2,"focused":2}',
+    tabs: [{ url: "file:///Users/me/code/api/main.rs", pinned: true, windowKey: 0, column: 2, index: 0, active: true, position: { line: 41, character: 7, top: 30 } }],
+  } satisfies WsServerMessage,
   "PairRequest.editor": { code: "K7MXQ4", clientId: "vscode-0123456789abcdef", browser: "unknown", extensionVersion: "0.2.0", source: { kind: "editor", app: "vscode", name: "Visual Studio Code" } } satisfies PairRequest,
   "WsClientMessage.auth-sub-client": { type: "auth", token: "b".repeat(64), clientId: "vscode-0123456789abcdef-w89abcdef" } satisfies WsClientMessage,
   "SnapshotPush.minimal": {
@@ -132,6 +159,7 @@ export const invalid: Record<string, unknown> = {
   "WsClientMessage.unknown-type": { type: "shell", cmd: "rm" },
   "SnapshotPush.bad-source-kind": { ...seven, source: { kind: "spyware", app: "x", name: "x" } },
   "SnapshotPush.bad-source-app": { ...seven, source: { kind: "editor", app: "VS Code!", name: "x" } },
+  "SnapshotPush.bad-position": { ...seven, tabs: [{ ...seven.tabs[0]!, position: { line: -1, character: 0, top: 0 } }] },
   "WsClientMessage.auth-bad-token": { type: "auth", token: "nope" },
   "WsServerMessage.reopen-missing-window-key": { type: "reopen", commandId: 1, newWindow: false, tabs: [{ url: "https://a.com", pinned: false }] },
 };

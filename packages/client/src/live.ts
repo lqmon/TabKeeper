@@ -19,7 +19,7 @@ export interface LiveDeps {
   /** Editor windows write as `<install>-w<id>` and say so when they authenticate. */
   clientId?(): string | undefined;
   open(url: string): SocketLike;
-  reopen(tabs: ReopenTab[], newWindow: boolean): Promise<OpenResult[]>;
+  reopen(tabs: ReopenTab[], newWindow: boolean, view?: string | null): Promise<OpenResult[]>;
   /** The app asked for a snapshot now. */
   snapshotNow?(): void;
 }
@@ -67,7 +67,7 @@ export class LiveChannel {
       else if (m.type === "snapshotNow") this.deps.snapshotNow?.();
       else if (m.type === "reopen") {
         void this.deps
-          .reopen(m.tabs, m.newWindow)
+          .reopen(m.tabs, m.newWindow, m.view)
           .then((results) => send({ type: "result", commandId: m.commandId, results }));
       }
     };

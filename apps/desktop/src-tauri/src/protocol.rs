@@ -137,6 +137,32 @@ pub struct Source {
     pub kind: SourceKind,
     pub app: String,
     pub name: String,
+    /// Editors: what this window has open as its project, so it can be opened again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<Project>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Project {
+    /// The workspace file, or the folders. Empty for a window without a project.
+    pub uris: Vec<String>,
+    /// Split layout and focused column. Written and read by the editor extension only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
+}
+
+pub const MAX_PROJECT_URIS: usize = 20;
+pub const MAX_VIEW_LENGTH: usize = 8192;
+
+/// Cursor and scroll position in an editor's file, zero-based.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Position {
+    pub line: u32,
+    pub character: u32,
+    /// First visible line.
+    pub top: u32,
 }
 
 impl Source {
@@ -148,6 +174,14 @@ impl Source {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
         if !app_ok || self.name.is_empty() || self.name.chars().count() > 120 {
             return Err("bad source".into());
+        }
+        if let Some(p) = &self.project {
+            let uris_ok =
+                p.uris.len() <= MAX_PROJECT_URIS && p.uris.iter().all(|u| !u.is_empty() && u.len() <= MAX_URL_LENGTH);
+            if self.kind != SourceKind::Editor || !uris_ok || p.view.as_ref().is_some_and(|v| v.len() > MAX_VIEW_LENGTH)
+            {
+                return Err("bad project".into());
+            }
         }
         Ok(())
     }
@@ -183,6 +217,8 @@ pub struct TabInfo {
     /// Set only by TabKeeper for documents it samples itself; stripped from extension pushes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<Position>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -293,6 +329,15 @@ pub struct ReopenTab {
     pub group_title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_color: Option<GroupColor>,
+    /// Editors: the column the file was in, its place there, and whether it was the one showing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<i64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub active: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<Position>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -317,6 +362,9 @@ pub enum WsServerMessage {
         command_id: u64,
         tabs: Vec<ReopenTab>,
         new_window: bool,
+        /// Editors: `Project::view` of the snapshot being restored.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        view: Option<String>,
     },
 }
 

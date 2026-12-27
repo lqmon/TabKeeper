@@ -12,7 +12,7 @@ import { useMotionSafe } from "../../lib/motion";
 import { useApp } from "../../store/app";
 import { AppsStrip } from "../apps/AppsStrip";
 import { RewindCard } from "../compare/RewindCard";
-import { headline, recoveryMessage } from "./message";
+import { headline, viewMessage } from "./message";
 
 function Ring({ reduce }: { reduce: boolean }) {
   return (
@@ -123,8 +123,10 @@ export function RecoverySheet() {
               </Dialog.Title>
               <Dialog.Description id="recovery-desc" className="mt-1.5 text-[15px] text-muted">
                 {allBack
-                  ? `${plural(opened.size, "tab")} reopened${outcome?.via === "system" ? " by your system. The extension wasn't connected, so windows and tab groups weren't recreated." : " in the same windows."}`
-                  : recoveryMessage(view.baseline, view.baseline.tabCount, view.current.tabCount, view.missing.length, view.suspect.length)}
+                  ? view.baseline.sourceKind === "editor"
+                    ? `${plural(opened.size, "file")} reopened${outcome?.via === "system" ? ". The editor extension didn't answer, so they may not be where they were." : " where they were."}`
+                    : `${plural(opened.size, "tab")} reopened${outcome?.via === "system" ? " by your system. The extension wasn't connected, so windows and tab groups weren't recreated." : " in the same windows."}`
+                  : viewMessage(view)}
               </Dialog.Description>
             </div>
             <Dialog.Close className="btn btn-ghost -mr-2 -mt-2 px-2" aria-label="Close">

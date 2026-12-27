@@ -43,6 +43,15 @@ impl IngestPolicy {
             push.tabs.retain(|t| !private.contains(&t.window_id));
         }
         push.tabs.retain(|t| !self.is_excluded(&t.url));
+        if let Some(src) = &mut push.source {
+            if src
+                .project
+                .as_ref()
+                .is_some_and(|p| p.uris.iter().any(|u| self.is_excluded(u)))
+            {
+                src.project = None;
+            }
+        }
         for t in &mut push.tabs {
             t.url = self.rewrite(&t.url);
         }

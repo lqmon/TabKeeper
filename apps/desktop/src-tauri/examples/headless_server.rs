@@ -11,6 +11,7 @@
 //!   simulate                        simulate a bad restore; prints {"simulated": recovery id}
 
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use tabkeeper_lib::db::Db;
 use tabkeeper_lib::server::{self, ServerState};
@@ -23,7 +24,12 @@ async fn main() {
         .init();
     let dir = tabkeeper_lib::core::paths::data_dir().expect("set TABKEEPER_DATA_DIR");
     let db = Db::open(&dir).expect("open database");
-    let st = ServerState::new(Arc::new(Mutex::new(db)));
+    let db = Arc::new(Mutex::new(db));
+    // Tests can shorten the waits that follow from the settle timeout (20 s in the app).
+    let st = match std::env::var("TABKEEPER_SETTLE_MS").ok().and_then(|v| v.parse().ok()) {
+        Some(ms) => ServerState::with(db, tabkeeper_lib::platform::current(), Duration::from_millis(ms)),
+        None => ServerState::new(db),
+    };
     let (listener, port) = server::bind().await.expect("bind");
     let code = st.pairing.lock().unwrap().current().code;
     println!("{}", serde_json::json!({ "port": port, "pairingCode": code }));

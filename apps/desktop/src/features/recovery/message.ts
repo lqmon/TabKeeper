@@ -33,3 +33,26 @@ export function headline(missing: number, source?: MessageSource): string {
   const word = k === "editor" ? "file" : k === "apps" ? "document" : "tab";
   return missing === 1 ? `1 ${word} didn't come back` : `${missing} ${word}s didn't come back`;
 }
+
+/** An editor project whose window didn't come back at all (`server::projects` in Rust). */
+export function wholeProjectMissing(v: { recovery: { sessionId: string }; current: { tabCount: number } }): boolean {
+  return v.recovery.sessionId.startsWith("closed-") && v.current.tabCount === 0;
+}
+
+export function projectMessage(name: string | null | undefined, before: number): string {
+  return `${name || "A project"} didn't come back. It had ${before === 1 ? "1 file" : `${before} files`} open.`;
+}
+
+interface ViewLike {
+  recovery: { sessionId: string };
+  baseline: MessageSource & { tabCount: number };
+  current: { tabCount: number };
+  missing: unknown[];
+  suspect: unknown[];
+}
+
+/** The sentence for a recovery, whichever kind it is. */
+export function viewMessage(v: ViewLike): string {
+  if (wholeProjectMissing(v)) return projectMessage(v.baseline.sourceName, v.baseline.tabCount);
+  return recoveryMessage(v.baseline, v.baseline.tabCount, v.current.tabCount, v.missing.length, v.suspect.length);
+}

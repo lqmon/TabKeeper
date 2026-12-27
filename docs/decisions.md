@@ -307,7 +307,7 @@ Off by default (Settings › Appearance). `src-tauri/src/island.rs` opens a bord
 
 ### D57. The website opens with a film
 
-The front page (`website/`) starts with a 27-second film: seven tabs, a Word document and a code file are open, a restart, three tabs come back, TabKeeper returns the tabs and then the documents (two alerts, as in the app). It is drawn by `film.js`, not a video file: `draw(t)` paints any moment, so pausing and skipping need nothing extra, and text stays sharp on every screen. It looks like old film until the tabs come back, and clean after that. The page below matches the clean part, which is why it doesn't share the app's colors.
+The front page (`website/`) starts with a 25-second film: seven tabs, a Word document and a code file are open, a restart, three tabs come back, TabKeeper returns the tabs and then the documents (two alerts, as in the app). It is drawn by `film.js`, not a video file: `draw(t)` paints any moment, so pausing and skipping need nothing extra, and text stays sharp on every screen. It looks like old film until the tabs come back, and clean after that. The page below matches the clean part, which is why it doesn't share the app's colors.
 
 - **Visitors stay in control.** Pause, skip and replay are always there, and so is the download button. Sound is off until someone turns it on, because browsers require a click. The film waits while it is scrolled out of view. At the end the page scrolls down once, unless the visitor scrolled or did anything in the last second. With reduced motion it starts on the last picture and never scrolls by itself.
 - **Light and dark.** The page follows the system. The button in the menu overrides it, and the choice is kept in the visitor's browser (`localStorage`), nowhere else. Dark uses the app's colors. The film's old part looks the same in both; it turns clean into whichever theme is on. `theme.js` runs before the first paint, so the page doesn't flash.
@@ -319,6 +319,18 @@ The front page (`website/`) starts with a 27-second film: seven tabs, a Word doc
 ### D58. Installers live in GitHub releases, built from a tag
 
 Up to 0.2.0 the macOS installer was committed under `releases/`, and Windows and Linux builds were only CI artifacts, which need a GitHub account to download. From 0.3.0, pushing a tag runs `release.yml`: it checks that the tag matches the version in the code, builds on all three systems, and creates a **draft** release. A person publishes it, so nothing reaches users without a look. `releases/v<version>/` keeps the notes only. The older installers stay where they are, because links point to them.
+
+### D59. An editor window comes back as it was, project included
+
+Each editor snapshot also keeps the project's address (its folder or workspace file), the split layout, and for each file its column, place, pin, cursor and first visible line. "Bring them back" opens the project first if its window isn't there, waits for that window's extension to connect, and then puts the files back.
+
+- **Who does what.** The app opens the folder with the editor's own program, checked like any editor path (D48). The extension does the rest, because only it can place files and cursors.
+- **Cursor.** VS Code reports it only for files that are showing, so the extension notes it as it changes and keeps the last 500 in the workspace's own storage. Moving the cursor doesn't make a new snapshot; the newest one is updated.
+- **A project that didn't come back.** A closed window can't say so. When a window of the same install starts a new session, the others get 80 seconds. One that went silent together with the editor and hasn't returned is recorded as closed, and the usual recovery offers it. Windows closed earlier are left alone (`server::projects`).
+- **Windows in use.** The split only ever grows, and the file in front stays in front.
+- **Old versions.** TabKeeper 0.3.0 refuses fields it doesn't know. The extension then sends the snapshot without them, and tries again when the app restarts.
+- **Limits.** Several folders without a workspace file, and remote projects, can't be opened from outside the editor; their files still come back when the window is open. Unsaved text, terminals and debugging sessions are not recorded.
+- **Export.** The project's address isn't exported or imported, like `app_id`: a file from elsewhere shouldn't choose what gets opened.
 
 ## Platform
 

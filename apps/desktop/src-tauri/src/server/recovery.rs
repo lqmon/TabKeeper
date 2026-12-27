@@ -80,6 +80,7 @@ pub fn announce(st: &ServerState, v: &RecoveryView) {
         browser: v.recovery.browser.clone(),
         source_kind: v.baseline.source_kind.clone(),
         source_name: v.baseline.source_name.clone(),
+        whole_project: v.recovery.session_id.starts_with(recovery::CLOSED_SESSION_PREFIX) && v.current.tab_count == 0,
         tabs_before: v.baseline.tab_count,
         tabs_now: v.current.tab_count,
         missing: v.missing.len(),
@@ -92,6 +93,19 @@ pub fn announce(st: &ServerState, v: &RecoveryView) {
 /// with 1 document open." Same wording as `recoveryMessage` in the UI.
 pub fn message(browser: &str, before: i64, now: i64, missing: usize, suspect: usize) -> String {
     message_for("browser", browser, None, before, now, missing, suspect)
+}
+
+/// For an editor project whose window didn't come back. Same wording as `projectMessage` in the UI.
+pub fn project_message(source_name: Option<&str>, before: i64) -> String {
+    let files = if before == 1 {
+        "1 file".to_string()
+    } else {
+        format!("{before} files")
+    };
+    format!(
+        "{} didn't come back. It had {files} open.",
+        source_name.unwrap_or("A project")
+    )
 }
 
 pub fn message_for(
@@ -164,6 +178,14 @@ mod tests {
         assert_eq!(
             message("unknown", 5, 0, 5, 0),
             "Your browser reopened with 0 tabs. You had 5. 5 are missing."
+        );
+    }
+
+    #[test]
+    fn a_whole_project_is_named() {
+        assert_eq!(
+            project_message(Some("Visual Studio Code · api"), 4),
+            "Visual Studio Code · api didn't come back. It had 4 files open."
         );
     }
 

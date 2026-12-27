@@ -64,6 +64,9 @@ fn row(r: &rusqlite::Row) -> rusqlite::Result<RecoveryRow> {
         status: r.get(5)?,
     })
 }
+/// Sessions made up for an editor window that didn't come back (`server::projects`).
+pub const CLOSED_SESSION_PREFIX: &str = "closed-";
+
 const COLS: &str = "id, created_at, client_id, browser, session_id, status";
 
 pub fn get(conn: &Connection, id: i64) -> DbResult<Option<RecoveryRow>> {
@@ -186,6 +189,12 @@ pub fn evaluate(conn: &Connection, client_id: &str, session_id: &str, now: i64) 
         "INSERT INTO recovery(created_at, client_id, browser, session_id) VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT(client_id, session_id) DO NOTHING",
         params![now, client_id, current.browser, session_id],
+    )?;
+    // The window did come back after all: this recovery replaces the one that said it hadn't.
+    conn.execute(
+        "UPDATE recovery SET status = 'resolved'
+         WHERE client_id = ?1 AND session_id != ?2 AND status = 'open' AND substr(session_id, 1, length(?3)) = ?3",
+        params![client_id, session_id, CLOSED_SESSION_PREFIX],
     )?;
     let id: i64 = conn.query_row(
         "SELECT id FROM recovery WHERE client_id = ?1 AND session_id = ?2",

@@ -8,6 +8,7 @@
 pub mod local;
 pub mod native;
 pub mod pairing;
+pub mod projects;
 pub mod ratelimit;
 pub mod recovery;
 pub mod restore;
@@ -71,6 +72,8 @@ pub enum ServerEvent {
         /// "browser", "editor" or "apps", and the source's display name if it sent one.
         source_kind: String,
         source_name: Option<String>,
+        /// An editor project whose window didn't come back at all.
+        whole_project: bool,
         tabs_before: i64,
         tabs_now: i64,
         missing: usize,
@@ -110,6 +113,12 @@ pub struct ServerState {
     pub pending: Mutex<HashMap<u64, oneshot::Sender<Vec<OpenResult>>>>,
     pub next_id: AtomicU64,
     pub platform: Box<dyn crate::platform::Platform>,
+    /// When each editor window's live channel last closed: windows of a quitting editor go together.
+    pub editor_dropped: Mutex<HashMap<String, i64>>,
+    /// How long the other projects of an editor get to come back before one counts as missing.
+    pub project_wait: Duration,
+    /// How long to wait for a project's window after opening its folder.
+    pub editor_open_wait: Duration,
     limiter: Mutex<TokenBucket>,
     pair_limiter: Mutex<TokenBucket>,
 }
@@ -141,6 +150,10 @@ impl ServerState {
             pending: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
             platform,
+            editor_dropped: Mutex::new(HashMap::new()),
+            // 80 s and 30 s with the real settle timeout: longer than a heartbeat, and than a cold start.
+            project_wait: settle_timeout * 4,
+            editor_open_wait: settle_timeout * 3 / 2,
             // Heartbeats are once a minute and change bursts are debounced, so 20/s sustained
             // with a burst of 60 is far above legitimate use.
             limiter: Mutex::new(TokenBucket::new(60, 20.0)),
@@ -437,7 +450,8 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
     let writer = push.client_id.clone();
     let db = st.db.clone();
     let apps_st = st.clone();
-    let (ack, event, hash) = tokio::task::spawn_blocking(move || -> Result<_, ApiError> {
+    let editor = push.source.as_ref().is_some_and(|s| s.kind == SourceKind::Editor);
+    let (ack, event, hash, first) = tokio::task::spawn_blocking(move || -> Result<_, ApiError> {
         // Enumerate apps before taking the database lock (it can take tens of ms on Windows and
         // Linux), and not at all when app tracking is off.
         let track_apps = settings::load(&db.lock().unwrap().conn)?.track_apps;
@@ -459,6 +473,7 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
                 },
                 None,
                 None,
+                false,
             ));
         }
         // Settings are validated on save, so patterns compile; if they somehow do not, store nothing
@@ -485,6 +500,7 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
             },
             Some(event),
             Some(o.content_hash),
+            o.first_of_session,
         ))
     })
     .await
@@ -509,6 +525,9 @@ async fn snapshot(State(st): State<Arc<ServerState>>, req: Request) -> Result<Js
     ) = (&event, &hash)
     {
         recovery::on_snapshot(&st, client_id, &session_id, hash, *new_session);
+        if editor && first {
+            projects::on_new_session(&st, client_id, now_ms());
+        }
     }
     if let Some(e) = event {
         let _ = st.events.send(e);

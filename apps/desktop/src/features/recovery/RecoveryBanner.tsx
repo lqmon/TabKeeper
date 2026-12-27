@@ -3,7 +3,7 @@ import { RotateCcw, Unlink, X } from "lucide-react";
 import { backend } from "../../backend";
 import { useMotionSafe } from "../../lib/motion";
 import { useApp } from "../../store/app";
-import { recoveryMessage } from "./message";
+import { viewMessage } from "./message";
 
 /** Shown when a recovery is open but its sheet was closed with "Not now". */
 export function RecoveryBanner() {
@@ -22,7 +22,7 @@ export function RecoveryBanner() {
     >
       <Unlink className="h-4 w-4 text-missing" aria-hidden />
       <span className="min-w-0 flex-1 text-fg">
-        {recoveryMessage(view.baseline, view.baseline.tabCount, view.current.tabCount, view.missing.length, view.suspect.length)}
+        {viewMessage(view)}
       </span>
       <button className="btn" onClick={reopenSheet}>Review</button>
       {view.missing.length > 0 && (

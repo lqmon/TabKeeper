@@ -274,6 +274,71 @@ async fn editor_files_reopen_in_the_editor_when_its_extension_is_offline() {
     assert_eq!(out.failed[0].url, "untitled:Untitled-1");
 }
 
+#[tokio::test]
+async fn a_project_that_did_not_return_opens_its_folder_and_then_its_files() {
+    let (st, addr, fake) = start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let project = |name: &str| {
+        let d = dir.path().join(name);
+        std::fs::create_dir(&d).unwrap();
+        let files: Vec<String> = ["a.rs", "b.rs"]
+            .iter()
+            .map(|n| {
+                std::fs::write(d.join(n), "x").unwrap();
+                d.join(n).to_string_lossy().to_string()
+            })
+            .collect();
+        (d.to_string_lossy().to_string(), files)
+    };
+    let ((api, api_files), (web, web_files)) = (project("api"), project("web"));
+    let install = "vscode-0123456789abcdef";
+    let code = st.pairing.lock().unwrap().current().code;
+    let source = json!({ "kind": "editor", "app": "vscode", "name": "Visual Studio Code" });
+    let (_, v) = http(
+        addr,
+        "POST",
+        "/v1/pair",
+        None,
+        &json!({ "code": code, "clientId": install, "browser": "unknown", "extensionVersion": "0.4.0", "source": source }),
+    )
+    .await;
+    let token = v["token"].as_str().unwrap().to_string();
+    let now = tabkeeper_lib::core::now_ms();
+    let push = |name: &str, folder: &str, files: &[String], session: &str, at: i64| {
+        json!({
+            "protocol": 1, "clientId": format!("{install}-w{name}"), "browser": "unknown", "browserSessionId": session,
+            "trigger": "change", "capturedAt": at, "buffered": false, "closing": false,
+            "source": { "kind": "editor", "app": "vscode", "name": format!("Visual Studio Code · {name}"),
+                        "project": { "uris": [path_to_file_url(folder).unwrap()], "view": "{\"columns\":1}" } },
+            "windows": [{ "id": 1, "order": 0, "focused": true, "incognito": false }],
+            "tabs": files.iter().enumerate().map(|(i, p)| json!({
+                "windowId": 1, "index": i, "url": path_to_file_url(p).unwrap(), "title": p, "active": i == 0, "pinned": false,
+                "groupId": 1, "discarded": false, "status": "complete", "broken": false,
+                "position": { "line": 3, "character": 1, "top": 0 }
+            })).collect::<Vec<_>>()
+        })
+    };
+    let mut rx = st.events.subscribe();
+    for body in [
+        push("api", &api, &api_files, "sess-api-1", now - 60_000),
+        push("web", &web, &web_files, "sess-web-1", now - 60_000),
+        push("web", &web, &web_files, "sess-web-2", now), // the editor is back, with one project
+    ] {
+        let (s, v) = http(addr, "POST", "/v1/snapshot", Some(&token), &body).await;
+        assert_eq!(s, 200, "{v}");
+    }
+    let (id, _, name, missing) = wait_recovery(&mut rx).await;
+    assert_eq!((name.as_deref(), missing), (Some("Visual Studio Code · api"), 2));
+
+    // No window connects here, so after the folder the files go to the editor's own program.
+    let out = restore(st.clone(), recovery_request(id)).await.unwrap();
+    assert_eq!((out.opened.len(), out.via.as_str()), (2, "system"));
+    assert_eq!(
+        fake.0.lock().unwrap().opened,
+        [("vscode".to_string(), vec![api]), ("vscode".to_string(), api_files)]
+    );
+}
+
 fn safari_tabs(pid: i32, urls: &[&str]) -> NativeRead {
     NativeRead::Tabs {
         pid,

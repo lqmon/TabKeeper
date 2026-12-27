@@ -1,7 +1,7 @@
 // Pure logic, no `vscode` import, so it is tested with plain objects: VS Code's editor tabs to a
 // TabKeeper snapshot, and the ids that tie a window's history together across restarts.
 import { createHash } from "node:crypto";
-import { PROTOCOL_VERSION, type Source, type SnapshotPush, type TabInfo, type Trigger } from "@tabkeeper/shared";
+import { PROTOCOL_VERSION, type Position, type Project, type Source, type SnapshotPush, type TabInfo, type Trigger } from "@tabkeeper/shared";
 
 /** One editor tab, reduced to what TabKeeper stores. `uri` is absent for terminals, webviews, settings... */
 export interface EditorTab {
@@ -9,6 +9,7 @@ export interface EditorTab {
   uri?: string;
   active: boolean;
   pinned: boolean;
+  position?: Position;
 }
 
 export interface EditorGroup {
@@ -40,9 +41,74 @@ export function appIdFor(appName: string): string {
   return slug || "editor";
 }
 
-export function sourceFor(appName: string, workspaceName: string | undefined): Source {
+export function sourceFor(appName: string, workspaceName: string | undefined, project?: Project): Source {
   const name = `${appName} · ${workspaceName ?? "No folder"}`;
-  return { kind: "editor", app: appIdFor(appName), name: [...name].slice(0, 120).join("") };
+  return { kind: "editor", app: appIdFor(appName), name: [...name].slice(0, 120).join(""), ...(project ? { project } : {}) };
+}
+
+export interface View {
+  /** VS Code's own description of the split (`vscode.getEditorLayout`). */
+  layout?: unknown;
+  columns: number;
+  focused?: number;
+}
+
+const MAX_PROJECT_URIS = 20;
+const MAX_URI_LENGTH = 8192;
+const MAX_VIEW_LENGTH = 8192;
+
+/** What the window has open as its project, within the protocol's limits. */
+export function projectFor(uris: string[], view: View): Project {
+  const text = JSON.stringify(view);
+  return {
+    uris: uris.filter((u) => u.length <= MAX_URI_LENGTH).slice(0, MAX_PROJECT_URIS),
+    view: text.length <= MAX_VIEW_LENGTH ? text : JSON.stringify({ columns: view.columns, focused: view.focused }),
+  };
+}
+
+export function parseView(text: string | null | undefined): View {
+  try {
+    const v = JSON.parse(text ?? "") as Partial<View> | null;
+    return {
+      layout: v?.layout && typeof v.layout === "object" ? v.layout : undefined,
+      columns: Number.isInteger(v?.columns) ? v!.columns! : 0,
+      focused: Number.isInteger(v?.focused) ? v!.focused : undefined,
+    };
+  } catch {
+    return { columns: 0 };
+  }
+}
+
+/** TabKeeper 0.3.0 and older refuse fields they don't know, so they get the snapshot without them. */
+export function withoutState(s: SnapshotPush): SnapshotPush {
+  const source = s.source && { kind: s.source.kind, app: s.source.app, name: s.source.name };
+  return { ...s, source, tabs: s.tabs.map(({ position: _position, ...t }) => t) };
+}
+
+export const MAX_POSITIONS = 500;
+
+/** Where the cursor was in each file, by column and address. The oldest are forgotten first. */
+export class Positions {
+  private map: Map<string, Position>;
+  constructor(saved: [string, Position][] = []) {
+    this.map = new Map(saved);
+  }
+  get(column: number, uri: string): Position | undefined {
+    return this.map.get(`${column} ${uri}`);
+  }
+  /** Returns whether anything changed. */
+  set(column: number, uri: string, p: Position): boolean {
+    const key = `${column} ${uri}`;
+    const old = this.map.get(key);
+    if (old && old.line === p.line && old.character === p.character && old.top === p.top) return false;
+    this.map.delete(key);
+    this.map.set(key, p);
+    if (this.map.size > MAX_POSITIONS) this.map.delete(this.map.keys().next().value!);
+    return true;
+  }
+  entries(): [string, Position][] {
+    return [...this.map];
+  }
 }
 
 /**
@@ -90,6 +156,7 @@ export function buildSnapshot(i: SnapshotInput): SnapshotPush {
         discarded: false,
         status: "complete",
         broken: false,
+        ...(t.position ? { position: t.position } : {}),
       });
     }
   }

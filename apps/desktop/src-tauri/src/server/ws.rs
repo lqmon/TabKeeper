@@ -107,6 +107,10 @@ async fn run(st: Arc<ServerState>, mut socket: WebSocket) {
     if conns.get(&client_id).is_some_and(|c| c.id == conn_id) {
         conns.remove(&client_id);
         drop(conns);
+        st.editor_dropped
+            .lock()
+            .unwrap()
+            .insert(client_id.clone(), crate::core::now_ms());
         let _ = st.events.send(ServerEvent::ExtensionLink {
             client_id,
             connected: false,
@@ -135,6 +139,7 @@ pub async fn dispatch_reopen(
     client_id: &str,
     tabs: Vec<ReopenTab>,
     new_window: bool,
+    view: Option<String>,
 ) -> Result<Vec<OpenResult>, DispatchError> {
     let command_id = st.next_id.fetch_add(1, Ordering::Relaxed);
     // The extension opens tabs one by one with a short pause; allow for that.
@@ -150,6 +155,7 @@ pub async fn dispatch_reopen(
                     command_id,
                     tabs,
                     new_window,
+                    view,
                 })
                 .is_ok()
             })

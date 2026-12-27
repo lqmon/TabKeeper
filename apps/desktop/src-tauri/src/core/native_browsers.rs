@@ -274,6 +274,7 @@ pub fn build_push(b: &NativeBrowser, windows: &[NativeWindow], session: &str, no
                 status: TabStatus::Complete,
                 broken: false,
                 app_id: None,
+                position: None,
             });
             index += 1;
         }
@@ -293,6 +294,7 @@ pub fn build_push(b: &NativeBrowser, windows: &[NativeWindow], session: &str, no
             kind: SourceKind::Browser,
             app: b.id.into(),
             name: b.name.into(),
+            project: None,
         }),
         favicons: vec![],
         recently_closed: None,
@@ -370,7 +372,8 @@ mod tests {
             assert!(Source {
                 kind: SourceKind::Browser,
                 app: b.id.into(),
-                name: b.name.into()
+                name: b.name.into(),
+                project: None,
             }
             .validate()
             .is_ok());

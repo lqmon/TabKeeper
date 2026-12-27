@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -13,7 +14,7 @@ use crate::core::now_ms;
 use crate::db::recovery::{self as rec, RestoreKind};
 use crate::db::snapshots::{self, TabRow};
 use crate::platform::is_launchable;
-use crate::protocol::{Browser, GroupColor, OpenResult, ReopenTab};
+use crate::protocol::{Browser, GroupColor, OpenResult, Project, ReopenTab};
 
 pub const SIMULATED_CLIENT_ID: &str = "simulated-client";
 
@@ -68,13 +69,21 @@ struct Plan {
     /// "browser", "editor" or "apps", and the source's app id ("vscode", "local", ...).
     source_kind: String,
     source_app: Option<String>,
+    /// Editors: the project the snapshot's window had open.
+    project: Option<Project>,
+    /// The editor window is open now, with its extension connected.
+    connected: bool,
     snapshot_id: i64,
     tabs: Vec<TabRow>,
     skipped: Vec<i64>,
     kind: RestoreKind,
 }
 
-fn plan(conn: &rusqlite::Connection, req: &RestoreRequest) -> Result<Plan, String> {
+fn plan(
+    conn: &rusqlite::Connection,
+    req: &RestoreRequest,
+    is_connected: impl Fn(&str) -> bool,
+) -> Result<Plan, String> {
     let e = |e: crate::db::DbError| e.to_string();
     let only = |tabs: Vec<TabRow>| -> Vec<TabRow> {
         match &req.tab_ids {
@@ -86,11 +95,14 @@ fn plan(conn: &rusqlite::Connection, req: &RestoreRequest) -> Result<Plan, Strin
         RestoreWhat::Missing => {
             let id = req.recovery_id.ok_or("recoveryId is required")?;
             let v = rec::view(conn, id).map_err(e)?.ok_or("recovery not found")?;
+            let connected = is_connected(&v.recovery.client_id);
             Ok(Plan {
                 client_id: v.recovery.client_id,
                 browser: Browser::parse(&v.recovery.browser),
                 source_kind: v.baseline.source_kind.clone(),
                 source_app: v.baseline.source_app.clone(),
+                project: v.baseline.project.clone(),
+                connected,
                 snapshot_id: v.baseline.id,
                 tabs: only(v.missing),
                 skipped: vec![],
@@ -111,8 +123,11 @@ fn plan(conn: &rusqlite::Connection, req: &RestoreRequest) -> Result<Plan, Strin
                 }
                 tabs = only(tabs);
             }
+            let connected = is_connected(&snap.client_id);
+            // An editor window that is closed has nothing open, whatever its last snapshot says.
+            let closed = snap.source_kind == "editor" && snap.project.is_some() && !connected;
             let mut skipped = vec![];
-            if req.what == RestoreWhat::Snapshot && !req.open_anyway {
+            if req.what == RestoreWhat::Snapshot && !req.open_anyway && !closed {
                 // Multiset: two copies in the snapshot and one open now means one gets opened.
                 if let Some(cur) = rec::current_for(conn, &snap.client_id).map_err(e)? {
                     let mut open: HashMap<String, usize> = HashMap::new();
@@ -132,6 +147,8 @@ fn plan(conn: &rusqlite::Connection, req: &RestoreRequest) -> Result<Plan, Strin
             Ok(Plan {
                 source_kind: snap.source_kind.clone(),
                 source_app: snap.source_app.clone(),
+                project: snap.project.clone(),
+                connected,
                 client_id: snap.client_id,
                 browser: Browser::parse(&snap.browser),
                 snapshot_id: sid,
@@ -147,8 +164,12 @@ fn plan(conn: &rusqlite::Connection, req: &RestoreRequest) -> Result<Plan, Strin
     }
 }
 
-fn to_reopen(t: &TabRow) -> ReopenTab {
+fn to_reopen(t: &TabRow, editor: bool) -> ReopenTab {
     ReopenTab {
+        column: t.group_id.filter(|_| editor),
+        index: editor.then_some(t.tab_index),
+        active: editor && t.is_active,
+        position: t.position.filter(|_| editor),
         url: t.url.clone(),
         pinned: t.is_pinned_tab,
         window_key: t.window_order.max(0) as u32,
@@ -267,6 +288,36 @@ fn open_in_editor(st: &ServerState, editor_app: Option<&str>, tabs: &[TabRow]) -
         .collect()
 }
 
+/// The path to hand the editor to get this project's window back: its folder or workspace file.
+/// Several folders without a workspace file can't be named by one path, and remote projects need
+/// the editor itself.
+fn project_path(p: &Project) -> Option<String> {
+    let [uri] = p.uris.as_slice() else { return None };
+    let path = crate::core::documents::file_url_to_path(uri)?;
+    crate::platform::vet_editor_paths(&[path]).pop()
+}
+
+/// Opens the project if its window isn't there, and waits for that window's extension, so the files
+/// come back inside the project. The editor restores what it remembers itself in the meantime.
+async fn open_project(st: &ServerState, plan: &Plan) {
+    let (Some(app), Some(path)) = (plan.source_app.as_deref(), plan.project.as_ref().and_then(project_path)) else {
+        return;
+    };
+    if let Err(e) = st.platform.open_in_editor(app, &[path]) {
+        tracing::warn!(error = %e, "could not open the project");
+        return;
+    }
+    let deadline = tokio::time::Instant::now() + st.editor_open_wait;
+    while tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        if super::ws::is_connected(st, &plan.client_id) {
+            tokio::time::sleep(Duration::from_millis(750)).await;
+            return;
+        }
+    }
+    tracing::info!("the project's window did not connect in time");
+}
+
 /// Simulated client: pretend the browser opened the tabs by recording a new snapshot that has
 /// them. Lets the recovery flow be exercised end to end without a browser.
 fn open_simulated(st: &ServerState, plan: &Plan) -> Result<Vec<OpenResult>, String> {
@@ -299,7 +350,7 @@ fn open_simulated(st: &ServerState, plan: &Plan) -> Result<Vec<OpenResult>, Stri
 pub async fn restore(st: Arc<ServerState>, req: RestoreRequest) -> Result<RestoreOutcome, String> {
     let plan = {
         let db = st.db.lock().unwrap();
-        plan(&db.conn, &req)?
+        plan(&db.conn, &req, |c| super::ws::is_connected(&st, c))?
     };
     let (via, results) = if plan.tabs.is_empty() {
         ("none".to_string(), vec![])
@@ -315,8 +366,13 @@ pub async fn restore(st: Arc<ServerState>, req: RestoreRequest) -> Result<Restor
             open_web_pages(&plan.tabs, |urls| st.platform.open_in_native_browser(b, urls)),
         )
     } else {
-        let reopen: Vec<ReopenTab> = plan.tabs.iter().map(to_reopen).collect();
-        match dispatch_reopen(&st, &plan.client_id, reopen, req.new_window).await {
+        let editor = plan.source_kind == "editor";
+        if editor && !plan.connected {
+            open_project(&st, &plan).await;
+        }
+        let reopen: Vec<ReopenTab> = plan.tabs.iter().map(|t| to_reopen(t, editor)).collect();
+        let view = plan.project.as_ref().and_then(|p| p.view.clone());
+        match dispatch_reopen(&st, &plan.client_id, reopen, req.new_window, view).await {
             Ok(r) => ("extension".to_string(), r),
             Err(DispatchError::NotConnected) if plan.source_kind == "editor" => (
                 "system".to_string(),
@@ -428,6 +484,7 @@ fn simulated_push(session: &str, at: i64, tabs: &[TabRow]) -> crate::protocol::S
                 status: TabStatus::Complete,
                 broken: t.flags & snapshots::FLAG_BROKEN != 0,
                 app_id: None,
+                position: None,
             })
             .collect(),
         source: None,
@@ -458,6 +515,7 @@ pub fn simulate_bad_restore(st: &ServerState) -> Result<rec::RecoveryView, Strin
             flags: if broken { snapshots::FLAG_BROKEN } else { 0 },
             favicon_id: None,
             app_id: None,
+            position: None,
         };
     let work = Some(("Work", "blue"));
     let before = vec![

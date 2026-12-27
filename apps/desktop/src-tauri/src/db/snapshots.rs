@@ -9,7 +9,7 @@ use super::DbResult;
 use crate::core::favicon;
 use crate::core::hash::{content_hash, HashTab};
 use crate::core::normalize::{domain_of, normalize_url};
-use crate::protocol::SnapshotPush;
+use crate::protocol::{Position, Project, SnapshotPush, SourceKind};
 
 pub const FLAG_DISCARDED: i64 = 1;
 pub const FLAG_BROKEN: i64 = 2;
@@ -21,6 +21,8 @@ pub struct IngestOutcome {
     pub deduped: bool,
     /// The push started a browser session this app had not seen for its client.
     pub new_session: bool,
+    /// As `new_session`, but also true for a client's very first session.
+    pub first_of_session: bool,
     pub content_hash: String,
 }
 
@@ -48,6 +50,9 @@ pub struct SnapshotRow {
     pub source_name: Option<String>,
     /// Short app id of the source, e.g. "vscode", "cursor" or "local".
     pub source_app: Option<String>,
+    /// Editors: the project and layout, for reopening. Not needed by the UI.
+    #[serde(skip)]
+    pub project: Option<Project>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -70,6 +75,8 @@ pub struct TabRow {
     pub favicon_id: Option<i64>,
     /// For documents from "this computer": the app that had it open (`RunningApp::key`).
     pub app_id: Option<String>,
+    #[serde(skip)]
+    pub position: Option<Position>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -94,6 +101,7 @@ struct PreparedTab {
     flags: i64,
     domain: Option<String>,
     app_id: Option<String>,
+    position: Option<Position>,
 }
 
 /// Window ids are browser-assigned and change across restarts, so tabs are positioned by the
@@ -131,6 +139,7 @@ fn prepare_tabs(push: &SnapshotPush) -> Vec<PreparedTab> {
                 normalized: normalize_url(&t.url),
                 domain: domain_of(&t.url),
                 app_id: t.app_id.clone(),
+                position: t.position,
                 url: t.url.clone(),
                 title: t.title.clone(),
                 active: t.active,
@@ -144,12 +153,16 @@ fn prepare_tabs(push: &SnapshotPush) -> Vec<PreparedTab> {
         .collect()
 }
 
-fn hash_of(tabs: &[PreparedTab]) -> String {
+/// Editors number files per column, so the column is part of a file's place there.
+fn hash_of(tabs: &[PreparedTab], editor: bool) -> String {
     let mut h: Vec<HashTab> = tabs
         .iter()
         .map(|t| HashTab {
             window_order: t.window_order,
-            tab_index: t.index,
+            tab_index: match t.group_id {
+                Some(column) if editor => t.index + 10_000 * column.clamp(0, 100) as u32,
+                _ => t.index,
+            },
             normalized_url: &t.normalized,
             pinned: t.pinned,
             group_title: t.group_title.as_deref(),
@@ -168,7 +181,13 @@ fn hash_of(tabs: &[PreparedTab]) -> String {
 pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<IngestOutcome> {
     let created_at = push.captured_at.min(now);
     let tabs = prepare_tabs(push);
-    let hash = hash_of(&tabs);
+    let editor = push.source.as_ref().is_some_and(|s| s.kind == SourceKind::Editor);
+    let project = push
+        .source
+        .as_ref()
+        .and_then(|s| s.project.as_ref())
+        .map(|p| serde_json::to_string(p).expect("serializable"));
+    let hash = hash_of(&tabs, editor);
     let tx = conn.transaction()?;
 
     if let Some(list) = &push.recently_closed {
@@ -198,11 +217,21 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
                 "UPDATE snapshot SET last_seen_at = max(last_seen_at, ?2) WHERE id = ?1",
                 params![id, created_at],
             )?;
+            if editor {
+                // Same files in the same places, but the cursor, the file in front or the split may
+                // have moved. The snapshot keeps the latest of those.
+                tx.execute(
+                    "UPDATE snapshot SET project = coalesce(?2, project) WHERE id = ?1",
+                    params![id, project],
+                )?;
+                update_positions(&tx, *id, &tabs)?;
+            }
             tx.commit()?;
             return Ok(IngestOutcome {
                 snapshot_id: *id,
                 deduped: true,
                 new_session: false,
+                first_of_session: false,
                 content_hash: hash,
             });
         }
@@ -217,8 +246,8 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
     };
     tx.execute(
         "INSERT INTO snapshot(created_at, last_seen_at, source, browser, client_id, browser_session_id, trigger,
-                              tab_count, window_count, content_hash, is_closing, source_kind, source_name, source_app)
-         VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                              tab_count, window_count, content_hash, is_closing, source_kind, source_name, source_app, project)
+         VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         params![
             created_at,
             source,
@@ -233,6 +262,7 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
             push.source.as_ref().map(|s| s.kind.as_str()).unwrap_or("browser"),
             push.source.as_ref().map(|s| s.name.as_str()),
             push.source.as_ref().map(|s| s.app.as_str()),
+            project,
         ],
     )?;
     let snapshot_id = tx.last_insert_rowid();
@@ -249,8 +279,30 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
         snapshot_id,
         deduped: false,
         new_session,
+        first_of_session: !session_known,
         content_hash: hash,
     })
+}
+
+fn update_positions(tx: &Transaction, snapshot_id: i64, tabs: &[PreparedTab]) -> DbResult<()> {
+    let mut st = tx.prepare_cached(
+        "UPDATE tab SET is_active = ?5, pos_line = coalesce(?6, pos_line), pos_character = coalesce(?7, pos_character),
+                        pos_top = coalesce(?8, pos_top)
+         WHERE snapshot_id = ?1 AND normalized_url = ?2 AND group_id IS ?3 AND tab_index = ?4",
+    )?;
+    for t in tabs {
+        st.execute(params![
+            snapshot_id,
+            t.normalized,
+            t.group_id,
+            t.index,
+            t.active,
+            t.position.map(|p| p.line),
+            t.position.map(|p| p.character),
+            t.position.map(|p| p.top),
+        ])?;
+    }
+    Ok(())
 }
 
 fn count_windows(tabs: &[PreparedTab], push: &SnapshotPush) -> i64 {
@@ -289,8 +341,9 @@ fn insert_tabs(
 ) -> DbResult<()> {
     let mut st = tx.prepare_cached(
         "INSERT INTO tab(snapshot_id, browser_window_id, window_order, tab_index, url, normalized_url, title,
-                         is_active, is_pinned_tab, group_id, group_title, group_color, flags, favicon_id, app_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                         is_active, is_pinned_tab, group_id, group_title, group_color, flags, favicon_id, app_id,
+                         pos_line, pos_character, pos_top)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
     )?;
     for t in tabs {
         let fav = t.domain.as_ref().and_then(|d| favicons.get(d)).copied();
@@ -309,7 +362,10 @@ fn insert_tabs(
             t.group_color,
             t.flags,
             fav,
-            t.app_id
+            t.app_id,
+            t.position.map(|p| p.line),
+            t.position.map(|p| p.character),
+            t.position.map(|p| p.top),
         ])?;
     }
     Ok(())
@@ -361,11 +417,14 @@ fn row_to_snapshot(r: &rusqlite::Row) -> rusqlite::Result<SnapshotRow> {
         source_kind: r.get(15)?,
         source_name: r.get(16)?,
         source_app: r.get(17)?,
+        project: r
+            .get::<_, Option<String>>(18)?
+            .and_then(|p| serde_json::from_str(&p).ok()),
     })
 }
 
 const SNAPSHOT_COLS: &str = "id, created_at, last_seen_at, source, browser, client_id, browser_session_id, trigger, \
-     tab_count, window_count, content_hash, is_pinned, is_pre_close, is_closing, note, source_kind, source_name, source_app";
+     tab_count, window_count, content_hash, is_pinned, is_pre_close, is_closing, note, source_kind, source_name, source_app, project";
 
 pub fn get(conn: &Connection, id: i64) -> DbResult<Option<SnapshotRow>> {
     Ok(conn
@@ -388,7 +447,8 @@ pub fn list_recent(conn: &Connection, limit: i64) -> DbResult<Vec<SnapshotRow>> 
 pub fn tabs_of(conn: &Connection, snapshot_id: i64) -> DbResult<Vec<TabRow>> {
     let mut st = conn.prepare(
         "SELECT id, snapshot_id, browser_window_id, window_order, tab_index, url, normalized_url, title, is_active,
-                is_pinned_tab, group_id, group_title, group_color, flags, favicon_id, app_id
+                is_pinned_tab, group_id, group_title, group_color, flags, favicon_id, app_id, pos_line,
+                pos_character, pos_top
          FROM tab WHERE snapshot_id = ?1 ORDER BY window_order, tab_index, id",
     )?;
     let rows = st.query_map([snapshot_id], |r| {
@@ -409,6 +469,10 @@ pub fn tabs_of(conn: &Connection, snapshot_id: i64) -> DbResult<Vec<TabRow>> {
             flags: r.get(13)?,
             favicon_id: r.get(14)?,
             app_id: r.get(15)?,
+            position: match (r.get(16)?, r.get(17)?, r.get(18)?) {
+                (Some(line), Some(character), Some(top)) => Some(Position { line, character, top }),
+                _ => None,
+            },
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -452,6 +516,7 @@ pub mod tests {
             status: TabStatus::Complete,
             broken: false,
             app_id: None,
+            position: None,
         }
     }
 

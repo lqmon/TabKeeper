@@ -46,6 +46,7 @@ fn notify_if_needed(app: &tauri::AppHandle, event: &server::ServerEvent) {
         browser,
         source_kind,
         source_name,
+        whole_project,
         tabs_before,
         tabs_now,
         missing,
@@ -64,15 +65,19 @@ fn notify_if_needed(app: &tauri::AppHandle, event: &server::ServerEvent) {
     if !enabled {
         return;
     }
-    let body = server::recovery::message_for(
-        source_kind,
-        browser,
-        source_name.as_deref(),
-        *tabs_before,
-        *tabs_now,
-        *missing,
-        *suspect,
-    );
+    let body = if *whole_project {
+        server::recovery::project_message(source_name.as_deref(), *tabs_before)
+    } else {
+        server::recovery::message_for(
+            source_kind,
+            browser,
+            source_name.as_deref(),
+            *tabs_before,
+            *tabs_now,
+            *missing,
+            *suspect,
+        )
+    };
     if let Err(e) = app.notification().builder().title("TabKeeper").body(body).show() {
         tracing::warn!(error = %e, "could not show notification");
     }
