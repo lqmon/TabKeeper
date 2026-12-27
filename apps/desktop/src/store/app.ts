@@ -74,6 +74,8 @@ interface State {
 }
 
 let toastId = 1;
+/** Deleted in the UI, still in the database until Undo expires; a refresh must not bring them back. */
+const deleting = new Set<number>();
 const toastTimers = new Map<number, ReturnType<typeof setTimeout>>();
 
 /** The timeline entries for the current source filter, stable between renders while unchanged. */
@@ -123,7 +125,7 @@ export const useApp = create<State>((set, get) => ({
 
   async refresh() {
     const [status, timeline, settings] = await Promise.all([backend.getStatus(), backend.timeline(), backend.getSettings()]);
-    set({ status, timeline, settings });
+    set({ status, timeline: timeline.filter((e) => !deleting.has(e.id)), settings });
   },
 
   visible() {
@@ -232,25 +234,29 @@ export const useApp = create<State>((set, get) => ({
     const before = get().timeline;
     const idx = before.findIndex((e) => e.id === id);
     if (idx < 0) return;
+    deleting.add(id);
     const remaining = before.filter((e) => e.id !== id);
     set({ timeline: remaining });
     const neighbor = remaining[Math.min(idx, remaining.length - 1)];
     if (get().selectedId === id) void get().select(neighbor?.id ?? null);
-    let undone = false;
+    const timer = setTimeout(() => {
+      void backend.deleteSnapshot(id).finally(() => {
+        deleting.delete(id);
+        void get().refresh();
+      });
+    }, 5000);
     get().toast(
       {
         text: "Snapshot deleted.",
         undo: () => {
-          undone = true;
-          set({ timeline: before });
+          clearTimeout(timer);
+          deleting.delete(id);
+          void get().refresh();
           void get().select(id);
         },
       },
       5000,
     );
-    setTimeout(() => {
-      if (!undone) void backend.deleteSnapshot(id);
-    }, 5000);
   },
 
   async openRecovery(id) {
