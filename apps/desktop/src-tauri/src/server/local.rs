@@ -204,10 +204,16 @@ mod tests {
 
     #[test]
     fn documents_become_tabs_grouped_by_app_in_a_stable_order() {
+        // An absolute path needs a drive letter on Windows.
+        let (dir, url) = if cfg!(windows) {
+            ("C:\\Users\\me\\", "file:///C:/Users/me/")
+        } else {
+            ("/Users/me/", "file:///Users/me/")
+        };
         let docs = [
-            doc("Preview", "/Users/me/b.pdf", None),
-            doc("Pages", "/Users/me/Report.pages", Some("Report — Edited")),
-            doc("Preview", "/Users/me/a.pdf", Some("a.pdf")),
+            doc("Preview", &format!("{dir}b.pdf"), None),
+            doc("Pages", &format!("{dir}Report.pages"), Some("Report — Edited")),
+            doc("Preview", &format!("{dir}a.pdf"), Some("a.pdf")),
         ];
         let p = build_push(&docs, "boot-1764800000", 1000);
         assert_eq!(p.client_id, LOCAL_CLIENT_ID);
@@ -215,14 +221,14 @@ mod tests {
         let urls: Vec<(&str, &str, Option<&str>)> = p
             .tabs
             .iter()
-            .map(|t| (t.url.as_str(), t.title.as_str(), t.app_id.as_deref()))
+            .map(|t| (t.url.strip_prefix(url).unwrap(), t.title.as_str(), t.app_id.as_deref()))
             .collect();
         assert_eq!(
             urls,
             [
-                ("file:///Users/me/Report.pages", "Report — Edited", Some("com.x.Pages")),
-                ("file:///Users/me/a.pdf", "a.pdf", Some("com.x.Preview")),
-                ("file:///Users/me/b.pdf", "b.pdf", Some("com.x.Preview")),
+                ("Report.pages", "Report — Edited", Some("com.x.Pages")),
+                ("a.pdf", "a.pdf", Some("com.x.Preview")),
+                ("b.pdf", "b.pdf", Some("com.x.Preview")),
             ]
         );
         assert_eq!(p.windows.len(), 2);

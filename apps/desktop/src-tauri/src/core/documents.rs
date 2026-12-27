@@ -299,16 +299,15 @@ mod tests {
 
     #[test]
     fn file_urls() {
-        assert_eq!(
-            file_url_to_path("file:///Users/me/a%20b.txt").as_deref(),
-            Some("/Users/me/a b.txt")
-        );
+        let (path, url) = if cfg!(windows) {
+            ("C:\\Users\\me\\a b.txt", "file:///C:/Users/me/a%20b.txt")
+        } else {
+            ("/Users/me/a b.txt", "file:///Users/me/a%20b.txt")
+        };
+        assert_eq!(file_url_to_path(url).as_deref(), Some(path));
         assert_eq!(file_url_to_path("https://a.com/x"), None);
         assert_eq!(file_url_to_path("file://server/share/x"), None, "no network shares");
-        assert_eq!(
-            path_to_file_url("/Users/me/a b.txt").as_deref(),
-            Some("file:///Users/me/a%20b.txt")
-        );
+        assert_eq!(path_to_file_url(path).as_deref(), Some(url));
     }
 
     #[test]
