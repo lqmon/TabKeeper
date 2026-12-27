@@ -214,14 +214,14 @@ pub fn is_extension_origin(origin: &str) -> bool {
         && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.'))
 }
 
-/// A token lets an install write as itself, or as one of its sub-clients `<install>-w<suffix>`:
-/// each VS Code window is a sub-client, so windows keep separate histories under one pairing.
 /// Client ids TabKeeper uses for snapshots it takes itself ("This computer", browsers read
 /// without the extension). No extension may pair as one, so none can write into their history.
 pub fn is_own_client(client_id: &str) -> bool {
     client_id == local::LOCAL_CLIENT_ID || client_id.starts_with("native-")
 }
 
+/// A token lets an install write as itself, or as one of its sub-clients `<install>-w<suffix>`:
+/// each VS Code window is a sub-client, so windows keep separate histories under one pairing.
 pub fn may_write_as(token_client: &str, client: &str) -> bool {
     client == token_client
         || client

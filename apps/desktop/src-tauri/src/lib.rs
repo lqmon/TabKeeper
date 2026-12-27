@@ -200,14 +200,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_status,
-            commands::latest_snapshot,
             commands::rotate_pairing_code,
             commands::set_paused,
-            commands::get_favicon,
             commands::get_settings,
             commands::update_settings,
             commands::prune_preview,
-            commands::prune_now,
             commands::recently_closed,
             commands::list_recoveries,
             commands::get_recovery,

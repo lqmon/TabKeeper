@@ -429,10 +429,6 @@ fn is_id(s: &str) -> bool {
     (8..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-pub fn is_valid_client_id(s: &str) -> bool {
-    is_id(s)
-}
-
 impl PairRequest {
     pub fn validate(&self) -> Result<(), String> {
         if self.code.len() != 6 || !self.code.bytes().all(|b| b.is_ascii_alphanumeric()) {

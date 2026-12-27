@@ -175,14 +175,12 @@ export const mockBackend: Backend = {
       dbSizeBytes: 18_734_592,
     };
   },
-  latestSnapshot: async () => [...snapshots].sort((a, b) => b.snapshot.createdAt - a.snapshot.createdAt)[0] ?? null,
   rotatePairingCode: async () => ({ code: "P3RWZ8", expiresInSecs: 300 }),
   setPaused: async (p) => {
     settings = { ...settings, paused: p };
     emit({ type: "pausedChanged", paused: p });
     return p;
   },
-  getFavicon: async (id) => favicons.get(id)?.dataUrl ?? null,
   onServerEvent: async (cb) => {
     listeners.add(cb);
     return () => listeners.delete(cb);

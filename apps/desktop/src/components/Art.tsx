@@ -48,22 +48,6 @@ export function AppIcon({ size = 96 }: { size?: number }) {
   );
 }
 
-/**
- * Tray icon. `template` is the macOS menu-bar version: a single color with alpha only, so the OS
- * can tint it for light and dark menu bars. `badge` adds a dot when a recovery is waiting.
- */
-export function TrayIcon({ template = false, badge = false, size = 22 }: { template?: boolean; badge?: boolean; size?: number }) {
-  const ink = template ? "#000" : "#a092ff";
-  return (
-    <svg width={size} height={size} viewBox="0 0 22 22" aria-hidden="true">
-      <path d={tabPath(5, 3, 14, 11, 2)} fill={ink} opacity={template ? 0.45 : 0.5} />
-      <path d={tabPath(2, 7, 15, 12, 2.4)} fill={template ? "none" : ink} stroke={template ? ink : "none"} strokeWidth="1.6" />
-      <path d="M11.3 16.4 A3.2 3.2 0 1 1 12.1 13.2" fill="none" stroke={template ? ink : "#14121f"} strokeWidth="1.4" strokeLinecap="round" />
-      {badge && <circle cx="18" cy="5" r="3.4" fill={template ? "#000" : "#ff7585"} stroke={template ? "none" : "#14121f"} strokeWidth="1" />}
-    </svg>
-  );
-}
-
 /** Empty state: a cleared desk with one ghost tab and a dotted timeline. */
 export function EmptyIllustration({ className = "" }: { className?: string }) {
   return (

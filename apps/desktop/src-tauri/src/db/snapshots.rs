@@ -436,14 +436,6 @@ pub fn get(conn: &Connection, id: i64) -> DbResult<Option<SnapshotRow>> {
         .optional()?)
 }
 
-pub fn list_recent(conn: &Connection, limit: i64) -> DbResult<Vec<SnapshotRow>> {
-    let mut st = conn.prepare(&format!(
-        "SELECT {SNAPSHOT_COLS} FROM snapshot ORDER BY last_seen_at DESC, id DESC LIMIT ?1"
-    ))?;
-    let rows = st.query_map([limit], row_to_snapshot)?;
-    Ok(rows.collect::<Result<_, _>>()?)
-}
-
 pub fn tabs_of(conn: &Connection, snapshot_id: i64) -> DbResult<Vec<TabRow>> {
     let mut st = conn.prepare(
         "SELECT id, snapshot_id, browser_window_id, window_order, tab_index, url, normalized_url, title, is_active,
@@ -476,23 +468,6 @@ pub fn tabs_of(conn: &Connection, snapshot_id: i64) -> DbResult<Vec<TabRow>> {
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
-}
-
-/// The most recently seen snapshot across all browsers, with its tabs.
-pub fn latest_with_tabs(conn: &Connection) -> DbResult<Option<SnapshotWithTabs>> {
-    let Some(snapshot) = list_recent(conn, 1)?.into_iter().next() else {
-        return Ok(None);
-    };
-    let tabs = tabs_of(conn, snapshot.id)?;
-    Ok(Some(SnapshotWithTabs { snapshot, tabs }))
-}
-
-pub fn favicon_data_url(conn: &Connection, id: i64) -> DbResult<Option<String>> {
-    Ok(conn
-        .query_row("SELECT mime, bytes FROM favicon WHERE id = ?1", [id], |r| {
-            Ok(favicon::to_data_url(&r.get::<_, String>(0)?, &r.get::<_, Vec<u8>>(1)?))
-        })
-        .optional()?)
 }
 
 #[cfg(test)]
@@ -710,9 +685,7 @@ pub mod tests {
             .unwrap();
         assert_eq!(n, 1);
         assert_eq!(
-            favicon_data_url(&db.conn, tabs[0].favicon_id.unwrap())
-                .unwrap()
-                .unwrap(),
+            crate::db::history::favicons(&db.conn, &[tabs[0].favicon_id.unwrap()]).unwrap()[0].data_url,
             p.favicons[0].data_url
         );
     }

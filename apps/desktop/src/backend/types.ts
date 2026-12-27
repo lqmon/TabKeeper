@@ -49,7 +49,6 @@ export interface SnapshotRow {
 
 export const FLAG_DISCARDED = 1;
 export const FLAG_BROKEN = 2;
-export const FLAG_LOADING = 4;
 
 export interface TabRow {
   id: number;
@@ -271,10 +270,8 @@ export interface IslandPlace {
 
 export interface Backend {
   getStatus(): Promise<Status>;
-  latestSnapshot(): Promise<SnapshotWithTabs | null>;
   rotatePairingCode(): Promise<PairingCode>;
   setPaused(paused: boolean): Promise<boolean>;
-  getFavicon(id: number): Promise<string | null>;
   onServerEvent(cb: (e: ServerEvent) => void): Promise<() => void>;
   listRecoveries(): Promise<RecoveryRow[]>;
   getRecovery(id: number): Promise<RecoveryView | null>;

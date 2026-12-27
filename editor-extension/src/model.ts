@@ -174,8 +174,3 @@ export function buildSnapshot(i: SnapshotInput): SnapshotPush {
     tabs,
   };
 }
-
-/** Same content means the same snapshot; used to skip sending unchanged state between heartbeats. */
-export function contentKey(s: SnapshotPush): string {
-  return JSON.stringify(s.tabs.map((t) => [t.url, t.groupId, t.pinned, t.active]));
-}

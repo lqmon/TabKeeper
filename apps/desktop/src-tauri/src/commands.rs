@@ -44,12 +44,6 @@ pub fn get_status(state: State<'_, AppState>) -> CmdResult<Status> {
 }
 
 #[tauri::command]
-pub fn latest_snapshot(state: State<'_, AppState>) -> CmdResult<Option<snapshots::SnapshotWithTabs>> {
-    let db = state.db.lock().unwrap();
-    snapshots::latest_with_tabs(&db.conn).map_err(err)
-}
-
-#[tauri::command]
 pub fn rotate_pairing_code(state: State<'_, AppState>) -> PairingCode {
     let mut p = state.server.pairing.lock().unwrap();
     p.rotate();
@@ -122,21 +116,8 @@ pub fn prune_preview(
 }
 
 #[tauri::command]
-pub fn prune_now(state: State<'_, AppState>) -> CmdResult<prune::PruneReport> {
-    let mut db = state.db.lock().unwrap();
-    let s = settings::load(&db.conn).map_err(err)?;
-    prune::prune_with(&mut db.conn, &s.retention(), now_ms()).map_err(err)
-}
-
-#[tauri::command]
 pub fn recently_closed(state: State<'_, AppState>) -> CmdResult<Vec<recently_closed::ClosedRow>> {
     recently_closed::list(&state.db.lock().unwrap().conn, 100).map_err(err)
-}
-
-#[tauri::command]
-pub fn get_favicon(state: State<'_, AppState>, id: i64) -> CmdResult<Option<String>> {
-    let db = state.db.lock().unwrap();
-    snapshots::favicon_data_url(&db.conn, id).map_err(err)
 }
 
 // ---- Recovery (Phase 3) ----

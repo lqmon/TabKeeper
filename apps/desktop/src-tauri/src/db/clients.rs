@@ -34,10 +34,6 @@ pub fn server_key(conn: &Connection) -> DbResult<String> {
 }
 
 /// Pairing again from the same install replaces its token.
-pub fn upsert(conn: &Connection, id: &str, browser: &str, token_hash: &str, version: &str, now: i64) -> DbResult<()> {
-    upsert_with_source(conn, id, browser, token_hash, version, now, "browser", None)
-}
-
 #[allow(clippy::too_many_arguments)]
 pub fn upsert_with_source(
     conn: &Connection,
