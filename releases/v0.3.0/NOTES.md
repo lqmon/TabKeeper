@@ -2,16 +2,34 @@
 
 The first version with Windows and Linux installers. TabKeeper also has a new look, can sit in your Mac's notch, and can read most browsers without its extension.
 
-## Which file do I need?
+## Download the app
 
-| Your computer | Download |
+| System | File |
 | --- | --- |
-| Mac (Apple Silicon or Intel, macOS 11 or newer) | `TabKeeper_0.3.0_universal.dmg` |
-| Windows 10 or 11 | `TabKeeper_0.3.0_x64-setup.exe` (or the `.msi`, for managed computers) |
-| Debian, Ubuntu, Mint | `TabKeeper_0.3.0_amd64.deb` |
-| Any other Linux | `TabKeeper_0.3.0_amd64.AppImage` |
+| **macOS** 11 or newer, Apple Silicon or Intel | [TabKeeper_0.3.0_universal.dmg](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_universal.dmg) |
+| **Windows** 10 or 11 | [TabKeeper_0.3.0_x64-setup.exe](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_x64-setup.exe) |
+| **Windows**, managed computers | [TabKeeper_0.3.0_x64_en-US.msi](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_x64_en-US.msi) |
+| **Linux**: Debian, Ubuntu, Mint | [TabKeeper_0.3.0_amd64.deb](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_amd64.deb) |
+| **Linux**: any other distribution | [TabKeeper_0.3.0_amd64.AppImage](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_amd64.AppImage) |
 
-Browser extension: `tabkeeper-extension-0.3.0-chrome.zip` (Chrome, Edge, Brave, Arc, Opera) or `-firefox.zip`. Editor extension: `tabkeeper-vscode-0.3.0.vsix` (VS Code, Cursor, Windsurf, VSCodium). `-sources.zip` is only for Firefox's add-on review. `SHA256SUMS` lets you check a download.
+## Connect your browsers and editor
+
+These send your open tabs to the app. You need the app too.
+
+| For | File |
+| --- | --- |
+| **Chrome, Edge, Brave, Arc, Opera** | [tabkeeper-extension-0.3.0-chrome.zip](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/tabkeeper-extension-0.3.0-chrome.zip) |
+| **Firefox** | [tabkeeper-extension-0.3.0-firefox.zip](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/tabkeeper-extension-0.3.0-firefox.zip) |
+| **VS Code, Cursor, Windsurf, VSCodium** | [tabkeeper-vscode-0.3.0.vsix](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/tabkeeper-vscode-0.3.0.vsix) |
+
+On macOS and Windows most browsers also work without an extension: turn them on in Settings. [How to connect](https://lqmon.github.io/TabKeeper/#browsers).
+
+## Other files
+
+| For | File |
+| --- | --- |
+| Checking that a download is intact | [SHA256SUMS](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/SHA256SUMS) |
+| Firefox's add-on review (not needed to install) | [tabkeeper-extension-0.3.0-sources.zip](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/tabkeeper-extension-0.3.0-sources.zip) |
 
 ## Installing
 

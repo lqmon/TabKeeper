@@ -116,3 +116,4 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag \
             --title "TabKeeper ${GITHUB_REF_NAME#v}" --notes-file "releases/$GITHUB_REF_NAME/NOTES.md"
+          scripts/release-page.sh "$GITHUB_REF_NAME"

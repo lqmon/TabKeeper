@@ -1,0 +1,33 @@
+# Keeps the text of published releases in step with releases/<version>/NOTES.md, and labels the files.
+# Runs when notes change on main. Never creates, publishes or deletes a release.
+name: Release page
+
+on:
+  push:
+    branches: [main]
+    paths: ["releases/v*/NOTES.md", scripts/release-page.sh]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-page
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update each release that exists on GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for notes in releases/v*/NOTES.md; do
+            tag="$(basename "$(dirname "$notes")")"
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              scripts/release-page.sh "$tag"
+            else
+              echo "$tag has no GitHub release, skipped"
+            fi
+          done
