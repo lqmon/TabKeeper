@@ -171,6 +171,11 @@ test("buffers while the app is down and delivers when it is back", async () => {
     await expect(popup.locator("#detail")).toContainText("saved here", { timeout: 1000 });
   }).toPass({ timeout: 15_000 });
 
+  // "Saved here" may be about an earlier snapshot; wait until this page's own is in the buffer.
+  await expect
+    .poll(() => popup.evaluate(async () => JSON.stringify(await (globalThis as unknown as { chrome: { storage: { local: { get(k: string): Promise<unknown> } } } }).chrome.storage.local.get("buffer"))), { timeout: 15_000 })
+    .toContain("https://delta.test/while-offline");
+
   await startServer(); // same data dir, so the token is still valid
   const before = events.length;
   await popup.click("#snapshot");
