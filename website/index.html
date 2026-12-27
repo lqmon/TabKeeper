@@ -156,14 +156,17 @@
           <h3>Download the macOS app</h3>
           <p>One file for Apple Silicon and Intel, macOS 11 or newer.</p>
           <ol class="steps">
-            <li>Download <a href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_universal.dmg"><code>TabKeeper_0.3.0_universal.dmg</code></a> and, if you want to check it, <a href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/SHA256SUMS"><code>SHA256SUMS</code></a>.</li>
-            <li>Optional: check the download. In Terminal, in the folder with both files:
-              <pre><code>shasum -a 256 -c SHA256SUMS --ignore-missing</code></pre>
-              It should print <code>TabKeeper_0.3.0_universal.dmg: OK</code>.</li>
+            <li>Download <a href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_universal.dmg"><code>TabKeeper_0.3.0_universal.dmg</code></a>.</li>
             <li>Open the <code>.dmg</code> and drag TabKeeper into Applications.</li>
             <li>The first time only: right-click TabKeeper in Applications, choose <strong>Open</strong>, then <strong>Open</strong> again. The build isn't signed with an Apple Developer ID yet, so macOS asks once.</li>
             <li>TabKeeper opens with a first-run screen and a pairing code, and puts an icon in the menu bar. Now <a href="#browsers">connect your browsers</a> and <a href="#editor">your editor</a>. Documents and apps need no extension.</li>
           </ol>
+          <details>
+            <summary>Check that the download is intact (optional)</summary>
+            <p>Download <a href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/SHA256SUMS"><code>SHA256SUMS</code></a> too. In Terminal, in the folder with both files:</p>
+            <pre><code>shasum -a 256 -c SHA256SUMS --ignore-missing</code></pre>
+            <p>It should print <code>TabKeeper_0.3.0_universal.dmg: OK</code>.</p>
+          </details>
           <p class="note">Upgrading: quit TabKeeper from its menu bar icon, then replace the app in Applications. Your history is kept.</p>
         </div>
 

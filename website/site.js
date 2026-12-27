@@ -1,6 +1,7 @@
 // Small enhancements; the page works without them (every setup panel shows, commands can be selected).
 (function () {
   document.documentElement.classList.remove("no-js");
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
 
   // The hero demo: one window across a working day. Which of the seven tabs were open at each
   // snapshot; the last one is after a restart that brought back three.
@@ -18,7 +19,10 @@
     const status = demo.querySelector("[data-status]");
     const count = demo.querySelector("[data-count]");
     const button = demo.querySelector("[data-restore]");
+    const LOST = [2, 4, 5, 6];
     let restored = false;
+    let landed = 0; // how many of the lost tabs are back so far
+    let timer;
 
     const left = (i) => `calc(40px + (100% - 80px) * ${i / LAST})`;
     SNAPSHOTS.forEach(([, open], i) => {
@@ -33,30 +37,45 @@
       const i = Number(range.value);
       const [time, saved] = SNAPSHOTS[i];
       const after = i === LAST;
-      const open = after && restored ? [0, 1, 2, 3, 4, 5, 6] : saved;
+      const open = after ? [...saved, ...LOST.slice(0, landed)] : saved;
+      const all = landed === LOST.length;
       slots.forEach((s, n) => {
         const here = open.includes(n);
         s.classList.toggle("empty", after && !here);
         s.classList.toggle("unopened", !after && !here);
-        if (!after) s.classList.remove("back");
+        s.classList.toggle("back", after && LOST.slice(0, landed).includes(n));
       });
       mark.textContent = time;
       mark.style.left = left(i);
       range.setAttribute("aria-valuetext", `${time}, ${open.length} tabs`);
-      count.textContent = after && !restored ? "3 of 7 tabs" : `${open.length} ${open.length === 1 ? "tab" : "tabs"}`;
-      status.textContent = !after ? (i === LAST - 1 ? "The last snapshot before the restart." : `What was open at ${time}.`) : restored ? "Everything's back." : "4 tabs didn't come back.";
+      count.textContent = after && !all ? `${open.length} of 7 tabs` : `${open.length} ${open.length === 1 ? "tab" : "tabs"}`;
+      status.textContent = !after ? (i === LAST - 1 ? "The last snapshot before the restart." : `What was open at ${time}.`) : all ? "Everything's back." : "4 tabs didn't come back.";
       button.textContent = !after ? "Go to after the restart" : restored ? "Lose them again" : "Bring them back";
       button.classList.toggle("primary", after && !restored);
     };
-    range.addEventListener("input", show);
+    // The tabs return one after another. Pressing again, or moving to another time, stops it midway.
+    const settle = () => {
+      clearTimeout(timer);
+      landed = restored ? LOST.length : 0;
+    };
+    const next = () => {
+      landed++;
+      show();
+      if (landed < LOST.length) timer = setTimeout(next, 110);
+    };
+    range.addEventListener("input", () => {
+      settle();
+      show();
+    });
     button.addEventListener("click", () => {
       if (Number(range.value) !== LAST) range.value = String(LAST);
       else {
         restored = !restored;
-        slots.filter((s) => s.classList.contains("empty") || !restored).forEach((s, n) => {
-          s.style.setProperty("--n", n);
-          s.classList.toggle("back", restored);
-        });
+        settle();
+        if (restored && !still.matches) {
+          landed = 0;
+          next();
+        }
       }
       show();
     });
@@ -80,6 +99,22 @@
   // Setup chooser: tabs with arrow-key navigation (WAI-ARIA tabs pattern).
   for (const root of document.querySelectorAll("[data-tabs]")) {
     const tabs = [...root.querySelectorAll('[role="tab"]')];
+    // The light tab slides to the one picked, passing in front of the others.
+    const list = root.querySelector('[role="tablist"]');
+    const slide = document.createElement("span");
+    slide.className = "slide";
+    list.prepend(slide);
+    const place = (tab) => {
+      slide.style.transform = `translate(${tab.offsetLeft}px, ${tab.offsetTop}px)`;
+      slide.style.width = `${tab.offsetWidth}px`;
+      slide.style.height = `${tab.offsetHeight}px`;
+    };
+    // Resizing and the font arriving move the tabs; follow them without sliding.
+    new ResizeObserver(() => {
+      list.classList.remove("moving");
+      place(tabs.find((t) => t.getAttribute("aria-selected") === "true"));
+    }).observe(list);
+
     const select = (tab, focus) => {
       for (const t of tabs) {
         const on = t === tab;
@@ -87,6 +122,8 @@
         t.tabIndex = on ? 0 : -1;
         document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
       }
+      list.classList.add("moving");
+      place(tab);
       if (focus) tab.focus();
     };
     tabs.forEach((t, i) => {
@@ -106,7 +143,7 @@
         if (!tab || !root.contains(tab)) return;
         e.preventDefault();
         select(tab, true);
-        root.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+        root.scrollIntoView({ behavior: still.matches ? "auto" : "smooth" });
       });
     }
   }
@@ -117,12 +154,26 @@
       const b = document.createElement("button");
       b.type = "button";
       b.className = "copy";
-      b.textContent = "Copy";
+      const label = document.createElement("span");
+      label.textContent = "Copy";
+      b.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path pathLength="1" d="m4 13 5 5L20 6"/></svg>';
+      b.append(label);
       b.setAttribute("aria-label", "Copy command");
+      let back;
+      const say = (done) => {
+        b.classList.toggle("done", done);
+        label.textContent = done ? "Copied" : "Copy";
+        b.setAttribute("aria-label", done ? "Copied" : "Copy command");
+      };
       b.addEventListener("click", async () => {
-        await navigator.clipboard.writeText(pre.querySelector("code").textContent);
-        b.textContent = "Copied";
-        setTimeout(() => (b.textContent = "Copy"), 1500);
+        clearTimeout(back);
+        try {
+          await navigator.clipboard.writeText(pre.querySelector("code").textContent);
+        } catch {
+          return; // the browser said no; the command can still be selected
+        }
+        say(true);
+        back = setTimeout(() => say(false), 1600);
       });
       pre.append(b);
     }
