@@ -62,6 +62,7 @@ Everything that must survive the MV3 service worker being killed is in `storage.
 | `db/` | SQLite with versioned migrations (`sql/`), snapshot ingest with dedupe, history reads and FTS5 search, recovery records, apps, retention, export/import/wipe. |
 | `core/` | Pure logic: URL normalization, content hashing, exclusion patterns and ingest policy, retention planner (per source), recovery comparison, settle detection, running-app dedupe, `.desktop` parsing, document and editor reopen checks. |
 | `platform/` | `Platform` trait with macOS, Windows and Linux implementations: open URLs in a browser, list running apps, launch an app, list open documents, open documents in an app or files in an editor, boot id. Nothing goes through a shell. |
+| `island.rs` | The optional island window: where it goes, its size, turning it on and off (D56). |
 | `shell.rs` | Tauri-only glue: tray icon, menu and popover window, close-to-tray, global shortcuts, launch at login. |
 | `commands.rs` | Tauri commands the UI calls. Thin wrappers over the modules above. |
 
@@ -90,10 +91,10 @@ SQLite in the user's data directory (mode 0700, files 0600), WAL mode, `auto_vac
 apps/desktop/src/
   backend/      Backend interface; tauri.ts (IPC) and mock.ts + seed.ts (web harness and tests only)
   store/        one Zustand store: timeline, selection, favicons, sheets, toasts
-  styles/       tokens.css (both themes, WCAG-checked), index.css (Tailwind layers, glass, grain)
-  components/   artwork, favicon/glyph, ambient gradient, live pulse, toasts, skeletons
+  styles/       tokens.css (both themes, WCAG-checked), index.css (Tailwind layers, folder tabs)
+  components/   artwork, favicon/glyph, tab spines, live pulse, toasts, skeletons
   features/     timeline (scrubber, virtualized grid, cards), compare, recovery, palette, settings,
-                onboarding, tray popover, apps
+                onboarding, tray popover, island, apps
 ```
 
 Every data call goes through `Backend`, so the same components run in the Tauri window and in the browser harness (`pnpm dev:web`). Motion uses stiff springs and becomes plain fades under `prefers-reduced-motion`.

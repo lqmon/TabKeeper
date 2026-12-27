@@ -137,7 +137,7 @@ Available in debug builds and in web mode. It records a 7-tab session and a 3-ta
 
 ### D29. Design tokens are CSS variables holding RGB channels; Tailwind reads them
 
-`src/styles/tokens.css` defines every color for both themes; Tailwind maps names to `rgb(var(--x) / <alpha-value>)` so opacity modifiers work. Dark is the default and designed first; light is designed separately (warm paper background, a deeper accent, darker status colors), not inverted. One accent (violet). Status colors carry meaning: red missing, amber not loading, green restored. `src/styles/contrast.test.ts` checks WCAG AA (4.5:1) for every text/background pair in both themes. The ambient gradient sits under opaque-ish glass panels at low opacity, so it cannot pull text below those ratios.
+`src/styles/tokens.css` defines every color for both themes; Tailwind maps names to `rgb(var(--x) / <alpha-value>)` so opacity modifiers work. The two themes are drawn separately, not inverted. `src/styles/contrast.test.ts` checks WCAG AA (4.5:1) for every text/background pair in both. What the colors and shapes mean is in D55.
 
 ### D30. Dominant favicon colors are measured in the UI and stored once
 
@@ -169,7 +169,7 @@ The Windows and Linux adapters cannot be built from macOS as part of the full cr
 
 ### D35. The tray popover is an opaque, borderless window
 
-Window transparency on macOS needs Tauri's `macos-private-api`, which uses private Apple APIs. The popover is therefore a borderless, always-on-top window whose content fills it edge to edge (`TrayPopover fill`). It is placed centered on the tray icon, below it when the tray is at the top of the screen and above it otherwise, clamped to the monitor, and hides on blur. Linux has no popover (D16).
+Window transparency on macOS needs Tauri's `macos-private-api`, which uses private Apple APIs. (Since D56 the island uses it; the popover still doesn't need it.) The popover is therefore a borderless, always-on-top window whose content fills it edge to edge (`TrayPopover fill`). It is placed centered on the tray icon, below it when the tray is at the top of the screen and above it otherwise, clamped to the monitor, and hides on blur. Linux has no popover (D16).
 
 ### D36. Closing the window keeps TabKeeper running
 
@@ -278,6 +278,41 @@ Tauri and WebKit name folders after the identifier (`~/Library/Application Suppo
 - On macOS, `core::paths::move_old_identifier_dirs` runs first at launch and moves those folders to the new name, keeping window position and theme; if a new folder already exists the old one is removed. The database is unaffected (D18 keeps it in `TabKeeper`).
 - macOS keys permissions to the identifier, so after updating, the Automation prompt for each browser and the notifications prompt appear once more. The Preferences plist under the old name is left alone; it isn't a folder.
 
+### D55. One look for the app and the popup: a filing drawer
+
+The design starts from the word "tab": an index tab in a drawer of folders. Each browser window is a folder with a real index tab, the timeline is the drawer seen from above, and the selected snapshot is a divider that sticks up.
+
+Rules that carry meaning:
+
+- **A dashed outline is an empty slot.** A tab that is open is a plain line in its folder. Only a tab that is missing gets an outline.
+- **Violet is for dates and actions.** Red only means missing, green only means back, amber means not loading. Text or an icon always says the same thing.
+- **Shadow only on things lifted off the drawer**: dialogs, menus, previews. Folders lie flat.
+- **One typeface, Archivo**, using its width axis: wide for dates and titles, normal for text, narrow for labels. The system's monospace font is only for codes, commands and paths.
+
+The thin bars in a folder's tab are its browser tabs seen edge-on, in their sites' colors (D30). The glass panels, the ambient gradient and the tilting cards from v0.1 are gone.
+
+The site has its own look (D57). The extension popup uses the system font, so it opens at once and the extension stays small. Their colors are copied from `tokens.css` by hand; change them together.
+
+### D56. The island: an optional control at the top of the screen
+
+Off by default (Settings › Appearance). `src-tauri/src/island.rs` opens a borderless, transparent, always-on-top window labeled `island` that loads `index.html#island`.
+
+- **Place.** On a Mac with a notch it is centered on the notch, from the screen's top edge, black, with an "ear" on each side for the status dot and the count. On other Macs it is a pill in the menu bar's row. On Windows and Linux it is a pill 6 px below the top of the work area, so it can cover part of a maximized window's title bar. Wayland does not let apps place windows or keep them on top, so the island is off there: `island_fit` checks how our windows are opened (`GDK_BACKEND`, then `WAYLAND_DISPLAY`), the setting is greyed out with the reason, and the window is never created. The saved setting is left alone, because the next login may be X11. The same check words the setting for a notch, a menu bar or a plain top edge.
+- **Size.** The window is exactly as large as the shape in it, so the area around it stays clickable. The UI asks for a size with `island_resize`; the window grows before the shape does and shrinks after it. Rust clamps the size and sets size and position in one step.
+- **Attention.** It grows by itself only when tabs didn't come back, and it doesn't take the keyboard focus. "Not now" makes it small again, with a red dot and the number missing. Everything else needs a click, because hover is unreliable in a webview that doesn't have focus.
+- **macOS.** Transparency needs `macOSPrivateApi` (private Apple APIs), which D35 avoided. The rounded corners can't be done without it. The cost: this build could not go in the Mac App Store. The window sits at the status window level, above the menu bar, and does not appear over full-screen apps.
+- **Main window.** Each window has its own UI state, so "Open this snapshot", "Review" and "Search" send an `open-target` event to the main window. The tray popover now uses it too; before, clicking a snapshot there opened the app without selecting it.
+
+### D57. The website opens with a film
+
+The front page (`website/`) starts with a 27-second film: seven tabs open, a restart, three come back, TabKeeper returns the rest. It is drawn by `film.js`, not a video file: `draw(t)` paints any moment, so pausing and skipping need nothing extra, and text stays sharp on every screen. It looks like old film until the tabs come back, and clean after that. The page below matches the clean part, which is why it doesn't share the app's colors.
+
+- **Visitors stay in control.** Pause, skip and replay are always there, and so is the download button. Sound is off until someone turns it on, because browsers require a click. The film waits while it is scrolled out of view. At the end the page scrolls down once, unless the visitor scrolled or did anything in the last second. With reduced motion it starts on the last picture and never scrolls by itself.
+- **No outside requests**, as before: fonts, music and pictures are in `website/assets`. The content security policy allows only the site itself, so there are no inline styles or `data:` images.
+- **Music.** Rendered by `scripts/website/score.py` from recordings of the Salamander Grand Piano (Alexander Holm) and the cello and violin of tonejs-instruments, all CC BY 3.0. The footer has to keep the credit. The recordings are not in this repository.
+- **Landscape.** Generated by `scripts/website/landscape.py`; it is not a photograph.
+- **Hosting.** Skipping with sound on works best on a server that supports range requests, as nearly every static host does.
+
 ## Platform
 
 ### D16. Linux tray is a menu, not a popover
@@ -307,10 +342,11 @@ Tauri's `app_data_dir` is based on the bundle identifier (`dev.tabkeeper.desktop
 | `ajv`, `ajv-formats` | TS dev | Schema validation of fixtures (D11). |
 | `tokio-tungstenite`, `futures-util` | Rust dev | WebSocket client for the recovery integration test (the spec lists tokio-tungstenite; axum's `ws` feature uses it on the server side). |
 | `tauri-plugin-notification` | Rust | Native recovery notification (in the spec's plugin list). |
-| `@fontsource-variable/inter`, `@fontsource/jetbrains-mono` | UI | Fonts bundled from npm into the app (the spec forbids a CDN). |
+| `@fontsource-variable/archivo` | UI | The app's typeface, bundled from npm (the spec forbids a CDN). One variable file replaces Inter and JetBrains Mono (D55). |
 | `tailwindcss`, `postcss`, `autoprefixer` | UI dev | Tailwind 3 build (in the spec). |
 | `framer-motion`, `zustand`, `cmdk`, `@tanstack/react-virtual`, `@radix-ui/react-{dialog,context-menu,tooltip,switch}`, `lucide-react` | UI | All in the spec's UI stack. |
-| `objc2`, `objc2-foundation`, `objc2-app-kit` (macOS only) | Rust | Running apps via NSWorkspace (D34). |
+| `objc2`, `objc2-foundation`, `objc2-app-kit` (macOS only) | Rust | Running apps via NSWorkspace (D34); the notch and the island window (D56). |
+| `macos-private-api` (feature of `tauri`) | Rust | Transparent window for the island (D56). |
 | `windows-sys` (Windows only), `sysinfo` (Windows and Linux) | Rust | Visible-window enumeration and process details (D34). In the spec's list (`sysinfo`). |
 | `tauri-plugin-{single-instance,window-state,autostart,global-shortcut,dialog}` | Rust | In the spec's plugin list. |
 | `@playwright/test` | extension dev | End-to-end test: built extension in Chromium against the headless server. Also needed for the Phase 4 screenshot pass. |

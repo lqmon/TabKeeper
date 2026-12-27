@@ -8,10 +8,10 @@ The same works for an editor that reopens with fewer files, and for documents th
 
 Runs on Windows, macOS and Linux. Everything stays on your machine.
 
-![Timeline: tabs grouped by window over the scrubber](docs/screenshots/timeline.jpg)
+![Timeline: each window is a folder of tabs, over a drawer of snapshots](docs/screenshots/timeline.jpg)
 ![Recovery: four tabs didn't come back](docs/screenshots/recovery.jpg)
 
-More: [light theme](docs/screenshots/timeline-light.jpg), [after "Bring them back"](docs/screenshots/recovery-done-light.jpg), [compare](docs/screenshots/compare-light.jpg), [search](docs/screenshots/palette.jpg), [settings](docs/screenshots/settings-light.jpg), [onboarding](docs/screenshots/onboarding.jpg), [tray popover](docs/screenshots/tray-light.jpg). Screenshots are from the web harness with seeded data.
+More: [light theme](docs/screenshots/timeline-light.jpg), [after "Bring them back"](docs/screenshots/recovery-done-light.jpg), [compare](docs/screenshots/compare-light.jpg), [search](docs/screenshots/palette.jpg), [settings](docs/screenshots/settings-light.jpg), [onboarding](docs/screenshots/onboarding.jpg), [tray popover](docs/screenshots/tray-light.jpg), [the island](docs/screenshots/island-open.jpg) and [its alert](docs/screenshots/island-alert.jpg). Screenshots are from the web harness with seeded data.
 
 ## Status
 
@@ -282,7 +282,7 @@ pnpm --filter @tabkeeper/extension exec playwright install chromium
 pnpm dev:web
 ```
 
-This runs the interface in your browser (http://localhost:5173) against a mock backend with 60 days of fake history (a Chrome profile with 7-tab and 40-tab weeks and a few restarts, a Firefox profile, a VS Code window and This Mac's documents), so you can work on the UI without the desktop shell. Use the "Simulate bad restore" button (flask icon) to see the recovery sheet. Add `?onboarding` to the URL to start in first-run setup, or `?view=tray` to see the tray popover.
+This runs the interface in your browser (http://localhost:5173) against a mock backend with 60 days of fake history (a Chrome profile with 7-tab and 40-tab weeks and a few restarts, a Firefox profile, a VS Code window and This Mac's documents), so you can work on the UI without the desktop shell. Use the "Simulate bad restore" button (flask icon) to see the recovery sheet. Add `?onboarding` to the URL to start in first-run setup, `?view=tray` to see the tray popover, or `?view=island` for the island (`?view=island&notch` with a camera notch).
 
 The same "Simulate bad restore" button appears in debug builds of the desktop app (`pnpm dev`). It records a fake Chrome restart under a client called "simulated"; reopening those tabs never opens a real browser.
 
@@ -301,7 +301,7 @@ The same "Simulate bad restore" button appears in debug builds of the desktop ap
 | `pnpm test` | Run all tests (TypeScript with Vitest, then Rust with `cargo test`) |
 | `pnpm lint` | ESLint, `tsc`, `cargo fmt --check`, `cargo clippy -D warnings` and the privacy check |
 | `pnpm check:privacy` | Fails if any network client, non-loopback address, network API in the UI, or URL/title in logs appears (see `scripts/check-privacy.mjs`) |
-| `pnpm --filter @tabkeeper/desktop screenshots` | Playwright pass over every screen in both themes, a 720x520 window, 150% scale and reduced motion, on the web harness; fails on any console error. PNGs go to `apps/desktop/test-results/screens/` |
+| `pnpm --filter @tabkeeper/desktop screenshots` | Playwright pass over every screen in both themes, a 720x520 window, 150% scale and reduced motion, and the island with and without a notch, on the web harness; fails on any console error. PNGs go to `apps/desktop/test-results/screens/` |
 | `pnpm --filter @tabkeeper/extension test:e2e` | Build the Chrome extension and the headless server, load the extension into Playwright's Chromium, pair it, check snapshots land in SQLite, and run the browser-restart recovery scenario |
 
 Installers are written to `apps/desktop/src-tauri/target/release/bundle/` (`dmg/` and `macos/` on macOS, `msi/` and `nsis/` on Windows, `deb/` and `appimage/` on Linux). The universal Mac build goes to `apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle/`.
@@ -326,6 +326,7 @@ Development helpers:
 - **Pin and note.** Pin a snapshot to keep it forever (pinned snapshots are never pruned) and add a note such as "before the trip". Deleting a snapshot can be undone for a few seconds.
 - **Pause.** Pause tracking from the app header, the tray or the extension popup. Every paired browser follows.
 - **Tray.** TabKeeper keeps running in the tray when you close its window, so it can notice a browser restart. On macOS and Windows, click the tray icon for a small panel (status, recent snapshots, pause, snapshot now); right-click for the menu. On Linux the tray icon has a menu only. The icon gets a dot when tabs are waiting to be brought back. Quit from the tray menu.
+- **Island.** Turn on "Show the island" in Settings › Appearance for a small control at the top of the screen: around the camera notch on a Mac that has one, a small pill elsewhere. It shows that recording works and how many tabs your browser has. When tabs don't come back it grows and offers "Bring them back". Click it for recent snapshots, Snapshot now, Pause and Search; Escape or a click elsewhere closes it. "Hide the island" turns it off again. TabKeeper checks the computer it runs on: under Wayland on Linux the island can't work, so the option is greyed out and says why.
 - **Sources.** The sidebar lists every source: each browser, each editor window ("Visual Studio Code · api") and "This Mac" / "This PC". Click one to see only its history. Editor files and documents show as file cards with their folder; right-click to open one again or copy its path.
 - **Editors.** When an editor comes back with fewer files than it had, you get the same recovery sheet ("Visual Studio Code · api reopened with 2 files. You had 5. 3 are missing.") and "Bring them back" opens them in that editor window.
 - **Documents.** "This computer" treats a reboot like a browser restart: documents that were open before and aren't after show up in a recovery sheet, and "Bring them back" opens each in the app that had it. Only existing, non-program files are reopened, and never in a terminal or script runner.
@@ -432,14 +433,16 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 - [ ] Set "This Mac" to 1 day under "Remember per source": the preview shows only its older snapshots being deleted.
 
 **UI in the desktop app** (the screenshot pass runs in a browser, not in the Tauri window)
-- [ ] `pnpm dev` shows the timeline with real snapshots; fonts render as Inter/JetBrains Mono (no network needed).
-- [ ] Glass panels blur the gradient behind them in the system webview (WebKit on macOS/Linux, WebView2 on Windows).
+- [ ] `pnpm dev` shows the timeline with real snapshots; text renders in Archivo, wide in the date and narrow in labels (no network needed).
 - [ ] Right-click menu, drag a card into a text editor (drops the URL), Cmd/Ctrl+K search over your own history.
 - [ ] macOS: Display settings at a scaled resolution; Windows: 125% and 150% scaling; resize to the 720x520 minimum.
 
 **Tray, apps and system (each OS)**
 - [ ] Close the window: TabKeeper keeps running in the tray; on macOS a Dock click brings it back. Quit from the tray menu exits.
 - [ ] macOS/Windows: left-click the tray icon. The panel opens next to the icon (below it on macOS, above it on Windows), and closes when you click elsewhere. Right-click shows the menu. Linux: the icon shows the menu.
+- [ ] Click a snapshot in the tray panel: the app opens on that snapshot.
+- [ ] Island: turn it on in Settings › Appearance. It sits around the notch (or as a pill at the top center) and the area around it stays clickable. Click it, drag along the snapshots, "Open this snapshot". "Simulate bad restore" makes it grow without taking the focus; "Bring them back" fills the gaps. Plug in or unplug a second screen: within 10 seconds it is back in place.
+- [ ] Linux: under Wayland "Show the island" is greyed out with the reason; in an X11 session (or with `GDK_BACKEND=x11`) it can be turned on.
 - [ ] Use "Simulate bad restore" (debug build): the tray icon gets a dot; "Bring them back" clears it.
 - [ ] Press ⌘⌥K / Ctrl+Alt+K with another app in front: TabKeeper comes forward with search open. ⌘⌥S / Ctrl+Alt+S: the browser sends a snapshot (pulse in the header).
 - [ ] Start TabKeeper a second time: the running one comes forward and no second copy stays open.
@@ -469,6 +472,7 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 - Favicons in Firefox come from `tab.favIconUrl`; when that is a web address Firefox may fetch it (usually from its cache). Chromium browsers read their own favicon cache and fetch nothing.
 - Changing an app setting such as the snapshot interval reaches the extension on its next heartbeat, so it can take up to a minute.
 - Firefox may suspend the extension's background page, which closes its live connection to the app; reopening then falls back to the OS until the extension wakes up again (next tab change or heartbeat).
+- The island: on Windows and Linux it can cover part of a maximized window's title bar, and it isn't available under Wayland. It has been run on a Mac with a notch only.
 - Clicking the recovery notification does not open the app on every OS; open TabKeeper and the sheet is waiting.
 
 ## Project layout
@@ -479,9 +483,9 @@ editor-extension/     VS Code extension (also Cursor, Windsurf, VSCodium), with 
 apps/desktop/         Tauri app: React UI in src/, Rust core in src-tauri/, screenshot pass in e2e/
 packages/shared/      Protocol JSON schema (source of truth), TS types, test fixtures
 packages/client/      Loopback transport and live channel shared by both extensions
-scripts/              check-privacy.mjs
+scripts/              check-privacy.mjs; website/ holds the sources of the site's music and landscape
 releases/             Built installers and extension zips per version, with checksums
-website/              Setup website (static HTML, no external requests)
+website/              Setup website: opens with a short film (static files, no external requests)
 docs/                 Architecture, protocol, decisions, release checklist, research notes, screenshots
 SECURITY.md           Threat model, security review, how to report a vulnerability
 .github/workflows/    CI: lint, test and build on Linux, Windows and macOS
