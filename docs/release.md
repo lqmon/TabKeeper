@@ -5,10 +5,11 @@ Releases are manual and unsigned for v1. The app never checks for updates; peopl
 ## 1. Prepare
 
 - [ ] `main` is green in CI on all three OSes.
-- [ ] Bump the version in all four places (they must match):
+- [ ] Bump the version in all these places (they must match; the release workflow checks):
   - `apps/desktop/src-tauri/Cargo.toml` (`version`)
   - `apps/desktop/src-tauri/tauri.conf.json` (`version`)
-  - `apps/desktop/package.json` and `extension/package.json` (`version`; the extension manifest takes it from here)
+  - `apps/desktop/package.json`, `extension/package.json` and `editor-extension/package.json` (`version`; the extension manifest takes it from here)
+- [ ] Write `releases/v<version>/NOTES.md`. It becomes the text of the GitHub release.
 - [ ] If the protocol changed: `protocol` bumped where needed, fixtures regenerated (`pnpm --filter @tabkeeper/shared fixtures:write`), `docs/protocol.md` updated.
 - [ ] If the database changed: a new `db/sql/00N_*.sql` migration (never edit a shipped one), and `migrations::tests` still pass from every prior version.
 - [ ] `docs/decisions.md` has an entry for each new decision; README status, usage and limitations are true.
@@ -27,7 +28,9 @@ Look at the screenshots in `apps/desktop/test-results/screens/`. If the UI chang
 
 ## 3. Build
 
-CI builds everything on every push to `main`. For a release, run the workflow on the release commit (Actions → CI → Run workflow) and download its artifacts:
+Push the tag `v<version>`. `.github/workflows/release.yml` builds everything on all three systems and puts it in a **draft** GitHub release with `SHA256SUMS`. Nobody else sees a draft.
+
+CI also builds everything on every push to `main`, for testing (Actions → CI → Artifacts; downloading needs a GitHub account):
 
 | Artifact | Contents |
 | --- | --- |
@@ -45,10 +48,8 @@ Run the README's [manual test checklist](../README.md#manual-test-checklist) on 
 ## 5. Publish
 
 - [ ] If you sign with a Developer ID and the hardened runtime, add the `com.apple.security.automation.apple-events` entitlement, or reading browsers without the extension stops working (decisions.md D51).
-- [ ] Add a `releases/v<version>/` folder: the installers and extension zips, `SHA256SUMS` (`shasum -a 256 *.dmg *.msi *.exe *.deb *.AppImage *.zip *.vsix > SHA256SUMS`, listing only the files present) and `NOTES.md`; add a row to `releases/README.md`.
-- [ ] Tag the release commit `v<version>` and push the tag.
-- [ ] Create a GitHub release for the tag, attach the installers and extension zips, and paste the changes since the last release.
-- [ ] In the release notes, repeat the unsigned-build instructions from the README (macOS: right-click → Open; Windows: More info → Run anyway).
+- [ ] Open the draft under Releases on GitHub, check that every file is there, and press **Publish release**.
+- [ ] Add a row to `releases/README.md`. From 0.3.0 on, the installers live only in the GitHub release: a new set of about 200 MB in the repository for every version would make each clone slower.
 - [ ] Optional: submit `tabkeeper-extension-<version>-firefox.zip` (with the sources zip) to addons.mozilla.org for signing, and the Chrome zip to the Chrome Web Store. Store review is outside this checklist.
 
 ## The website

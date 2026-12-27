@@ -1,0 +1,118 @@
+# Builds the installers for a version and puts them in a draft GitHub release.
+# Runs when a tag like v0.3.0 is pushed. The draft is only visible to maintainers until someone
+# presses Publish. Needs no secrets: builds are unsigned (see docs/release.md).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    strategy:
+      matrix:
+        # 22.04 rather than latest so the .deb and AppImage run on older glibc too.
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag must match the version in the code
+        shell: bash
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          for f in apps/desktop/src-tauri/tauri.conf.json apps/desktop/package.json extension/package.json editor-extension/package.json; do
+            have=$(node -p "require('./$f').version")
+            [ "$have" = "$want" ] || { echo "::error::$f says $have, the tag says $want"; exit 1; }
+          done
+          test -f "releases/$GITHUB_REF_NAME/NOTES.md" || { echo "::error::releases/$GITHUB_REF_NAME/NOTES.md is missing"; exit 1; }
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Linux system libraries for Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl wget file patchelf libwebkit2gtk-4.1-dev \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build installers
+        if: runner.os != 'macOS'
+        run: pnpm build
+
+      - name: Build installer (macOS, universal)
+        if: runner.os == 'macOS'
+        run: pnpm build:mac
+
+      - name: Package the browser and editor extensions
+        if: runner.os == 'Linux'
+        run: |
+          pnpm package:ext
+          pnpm package:editor
+
+      - name: Collect the files
+        shell: bash
+        run: |
+          mkdir out
+          shopt -s nullglob
+          bundle=apps/desktop/src-tauri/target
+          cp "$bundle"/universal-apple-darwin/release/bundle/dmg/*.dmg "$bundle"/release/bundle/{msi/*.msi,nsis/*.exe,deb/*.deb,appimage/*.AppImage} out/ 2>/dev/null || true
+          if [ "$RUNNER_OS" = Linux ]; then
+            cp extension/.output/*.zip out/
+            cp editor-extension/dist/tabkeeper-vscode.vsix "out/tabkeeper-vscode-${GITHUB_REF_NAME#v}.vsix"
+          fi
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ runner.os }}
+          path: out/
+          if-no-files-found: error
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Check that nothing is missing, and add checksums
+        working-directory: files
+        run: |
+          for kind in dmg msi exe deb AppImage vsix; do
+            ls ./*."$kind" > /dev/null || { echo "::error::no .$kind file was built"; exit 1; }
+          done
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag \
+            --title "TabKeeper ${GITHUB_REF_NAME#v}" --notes-file "releases/$GITHUB_REF_NAME/NOTES.md"
