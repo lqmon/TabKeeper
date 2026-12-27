@@ -1,11 +1,11 @@
 /* The front-page film: old stock until TabKeeper brings the tabs back, then clean. The script sets
    --k (0 old, 1 clean) for the page around it and --perf for the width of the film's edges. */
-body { --on: color-mix(in srgb, #1d1c24 calc(var(--k, 0) * 100%), #f1ebdd); --off: color-mix(in srgb, #fff calc(var(--k, 0) * 100%), #14110f); }
+body { --on: color-mix(in srgb, var(--fg) calc(var(--k, 0) * 100%), #f1ebdd); --off: color-mix(in srgb, var(--bg) calc(var(--k, 0) * 100%), #14110f); }
 .no-js body { --k: 1; --perf: 0px; }
-.movie { --edge: max(24px, calc((100vw - 1080px) / 2)); height: calc(100dvh - 76px); min-height: 560px; max-height: 1100px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; font-size: 16px; line-height: 1.45; color: var(--on); background: color-mix(in srgb, #fff calc(var(--k, 0) * 100%), #0a0908); }
+.movie { --edge: max(24px, calc((100vw - 1080px) / 2)); height: calc(100dvh - 76px); min-height: 560px; max-height: 1100px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; font-size: 16px; line-height: 1.45; color: var(--on); background: color-mix(in srgb, var(--bg) calc(var(--k, 0) * 100%), #0a0908); }
 .movie button { font: inherit; cursor: pointer; }
 .movie :focus-visible { outline: 3px solid #ffc96b; outline-offset: 3px; }
-.now .movie :focus-visible { outline-color: #5c46d6; }
+.now .movie :focus-visible { outline-color: var(--accent); }
 .movie [hidden] { display: none !important; }
 .movie .top { max-width: none; width: 100%; margin: 0; padding: 12px var(--edge); }
 .movie .top a { color: inherit; }
@@ -74,7 +74,7 @@ body { --on: color-mix(in srgb, #1d1c24 calc(var(--k, 0) * 100%), #f1ebdd); --of
 .movie h1 { font: 650 clamp(16px, 1.6vw, 21px)/1.25 F, sans-serif; letter-spacing: -.015em; margin: 0; max-width: 24ch; }
 .ctl { display: flex; align-items: center; gap: 12px; } .ctl button { width: 42px; height: 42px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--on); color: var(--off); } .ctl input { flex: 1; min-width: 0; height: 24px; accent-color: var(--on); }
 .ctl #snd { width: auto; display: flex; align-items: center; gap: 8px; border-radius: 99px; padding: 0 16px 0 13px; font-weight: 600; white-space: nowrap; }
-.dl { background: #5c46d6; color: #fff; text-decoration: none; font-weight: 650; border-radius: 7px; padding: 12px 20px; white-space: nowrap; } .dl:hover { filter: brightness(1.12); }
+.dl { background: var(--button); color: #fff; text-decoration: none; font-weight: 650; border-radius: 7px; padding: 12px 20px; white-space: nowrap; } .dl:hover { filter: brightness(1.12); }
 .no-js .bar { grid-template-columns: 1fr auto; }
 @media (max-width: 760px) {
   .movie .bar { grid-template-columns: minmax(0, 1fr); } .movie h1 { max-width: none; } .dl { text-align: center; }
