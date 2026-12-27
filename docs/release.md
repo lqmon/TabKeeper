@@ -51,6 +51,13 @@ Run the README's [manual test checklist](../README.md#manual-test-checklist) on 
 - [ ] In the release notes, repeat the unsigned-build instructions from the README (macOS: right-click → Open; Windows: More info → Run anyway).
 - [ ] Optional: submit `tabkeeper-extension-<version>-firefox.zip` (with the sources zip) to addons.mozilla.org for signing, and the Chrome zip to the Chrome Web Store. Store review is outside this checklist.
 
+## The website
+
+`.github/workflows/pages.yml` publishes `website/` to GitHub Pages on every push to `main` that changes it. It skips itself while the repository is private, because the download links point into the repository.
+
+- [ ] Once: make the repository public, then set Settings › Pages › Source to "GitHub Actions" and run the Website workflow by hand from the Actions tab. The address is `https://lqmon.github.io/TabKeeper/`.
+- [ ] After a release, update the version and the download links in `website/index.html`.
+
 ## Signing (later)
 
 Builds are unsigned because CI must not need secrets. Signing and notarization (Apple Developer ID, a Windows code-signing certificate) can be added as a separate, secret-holding release workflow without changing the CI workflow.

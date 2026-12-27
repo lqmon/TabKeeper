@@ -145,8 +145,6 @@ pnpm build       # macOS: pnpm build:mac for one universal app
 
 The installer lands in `apps/desktop/src-tauri/target/release/bundle/` (on macOS, `pnpm build:mac` puts it in `target/universal-apple-darwin/release/bundle/dmg/`). More in [Run from source](#run-from-source).
 
-The repository is private for now; cloning it needs access until it's published.
-
 ### App stores and package managers
 
 Nothing is published to a store or package manager yet:
@@ -488,7 +486,7 @@ releases/             Built installers and extension zips per version, with chec
 website/              Setup website: opens with a short film (static files, no external requests)
 docs/                 Architecture, protocol, decisions, release checklist, research notes, screenshots
 SECURITY.md           Threat model, security review, how to report a vulnerability
-.github/workflows/    CI: lint, test and build on Linux, Windows and macOS
+.github/workflows/    CI: lint, test and build on Linux, Windows and macOS; publishing website/ to GitHub Pages
 ```
 
 Architecture details are in [`docs/architecture.md`](docs/architecture.md), the extension-to-app protocol in [`docs/protocol.md`](docs/protocol.md), the reasons behind major choices in [`docs/decisions.md`](docs/decisions.md), and how to cut a release in [`docs/release.md`](docs/release.md).
