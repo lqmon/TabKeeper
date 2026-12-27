@@ -89,8 +89,8 @@ export function Onboarding() {
             <AnimatePresence mode="wait">
               {step === 0 && (
                 <motion.div key="install" {...slide} transition={{ duration: reduce ? 0.12 : 0.22 }}>
-                  <h3 className="flex items-center gap-2 text-base font-semibold"><Puzzle className="h-5 w-5 text-accent" aria-hidden /> Install the extension</h3>
-                  <p className="mt-1 text-sm text-muted">The extension is the only part that reads your tabs. It talks to this app over 127.0.0.1 only.</p>
+                  <h3 className="flex items-center gap-2 text-base font-semibold"><Puzzle className="h-5 w-5 text-accent" aria-hidden /> Connect a browser or editor</h3>
+                  <p className="mt-1 text-sm text-muted">A small extension shares its open tabs with this app, over 127.0.0.1 only. Documents and running apps need no extension.</p>
                   <div role="tablist" aria-label="Browser" className="mt-4 inline-flex rounded-md border border-line/25 p-0.5 text-sm">
                     {([["chromium", "Chrome, Edge, Brave, Arc, Opera"], ["firefox", "Firefox"], ["editor", "VS Code, Cursor, Windsurf"]] as const).map(([k, t]) => (
                       <button key={k} role="tab" aria-selected={browser === k} onClick={() => setBrowser(k)} className={`rounded px-3 py-1.5 font-medium ${browser === k ? "bg-accent-strong text-accent-fg" : "text-muted"}`}>{t}</button>

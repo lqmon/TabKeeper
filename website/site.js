@@ -113,7 +113,7 @@
 
   // Copy buttons on commands.
   if (navigator.clipboard) {
-    for (const pre of document.querySelectorAll("pre")) {
+    for (const pre of document.querySelectorAll("main pre")) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "copy";

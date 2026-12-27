@@ -128,7 +128,7 @@ function Header() {
         </button>
       )}
       <button className="btn justify-between text-muted md:min-w-[220px]" onClick={() => setPalette(true)} aria-label="Search history and commands">
-        <span className="flex items-center gap-2"><Search className="h-4 w-4" aria-hidden /> <span className="hidden md:inline">Search all tabs…</span></span>
+        <span className="flex items-center gap-2"><Search className="h-4 w-4" aria-hidden /> <span className="hidden md:inline">Search your history…</span></span>
         <span className="kbd">{isMac ? "⌘" : "Ctrl"} K</span>
       </button>
       <button className={`btn ${status?.paused ? "border-suspect/40 text-suspect" : ""}`} onClick={() => void setPaused(!status?.paused)} aria-pressed={status?.paused ?? false}>

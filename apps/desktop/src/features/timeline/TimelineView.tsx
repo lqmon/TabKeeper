@@ -129,7 +129,7 @@ export function TimelineView() {
         <div>
           <EmptyIllustration className="mx-auto w-64" />
           <h2 className="mt-4 text-lg font-semibold">No snapshots yet</h2>
-          <p className="mt-1 max-w-sm text-sm text-muted">Connect a browser in Settings and open a few tabs. Each change shows up here within a couple of seconds.</p>
+          <p className="mt-1 max-w-sm text-sm text-muted">Connect a browser or an editor in Settings. Tabs show up here within a couple of seconds, and documents from other apps within a minute.</p>
         </div>
       </div>
     );

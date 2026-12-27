@@ -94,7 +94,7 @@ def click(b,at,g):
         n=int(.018*SR);x=rng.standard_normal(n)*np.exp(-np.arange(n)/(.0016*SR));x=sosfilt(butter(1,[fc*.5,fc*2],'band',fs=SR,output='sos'),x);x[:int(.004*SR)]+=.35*np.sin(2*np.pi*310*np.arange(int(.004*SR))/SR);add(b,at+dt,np.stack([x,x*.8],1),g*k)
 K=np.zeros((N,2))
 for i in range(1,7):click(K,4.8+i*.4,.07)
-click(K,20.38,.17);K=room(K,.35,300,5000,.25)
+click(K,20.38,.17);click(K,22.6,.15);K=room(K,.35,300,5000,.25)
 m=(old+C+K)*np.clip((27.6-T)/2.4,0,1)[:,None]**1.2
 print('peak',round(abs(m).max(),2));m=np.where(abs(m)>.7,np.sign(m)*(.7+.25*np.tanh((abs(m)-.7)/.25)),m)
 for a,b,n in[(0,2.4,'leader'),(2.4,8.9,'afternoon'),(9.05,9.6,'power off'),(9.7,15.8,'after'),(16,18,'cello'),(18.8,20.4,'gather'),(20.6,24,'return'),(24,26,'end')]:

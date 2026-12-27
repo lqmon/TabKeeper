@@ -1,7 +1,7 @@
 [package]
 name = "tabkeeper"
 version = "0.3.0"
-description = "Local history of open browser tabs and apps, with crash recovery"
+description = "Local history of open tabs, files, documents and apps, with crash recovery"
 edition = "2021"
 license = "MIT"
 rust-version = "1.80"

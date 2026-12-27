@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TabKeeper: get back the tabs a restart lost</title>
-  <meta name="description" content="TabKeeper keeps a local history of your browser tabs, editor tabs and open documents, and reopens what a crash or restart lost. Set it up on macOS, Windows or Linux.">
+  <title>TabKeeper: get back what a restart closed</title>
+  <meta name="description" content="TabKeeper remembers what you had open in your browsers, code editors and other apps, and brings it back after a crash or restart. Private and local, for macOS, Windows and Linux.">
   <!-- No external requests: the fonts and the music are in assets/, no analytics, no CDN. Same rule as the app. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="assets/icon.png">
@@ -34,9 +34,30 @@
     </nav>
   </header>
 <div class="film"><div class="perf"><i></i></div>
-<div id="stage" role="img" aria-label="A short film. Seven browser tabs are open. The computer restarts, four of them can't be opened, and only three come back. TabKeeper says four are missing, and one click brings them all back.">
+<div id="stage" role="img" aria-label="A short film. Seven browser tabs, a Word document and a code file are open. The computer restarts, and only three of the tabs come back. TabKeeper says what is missing: one click brings back the tabs, and another the documents.">
  <div id="scene" hidden>
   <div class="menu"><span><b>Browser</b><span>File</span><span>Edit</span><span>View</span><span>History</span></span><span id="clock"></span></div>
+  <div class="app ed"><div class="cap"><div class="lights"><i></i><i></i><i></i></div>drafts</div><div class="edtabs"><span class="on">save.rs</span><span>main.rs</span><span>notes.md</span></div><pre><b>use</b> std::path::Path;
+
+<s>/// Saves the draft, then tells</s>
+<s>/// everyone who is waiting for it.</s>
+<b>pub</b> <b>fn</b> save(path: &amp;Path, text: &amp;str)
+    -&gt; io::Result&lt;()&gt; {
+    <b>let</b> tmp = path.with_extension(<q>"tmp"</q>);
+    fs::write(&amp;tmp, text)?;
+    fs::rename(&amp;tmp, path)?;
+    notify(path);
+    Ok(())
+}
+
+#[cfg(test)]
+<b>mod</b> tests {
+    <b>use</b> <b>super</b>::*;
+
+    #[test]
+    <b>fn</b> keeps_the_old_file() {
+        <b>let</b> dir = tempdir();</pre></div>
+  <div class="app wd"><div class="cap"><div class="lights"><i></i><i></i><i></i></div>Report.docx</div><div class="ribbon"><span class="on">Home</span><span>Insert</span><span>Layout</span><span>Review</span></div><div class="paper"><h4>What we learned this year</h4><p>We asked forty people how they start their day. Most of them begin by finding out what they had open the evening before.</p><p>The tools have changed since our last report. The habit has not: people keep a page open because it is something they still mean to do.</p><h4>Three things to change</h4><p>First, stop treating an open window as clutter. It is a list, and somebody wrote it on purpose.</p></div></div>
   <div class="win"><div class="tabsrow"><div class="lights"><i></i><i></i><i></i></div></div>
    <div class="bar2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12H5m6-7-7 7 7 7"/></svg><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b6b9c0" stroke-width="2"><path d="M4 12h15m-6-7 7 7-7 7"/></svg><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 5v5h-5M19 10a8 8 0 1 0 1 5"/></svg><div class="url"></div></div>
    <div class="pg"></div></div>
@@ -45,17 +66,17 @@
   <div id="off"></div>
   <svg id="cur" viewBox="0 0 17 25"><path d="M1.5 1.5v18.5l4.4-4 3 7 3-1.300-3-6.800h6z" fill="#000" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>
  </div>
- <div id="card" class="clean"><p>TabKeeper brought them back.</p></div>
+ <div id="card" class="clean"><p>TabKeeper brought it all back.</p></div>
  <div id="lead" hidden><i></i><b></b></div>
  <div id="tint" hidden></div><div id="vig" hidden></div><div id="grain" hidden></div><div id="dust" hidden></div><div id="scr" hidden></div><div id="flick" hidden></div>
 </div><div class="perf"><i></i></div></div>
-<div class="bar"><h1>TabKeeper brings back the tabs a restart lost.</h1>
+<div class="bar"><h1>TabKeeper brings back what a restart closed.</h1>
 <div class="ctl js"><button id="play" type="button"></button><button id="snd" type="button" aria-pressed="false"></button><input id="seek" type="range" min="0" max="27" step="0.05" value="0" aria-label="Film position"></div>
 <a class="dl" data-download href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_universal.dmg">Download for macOS</a></div>
 </section>
   <main>
     <section class="block intro" aria-label="What TabKeeper does">
-      <p class="big">TabKeeper keeps a local history of your browser tabs, editor tabs and open documents. When a crash or a restart brings back less than you had, it shows you what's missing and reopens it.</p>
+      <p class="big">TabKeeper remembers what you had open: browser tabs, code, documents and the apps themselves. When a crash or a restart brings back less, it shows you what's missing and reopens it.</p>
       <ul class="downloads" aria-label="Downloads">
         <li><a class="button" data-os="mac" href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_universal.dmg"><b>macOS</b> <span>.dmg, macOS 11 or newer</span></a></li>
         <li><a class="button" data-os="windows" href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_x64-setup.exe"><b>Windows</b> <span>.exe, Windows 10 or 11</span></a></li>
@@ -65,10 +86,21 @@
       <p class="fine">Version 0.3.0, free and open source (MIT). The installers aren't signed yet, so your computer warns you the first time: <a href="#setup">what to do</a>. All files are on the <a href="https://github.com/lqmon/TabKeeper/releases/latest">release page</a>.</p>
     </section>
 
+    <section id="works-with" class="block" aria-labelledby="works-title">
+      <h2 id="works-title">Not just your browser</h2>
+      <dl class="works">
+        <div><dt>Browsers</dt><dd>Safari, Chrome, Edge, Brave, Arc, Vivaldi, Opera and Firefox.<span>Missing tabs reopen, and with the extension they go back to their own windows and groups.</span></dd></div>
+        <div><dt>Code editors</dt><dd>VS Code, Cursor, Windsurf and VSCodium.<span>Each project keeps its own history of open files.</span></dd></div>
+        <div><dt>Documents</dt><dd>Word, Pages, Preview, Photoshop and other apps that show a file in their window.<span>Each file reopens in the app that had it.</span></dd></div>
+        <div><dt>Everything else</dt><dd>Any app that was running, such as Slack or Spotify.<span>One click starts it again. What was open inside it is up to the app.</span></dd></div>
+      </dl>
+      <p class="note">How much TabKeeper can see depends on your system. Linux shows the least: browsers and editors through their extensions, and documents you opened by double-clicking.</p>
+    </section>
+
     <section class="block shots" aria-labelledby="shots-title">
       <div class="words">
         <h2 id="shots-title">Every window, at every hour</h2>
-        <p>TabKeeper saves a snapshot whenever your tabs change. Go back to any of them, search everything you've had open, or compare a past window with what's open now. Try it:</p>
+        <p>TabKeeper saves a snapshot whenever something you have open changes. Go back to any of them, search all of it, or compare a past moment with now. Try it with a browser window:</p>
       </div>
       <div class="demo" data-demo role="group" aria-label="Try it: a browser window before and after a restart">
         <div class="folder-tab"><strong>Window 1</strong> <span data-count>3 of 7 tabs</span></div>
@@ -100,7 +132,7 @@
     <section id="island" class="block island" aria-labelledby="island-title">
       <div class="words">
         <h2 id="island-title">Or keep it at the top of your screen</h2>
-        <p>Turn on the island in Settings and TabKeeper sits around your Mac's camera notch, or in a small pill where there isn't one. It stays out of the way until tabs go missing. Click it for a snapshot, pause, search or the last few hours of history.</p>
+        <p>Turn on the island in Settings and TabKeeper sits around your Mac's camera notch, or in a small pill where there isn't one. It stays out of the way until something goes missing. Click it for a snapshot, pause, search or the last few hours of history.</p>
         <p class="note">Not available on Linux under Wayland.</p>
       </div>
       <div class="screens">
@@ -131,7 +163,7 @@
               It should print <code>TabKeeper_0.3.0_universal.dmg: OK</code>.</li>
             <li>Open the <code>.dmg</code> and drag TabKeeper into Applications.</li>
             <li>The first time only: right-click TabKeeper in Applications, choose <strong>Open</strong>, then <strong>Open</strong> again. The build isn't signed with an Apple Developer ID yet, so macOS asks once.</li>
-            <li>TabKeeper opens with a first-run screen and a pairing code, and puts an icon in the menu bar. Now <a href="#browsers">connect your browsers</a>.</li>
+            <li>TabKeeper opens with a first-run screen and a pairing code, and puts an icon in the menu bar. Now <a href="#browsers">connect your browsers</a> and <a href="#editor">your editor</a>. Documents and apps need no extension.</li>
           </ol>
           <p class="note">Upgrading: quit TabKeeper from its menu bar icon, then replace the app in Applications. Your history is kept.</p>
         </div>

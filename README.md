@@ -1,8 +1,19 @@
 # TabKeeper
 
-A local history of what you had open. TabKeeper saves snapshots of your browser tabs, your editor tabs (VS Code, Cursor, Windsurf, VSCodium) and the documents open in your other apps, so you can get them back after a crash, an accidental quit, a reboot, or a restore that comes back half empty. You choose how long each of them is remembered.
+Get back what a restart closed: browser tabs, code, documents and the apps themselves.
 
-Say you have 7 tabs open and close the browser by mistake. You reopen it and only 3 tabs return, the rest are blank or broken. TabKeeper compares what the browser restored with the last snapshot it took before the browser closed, shows you the 4 missing tabs, and reopens them with one click.
+TabKeeper keeps a local history of what you have open, so you can get it back after a crash, an accidental quit, a reboot, or a restore that comes back half empty. You choose how long each kind is remembered.
+
+| | Works with | What comes back |
+| --- | --- | --- |
+| **Browsers** | Safari, Chrome, Edge, Brave, Arc, Vivaldi, Opera, Firefox | Tabs and windows |
+| **Code editors** | VS Code, Cursor, Windsurf, VSCodium | The open files of each project |
+| **Documents** | Word, Pages, Preview, Photoshop and other apps that show a file in their window | Each file, in the app that had it |
+| **Other apps** | Anything that was running | The app itself, not what was open inside it |
+
+How much it can see depends on your system: [browsers](#supported-browsers), [editors and apps](#supported-editors-and-apps).
+
+For example, say you have 7 tabs open and close the browser by mistake. You reopen it and only 3 tabs return, the rest are blank or broken. TabKeeper compares what the browser restored with the last snapshot it took before the browser closed, shows you the 4 missing tabs, and reopens them with one click.
 
 The same works for an editor that reopens with fewer files, and for documents that didn't come back after a reboot: they reopen in the app that had them.
 

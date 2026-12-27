@@ -45,8 +45,8 @@
     "category": "Utility",
     "publisher": "TabKeeper contributors",
     "copyright": "Copyright (c) 2026 TabKeeper contributors. MIT License.",
-    "shortDescription": "Local history of open browser tabs, with crash recovery",
-    "longDescription": "TabKeeper remembers the tabs and apps you had open and brings them back after a crash, an accidental quit or a bad session restore. Everything stays on your computer.",
+    "shortDescription": "Get back what a restart closed: tabs, code, documents and apps",
+    "longDescription": "TabKeeper remembers what you had open in your browsers, code editors and other apps, and brings it back after a crash, an accidental quit or a restart. Everything stays on your computer.",
     "macOS": {
       "minimumSystemVersion": "11.0"
     },

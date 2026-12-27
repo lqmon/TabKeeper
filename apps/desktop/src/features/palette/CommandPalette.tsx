@@ -119,14 +119,14 @@ export function CommandPalette() {
               <Command.Input
                 value={q}
                 onValueChange={setQ}
-                placeholder="Search every tab you've had open, or type a command…"
+                placeholder="Search every tab and file you've had open, or type a command…"
                 className="h-14 flex-1 bg-transparent text-[15px] text-fg placeholder:text-faint focus:outline-none"
               />
               <span className="kbd">esc</span>
             </div>
             <Command.List className="max-h-[56vh] overflow-y-auto p-2">
               <Command.Empty className="px-3 py-8 text-center text-sm text-muted">
-                {searching ? "Searching…" : q.trim() ? "No tab in your history matches that." : "Nothing here."}
+                {searching ? "Searching…" : q.trim() ? "Nothing in your history matches that." : "Nothing here."}
               </Command.Empty>
               {q.trim() ? (
                 hits.length > 0 && (

@@ -30,8 +30,10 @@
   });
   const pages = [...pg.children]; const waitPage = document.createElement("div"); pg.append(waitPage);
 
-  const CARDS = [[2.4, 4.3, "Seven tabs open."], [9.6, 11.4, "Then the computer restarted."], [16, 17.8, "Three came back."], [24, 99, "TabKeeper brought them back."]];
-  const opens = (i) => (i ? 4.8 + i * 0.4 : 0), fails = (k) => 14.1 + k * 0.35, returns = (k) => 20.9 + k * 0.42;
+  const CARDS = [[2.4, 4.3, "Seven tabs, a\u00a0report, some\u00a0code."], [9.6, 11.4, "Then the computer restarted."], [16, 17.8, "Three tabs came back."], [24.2, 99, "TabKeeper brought it all back."]];
+  const opens = (i) => (i ? 4.8 + i * 0.4 : 0), fails = (k) => 14.1 + k * 0.35, returns = (k) => 20.85 + k * 0.28;
+  // After the tabs: the documents, which the app offers separately. Second click at 22.6.
+  const DOCS = 22.05, CLICK2 = 22.6, REPORT = 22.9, CODE = 23.2;
   let button = [0, 0];
 
   function draw(t) {
@@ -39,15 +41,15 @@
     const clean = smooth(seg(t, 20.5, 21.9)), st = document.body.style;
     st.setProperty("--k", seg(t, 21.05, 21.25)); document.body.classList.toggle("now", t >= 21.1);
     st.setProperty("--perf", Math.max(18, Math.min(58, innerWidth * 0.042)) * (1 - smooth(seg(t, 20.7, 22.1))) + "px");
-    const card = CARDS.find(([a, b]) => t >= a && t < b), last = t >= 24;
-    show("#lead", t < 2.4); show("#card", !!card); show("#scene", t >= 2.4 && (!card || (last && t < 24.7))); $("#card").classList.toggle("clean", last);
+    const card = CARDS.find(([a, b]) => t >= a && t < b), last = t >= 24.2;
+    show("#lead", t < 2.4); show("#card", !!card); show("#scene", t >= 2.4 && (!card || (last && t < 24.9))); $("#card").classList.toggle("clean", last);
     if (t < 2.4) { $("#lead b").textContent = 3 - Math.floor(t / 0.8); $("#lead i").style.setProperty("--sweep", ((t / 0.8) % 1) * 360 + "deg"); }
     if (card) {
       $("#card p").textContent = card[2];
-      $("#card").style.opacity = last ? smooth(seg(t, 24, 24.7)) : 1;
-      $("#card p").style.opacity = last ? smooth(seg(t, 24.4, 25.3)) : Math.min(seg(t, card[0] + 0.05, card[0] + 0.35), 1 - seg(t, card[1] - 0.3, card[1] - 0.05));
+      $("#card").style.opacity = last ? smooth(seg(t, 24.2, 24.9)) : 1;
+      $("#card p").style.opacity = last ? smooth(seg(t, 24.6, 25.5)) : Math.min(seg(t, card[0] + 0.05, card[0] + 0.35), 1 - seg(t, card[1] - 0.3, card[1] - 0.05));
     }
-    if (t >= 2.4 && (!card || last)) scene(Math.min(t, 23.99));
+    if (t >= 2.4 && (!card || last)) scene(Math.min(t, 24.19));
     stock(t, clean);
   }
 
@@ -64,7 +66,7 @@
         const ready = 13 + i * 0.13;
         if (k < 0 ? t < ready : t < fails(k)) { cls += " load"; title = "Loading…"; icon = ""; spin = t * 420; }
         else if (k >= 0) { cls += " fail"; title = "Can’t open page"; icon = "!"; w = 1 - ease(seg(t, 15.45, 15.65)); }
-      } else if (k >= 0) { w = ease(seg(t, returns(k), returns(k) + 0.2)); if (w > 0 && t < 23.1) act = i; if (t < returns(k) + 0.32) { cls += " load"; icon = ""; spin = t * 420; } }
+      } else if (k >= 0) { w = ease(seg(t, returns(k), returns(k) + 0.2)); if (w > 0 && t < 22.5) act = i; if (t < returns(k) + 0.32) { cls += " load"; icon = ""; spin = t * 420; } }
       e.className = cls; e.children[0].textContent = icon; e.children[0].style.transform = `rotate(${spin}deg)`; e.children[1].textContent = title;
       e.style.width = w * full + "px"; e.style.display = w > 0.01 ? "" : "none";
     });
@@ -73,12 +75,21 @@
     pages.forEach((p, i) => { p.hidden = i !== act || !!blank; }); waitPage.hidden = !blank; $(".url").textContent = T[act][1];
 
     // The island, as it looks in the app
-    const g = third ? smooth(seg(t, 18.2, 18.62)) : 0, done = t >= returns(3) + 0.35, iw = Math.min(400, stage.clientWidth - 24), isl = $("#isl"), s = done ? smooth(seg(t, returns(3) + 0.35, returns(3) + 0.65)) : 0;
+    const g = third ? smooth(seg(t, 18.2, 18.62)) : 0, docs = t >= DOCS, done = t >= CODE + 0.3, iw = Math.min(400, stage.clientWidth - 24), isl = $("#isl"), s = done ? smooth(seg(t, CODE + 0.3, CODE + 0.6)) : 0;
     isl.style.setProperty("--iw", iw + "px"); isl.style.width = mix(185, iw, g) + "px"; isl.style.height = mix(30, mix(150, 96, s), g) + "px"; isl.style.borderRadius = `0 0 ${mix(13, 22, g)}px ${mix(13, 22, g)}px`;
-    $("#isl > div").style.opacity = seg(t, 18.5, 18.75); $("#isl b span").textContent = done ? "Everything’s back" : "4 tabs didn’t come back";
-    $("#isl p").textContent = done ? "4 tabs reopened" : "Your browser reopened with 3 tabs. You had 7."; $(".acts").style.opacity = 1 - s * 3;
-    [...spines.children].forEach((e, i) => e.classList.toggle("gone", LOST.includes(i) && t < returns(LOST.indexOf(i))));
-    const press = t > 20.36 && t < 20.48; $(".acts u").style.filter = press ? "brightness(.75)" : ""; if (!done) button = at($(".acts u"));
+    $("#isl > div").style.opacity = seg(t, 18.5, 18.75); $("#isl b span").textContent = done ? "Everything’s back" : docs ? "2 documents didn’t come back" : "4 tabs didn’t come back";
+    $("#isl p").textContent = done ? "4 tabs and 2 documents reopened" : docs ? "Report.docx and save.rs were open before." : "Your browser reopened with 3 tabs. You had 7."; $(".acts").style.opacity = 1 - s * 3;
+    [...spines.children].forEach((e, i) => {
+      e.hidden = docs && i > 1; e.style.setProperty("--c", docs ? ["#4a86dc", "#a582ff"][i] : T[i][2]);
+      e.classList.toggle("gone", docs ? t < [REPORT, CODE][i] : LOST.includes(i) && t < returns(LOST.indexOf(i)));
+    });
+    const press = (t > 20.36 && t < 20.48) || (t > CLICK2 - 0.04 && t < CLICK2 + 0.08); $(".acts u").style.filter = press ? "brightness(.75)" : ""; if (!done) button = at($(".acts u"));
+
+    // The other two apps: open before the restart, gone after it, and back in front at the end
+    [[".wd", REPORT], [".ed", CODE]].forEach(([q, at]) => {
+      const e = $(q), k = first ? 1 : third ? ease(seg(t, at, at + 0.2)) : 0;
+      e.hidden = first ? t >= 8.95 : k <= 0; e.classList.toggle("front", third); e.style.opacity = k; e.style.transform = `scale(${mix(0.985, 1, k)})`;
+    });
 
     // The pointer moves the way a hand does: off quickly, slowing into the target, on a slight arc.
     const W = stage.clientWidth, H = stage.clientHeight; let p = [W * 0.6, H * 0.58];
@@ -87,7 +98,7 @@
       const n = tabs.filter((e) => e.style.display !== "none").length, k1 = smooth(seg(t, 4.35, 5.1)), k2 = smooth(seg(t, 7.35, 7.95)), q = plus(Math.min(7, Math.max(1, n)));
       p = [mix(mix(p[0], q[0], k1), W * 0.55, k2), mix(mix(p[1], q[1], k1), H * 0.62, k2) + Math.sin(Math.PI * k1) * 16];
     } else if (third) {
-      const k = smooth(seg(t, 18.95, 20.2)), k2 = smooth(seg(t, 21.3, 22.6)); p = [mix(mix(W * 0.66, button[0] + 14, k), W * 0.62, k2), mix(mix(H * 0.7, button[1] + 3, k), H * 0.66, k2) - Math.sin(Math.PI * k) * 22];
+      const k = smooth(seg(t, 18.95, 20.2)), k2 = smooth(seg(t, 23.1, 24.1)); p = [mix(mix(W * 0.66, button[0] + 14, k), W * 0.62, k2), mix(mix(H * 0.7, button[1] + 3, k), H * 0.66, k2) - Math.sin(Math.PI * k) * 22];
     }
     $("#cur").style.transform = `translate(${p[0]}px,${p[1]}px)`; show("#cur", first ? t < 9.08 : t > 11.6);
   }
