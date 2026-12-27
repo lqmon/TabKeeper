@@ -327,8 +327,20 @@ pub async fn launch_app(state: State<'_, AppState>, entry_id: i64) -> CmdResult<
 // ---- Tray and window (Phase 5) ----
 
 #[tauri::command]
-pub fn show_main_window(app: tauri::AppHandle) {
-    crate::shell::show_main(&app);
+pub fn show_main_window(app: tauri::AppHandle, open: Option<crate::shell::OpenTarget>) {
+    crate::shell::show_main_at(&app, open);
+}
+
+/// What the island would be on this computer, or that it can't work here.
+#[tauri::command]
+pub async fn island_fit(app: tauri::AppHandle) -> CmdResult<crate::island::IslandFit> {
+    crate::island::fit(&app).await
+}
+
+/// Sizes the island window (logical pixels) and reports the notch, if any.
+#[tauri::command]
+pub async fn island_resize(app: tauri::AppHandle, width: f64, height: f64) -> CmdResult<crate::island::IslandPlace> {
+    crate::island::resize(&app, width, height).await
 }
 
 #[tauri::command]

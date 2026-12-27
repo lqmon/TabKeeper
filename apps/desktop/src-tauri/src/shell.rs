@@ -61,6 +61,23 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// What the main window should open on, when asked from the tray popover or the island. Each window
+/// has its own UI state, so the main one has to be told.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum OpenTarget {
+    Snapshot { id: i64 },
+    Recovery { id: i64 },
+    Search,
+}
+
+pub fn show_main_at<R: Runtime>(app: &AppHandle<R>, open: Option<OpenTarget>) {
+    show_main(app);
+    if let Some(target) = open {
+        let _ = app.emit_to(MAIN, "open-target", target);
+    }
+}
+
 /// Where the popover goes: centered on the icon, below it when the tray is at the top of the
 /// screen (macOS menu bar), above it otherwise (Windows taskbar), kept on the monitor.
 pub fn popover_position(
@@ -299,7 +316,17 @@ pub fn apply_autostart<R: Runtime>(app: &AppHandle<R>, enabled: bool) -> Result<
 
 #[cfg(test)]
 mod tests {
-    use super::popover_position;
+    use super::{popover_position, OpenTarget};
+
+    #[test]
+    fn open_target_matches_the_ui() {
+        let t: OpenTarget = serde_json::from_str(r#"{"type":"snapshot","id":7}"#).unwrap();
+        assert_eq!(t, OpenTarget::Snapshot { id: 7 });
+        assert_eq!(
+            serde_json::to_string(&OpenTarget::Search).unwrap(),
+            r#"{"type":"search"}"#
+        );
+    }
 
     #[test]
     fn popover_goes_below_a_top_tray_and_above_a_bottom_tray() {

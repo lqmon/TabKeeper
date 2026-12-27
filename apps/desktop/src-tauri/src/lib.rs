@@ -4,6 +4,7 @@
 pub mod commands;
 pub mod core;
 pub mod db;
+pub mod island;
 pub mod platform;
 pub mod protocol;
 pub mod server;
@@ -104,7 +105,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(
             tauri_plugin_window_state::Builder::default()
-                .with_denylist(&[shell::TRAY])
+                .with_denylist(&[shell::TRAY, island::ISLAND])
                 .build(),
         )
         .plugin(tauri_plugin_autostart::init(
@@ -162,6 +163,13 @@ pub fn run() {
             tauri::async_runtime::spawn(server::native::run(server.clone()));
 
             let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(e) = island::sync(&handle) {
+                    tracing::warn!(error = %e, "could not show the island");
+                }
+            });
+
+            let handle = app.handle().clone();
             let mut rx = server.events.subscribe();
             tauri::async_runtime::spawn(async move {
                 loop {
@@ -170,6 +178,11 @@ pub fn run() {
                             notify_if_needed(&handle, &event);
                             if !matches!(event, server::ServerEvent::SnapshotStored { deduped: true, .. }) {
                                 shell::refresh_tray(&handle);
+                            }
+                            if matches!(event, server::ServerEvent::SettingsChanged) {
+                                if let Err(e) = island::sync(&handle) {
+                                    tracing::warn!(error = %e, "could not change the island");
+                                }
                             }
                             let _ = handle.emit("server-event", event);
                         }
@@ -213,6 +226,8 @@ pub fn run() {
             commands::request_documents_access,
             commands::native_browsers,
             commands::show_main_window,
+            commands::island_fit,
+            commands::island_resize,
             commands::hide_tray_popover,
             commands::quit_app,
             commands::snapshot_now,

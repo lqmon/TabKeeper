@@ -12,6 +12,8 @@ mod linux;
 mod macos;
 #[cfg(target_os = "macos")]
 mod macos_ax;
+#[cfg(target_os = "macos")]
+pub mod macos_screen;
 #[cfg(windows)]
 mod windows;
 

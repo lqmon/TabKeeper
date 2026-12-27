@@ -32,6 +32,8 @@ pub struct Settings {
     pub shortcut_palette: String,
     /// Global shortcut that asks every connected browser for a snapshot. Empty = off.
     pub shortcut_snapshot: String,
+    /// Show the island: a small always-on-top control at the top of the screen.
+    pub island: bool,
 }
 
 impl Default for Settings {
@@ -53,6 +55,7 @@ impl Default for Settings {
             native_browsers: vec![],
             shortcut_palette: "CmdOrCtrl+Alt+K".into(),
             shortcut_snapshot: "CmdOrCtrl+Alt+S".into(),
+            island: false,
         }
     }
 }
