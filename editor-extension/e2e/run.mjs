@@ -167,7 +167,10 @@ try {
   failed = true;
   console.error(e);
 } finally {
+  // Windows can't delete the database while the server still has it open.
+  const gone = new Promise((r) => server.once("exit", r));
   server.kill();
-  rmSync(dataDir, { recursive: true, force: true });
+  await gone;
+  rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   process.exit(failed ? 1 : 0);
 }

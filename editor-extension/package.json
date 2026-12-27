@@ -40,7 +40,7 @@
   },
   "scripts": {
     "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=dist/extension.cjs",
-    "package": "pnpm build && cp ../LICENSE LICENSE && vsce package --no-dependencies --out dist/tabkeeper-vscode.vsix",
+    "package": "pnpm build && node -e \"fs.copyFileSync('../LICENSE','LICENSE')\" && vsce package --no-dependencies --out dist/tabkeeper-vscode.vsix",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "test:e2e": "pnpm build && node e2e/run.mjs"
