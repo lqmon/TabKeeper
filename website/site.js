@@ -63,6 +63,20 @@
     show();
   }
 
+  // Offer the visitor's own system first. Phones get the list, since none of the files run there.
+  const ua = navigator.userAgent, phone = /Android|iPhone|iPad|Mobile/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
+  const os = phone ? null : /Windows/.test(ua) ? "windows" : /Mac/.test(ua) ? "mac" : /Linux|X11/.test(ua) ? "linux" : null;
+  const mine = os && document.querySelector(`[data-os="${os}"]`), main = document.querySelector("[data-download]");
+  if (mine && main) {
+    mine.classList.add("mine");
+    main.href = mine.href;
+    main.textContent = { mac: "Download for macOS", windows: "Download for Windows", linux: "Download for Linux" }[os];
+    if (os !== "mac") for (const [t, on] of [["t-mac", false], ["t-winlin", true]]) document.getElementById(t).setAttribute("aria-selected", String(on));
+  } else if (phone && main) {
+    main.href = "#setup";
+    main.textContent = "See the downloads";
+  }
+
   // Setup chooser: tabs with arrow-key navigation (WAI-ARIA tabs pattern).
   for (const root of document.querySelectorAll("[data-tabs]")) {
     const tabs = [...root.querySelectorAll('[role="tab"]')];

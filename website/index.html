@@ -51,13 +51,18 @@
 </div><div class="perf"><i></i></div></div>
 <div class="bar"><h1>TabKeeper brings back the tabs a restart lost.</h1>
 <div class="ctl js"><button id="play" type="button"></button><button id="snd" type="button" aria-pressed="false"></button><input id="seek" type="range" min="0" max="27" step="0.05" value="0" aria-label="Film position"></div>
-<a class="dl" href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/TabKeeper_0.2.0_universal.dmg">Download for macOS</a></div>
+<a class="dl" data-download href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_universal.dmg">Download for macOS</a></div>
 </section>
   <main>
     <section class="block intro" aria-label="What TabKeeper does">
       <p class="big">TabKeeper keeps a local history of your browser tabs, editor tabs and open documents. When a crash or a restart brings back less than you had, it shows you what's missing and reopens it.</p>
-      <div class="actions"><a class="button" href="#setup">All the ways to set it up</a></div>
-      <p class="fine">Version 0.2.0 for macOS 11 or newer, Apple Silicon and Intel. Windows and Linux builds come from CI. Free and open source (MIT).</p>
+      <ul class="downloads" aria-label="Downloads">
+        <li><a class="button" data-os="mac" href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_universal.dmg"><b>macOS</b> <span>.dmg, macOS 11 or newer</span></a></li>
+        <li><a class="button" data-os="windows" href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_x64-setup.exe"><b>Windows</b> <span>.exe, Windows 10 or 11</span></a></li>
+        <li><a class="button" data-os="linux" href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_amd64.deb"><b>Debian, Ubuntu</b> <span>.deb, 64-bit</span></a></li>
+        <li><a class="button" href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_amd64.AppImage"><b>Other Linux</b> <span>.AppImage, 64-bit</span></a></li>
+      </ul>
+      <p class="fine">Version 0.3.0, free and open source (MIT). The installers aren't signed yet, so your computer warns you the first time: <a href="#setup">what to do</a>. All files are on the <a href="https://github.com/lqmon/TabKeeper/releases/latest">release page</a>.</p>
     </section>
 
     <section class="block shots" aria-labelledby="shots-title">
@@ -96,7 +101,7 @@
       <div class="words">
         <h2 id="island-title">Or keep it at the top of your screen</h2>
         <p>Turn on the island in Settings and TabKeeper sits around your Mac's camera notch, or in a small pill where there isn't one. It stays out of the way until tabs go missing. Click it for a snapshot, pause, search or the last few hours of history.</p>
-        <p class="note">The island is on the main branch and arrives in the next release.</p>
+        <p class="note">Not available on Linux under Wayland.</p>
       </div>
       <div class="screens">
         <img src="assets/island-alert.png" alt="The island, grown to say that 4 tabs didn't come back, with a button to bring them back." width="400" height="148" loading="lazy">
@@ -106,7 +111,7 @@
 
     <section id="setup" class="block" aria-labelledby="setup-title">
       <h2 id="setup-title">Set up TabKeeper</h2>
-      <p>Pick how you want to install it. All of them end with the same app; building from source also gets you features that haven't been released yet.</p>
+      <p>Pick how you want to install it. All of them end with the same app; building from source gets you changes that haven't been released yet.</p>
 
       <div class="tabs" data-tabs>
         <div class="tablist" role="tablist" aria-label="Ways to install">
@@ -120,40 +125,34 @@
           <h3>Download the macOS app</h3>
           <p>One file for Apple Silicon and Intel, macOS 11 or newer.</p>
           <ol class="steps">
-            <li>Download <a href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/TabKeeper_0.2.0_universal.dmg"><code>TabKeeper_0.2.0_universal.dmg</code></a> and, if you want to check it, <a href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/SHA256SUMS"><code>SHA256SUMS</code></a>.</li>
+            <li>Download <a href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_universal.dmg"><code>TabKeeper_0.3.0_universal.dmg</code></a> and, if you want to check it, <a href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/SHA256SUMS"><code>SHA256SUMS</code></a>.</li>
             <li>Optional: check the download. In Terminal, in the folder with both files:
               <pre><code>shasum -a 256 -c SHA256SUMS --ignore-missing</code></pre>
-              It should print <code>TabKeeper_0.2.0_universal.dmg: OK</code>.</li>
+              It should print <code>TabKeeper_0.3.0_universal.dmg: OK</code>.</li>
             <li>Open the <code>.dmg</code> and drag TabKeeper into Applications.</li>
             <li>The first time only: right-click TabKeeper in Applications, choose <strong>Open</strong>, then <strong>Open</strong> again. The build isn't signed with an Apple Developer ID yet, so macOS asks once.</li>
             <li>TabKeeper opens with a first-run screen and a pairing code, and puts an icon in the menu bar. Now <a href="#browsers">connect your browsers</a>.</li>
           </ol>
           <p class="note">Upgrading: quit TabKeeper from its menu bar icon, then replace the app in Applications. Your history is kept.</p>
-          <p class="note">Reading browsers without the extension, and the offer to reopen a browser's tabs when you launch it, are on the main branch and arrive in the next release. To use them today, <a href="#p-src" data-open-tab="t-src">build from source</a>.</p>
         </div>
 
         <div class="panel" role="tabpanel" id="p-winlin" aria-labelledby="t-winlin" hidden>
-          <h3>Windows and Linux builds</h3>
-          <p>There's no download on this page yet. GitHub's CI builds the installers on every change to the main branch.</p>
+          <h3>Windows</h3>
           <ol class="steps">
-            <li>On GitHub, open <a href="https://github.com/lqmon/TabKeeper/actions/workflows/ci.yml">Actions › CI</a> and pick the latest green run on <code>main</code>.</li>
-            <li>Under <strong>Artifacts</strong>, download the one for your system:
-              <ul>
-                <li>Windows: the <code>.msi</code>, or the <code>-setup.exe</code></li>
-                <li>Linux: the <code>.AppImage</code> (any distribution) or the <code>.deb</code> (Debian, Ubuntu)</li>
-              </ul>
-            </li>
-            <li>Install it.
-              <ul>
-                <li>Windows: run the installer. It isn't signed yet, so SmartScreen may warn: choose <strong>More info</strong>, then <strong>Run anyway</strong>. It installs the WebView2 runtime if it's missing.</li>
-                <li>Linux, AppImage:<pre><code>chmod +x TabKeeper_*.AppImage
-./TabKeeper_*.AppImage</code></pre></li>
-                <li>Linux, .deb:<pre><code>sudo apt install ./tabkeeper_*.deb</code></pre></li>
-              </ul>
-            </li>
+            <li>Download <a href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_x64-setup.exe"><code>TabKeeper_0.3.0_x64-setup.exe</code></a>. For managed computers there's also an <a href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_x64_en-US.msi"><code>.msi</code></a>.</li>
+            <li>Run it. It isn't signed yet, so SmartScreen may warn: choose <strong>More info</strong>, then <strong>Run anyway</strong>. It installs the WebView2 runtime if it's missing.</li>
+          </ol>
+          <h3>Linux</h3>
+          <ol class="steps">
+            <li>Debian, Ubuntu or Mint: download <a href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_amd64.deb"><code>TabKeeper_0.3.0_amd64.deb</code></a>, then in that folder:<pre><code>sudo apt install ./TabKeeper_0.3.0_amd64.deb</code></pre></li>
+            <li>Any other distribution: download <a href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_amd64.AppImage"><code>TabKeeper_0.3.0_amd64.AppImage</code></a>, then:<pre><code>chmod +x TabKeeper_0.3.0_amd64.AppImage
+./TabKeeper_0.3.0_amd64.AppImage</code></pre></li>
+          </ol>
+          <h3>Then</h3>
+          <ol class="steps">
             <li>Start TabKeeper and <a href="#browsers">connect your browsers</a>. On Windows, Chrome, Edge, Brave, Vivaldi, Opera and Firefox can be read without it; on Linux every browser needs the extension.</li>
           </ol>
-          <p class="note">These builds come out of CI and have been type-checked and built, but not yet run on real Windows or Linux machines. Reports are welcome.</p>
+          <p class="note">The Windows and Linux versions are new: their automated tests pass, but they haven't been used on many real computers yet. <a href="https://github.com/lqmon/TabKeeper/issues">Tell us what you find.</a></p>
         </div>
 
         <div class="panel" role="tabpanel" id="p-src" aria-labelledby="t-src" hidden>
@@ -237,7 +236,7 @@ pnpm install</code></pre></li>
         <div>
           <h3>With the extension</h3>
           <ol class="steps">
-            <li>Get the extension: unzip <a href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/tabkeeper-extension-0.2.0-chrome.zip">the Chrome zip</a> or keep <a href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/tabkeeper-extension-0.2.0-firefox.zip">the Firefox zip</a> as it is. From source it's in <code>extension/.output/</code>, a hidden folder on a Mac: press <kbd>⌘</kbd><kbd>⇧</kbd><kbd>.</kbd> in the file picker to see it.</li>
+            <li>Get the extension: unzip <a href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/tabkeeper-extension-0.3.0-chrome.zip">the Chrome zip</a> or keep <a href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/tabkeeper-extension-0.3.0-firefox.zip">the Firefox zip</a> as it is. From source it's in <code>extension/.output/</code>, a hidden folder on a Mac: press <kbd>⌘</kbd><kbd>⇧</kbd><kbd>.</kbd> in the file picker to see it.</li>
             <li>Chrome and its relatives: open <code>chrome://extensions</code>, turn on <strong>Developer mode</strong>, click <strong>Load unpacked</strong> and pick the folder.<br>
               Firefox: open <code>about:debugging#/runtime/this-firefox</code>, click <strong>Load Temporary Add-on</strong> and pick the zip. It's removed when Firefox closes, until a signed version is published.</li>
             <li>Click the TabKeeper icon in the toolbar and enter the pairing code the app shows. Lost it? Settings › Browsers and editors › <strong>Pair a browser or editor…</strong></li>
@@ -251,9 +250,9 @@ pnpm install</code></pre></li>
       <h2 id="editor-title">Connect your editor</h2>
       <p>For VS Code, Cursor, Windsurf and VSCodium. Each window gets its own history, and files a restart lost reopen in that window.</p>
       <ol class="steps">
-        <li>Download <a href="https://github.com/lqmon/TabKeeper/raw/main/releases/v0.2.0/tabkeeper-vscode-0.2.0.vsix"><code>tabkeeper-vscode-0.2.0.vsix</code></a>, or build it with <code>pnpm package:editor</code>.</li>
+        <li>Download <a href="https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/tabkeeper-vscode-0.3.0.vsix"><code>tabkeeper-vscode-0.3.0.vsix</code></a>, or build it with <code>pnpm package:editor</code>.</li>
         <li>Install it from the Extensions view (<strong>…</strong> menu › <strong>Install from VSIX…</strong>), or from a terminal:
-          <pre><code>code --install-extension tabkeeper-vscode-0.2.0.vsix</code></pre>
+          <pre><code>code --install-extension tabkeeper-vscode-0.3.0.vsix</code></pre>
           Use <code>cursor</code>, <code>windsurf</code> or <code>codium</code> for the others.</li>
         <li>Run <strong>TabKeeper: Pair with the TabKeeper app</strong> from the command palette and enter the code from the app.</li>
       </ol>
@@ -275,7 +274,7 @@ pnpm install</code></pre></li>
 
   <div class="dusk" role="presentation"></div>
   <footer class="foot">
-    <p>TabKeeper 0.2.0, MIT licence. <a href="https://github.com/lqmon/TabKeeper#readme">README</a> <a href="https://github.com/lqmon/TabKeeper/blob/main/SECURITY.md">Security</a> <a href="https://github.com/lqmon/TabKeeper/tree/main/releases">All releases</a></p>
+    <p>TabKeeper 0.3.0, MIT licence. <a href="https://github.com/lqmon/TabKeeper#readme">README</a> <a href="https://github.com/lqmon/TabKeeper/blob/main/SECURITY.md">Security</a> <a href="https://github.com/lqmon/TabKeeper/releases">All releases</a></p>
     <p>Film music uses recordings of the <a class="in" href="https://archive.org/details/SalamanderGrandPianoV3">Salamander Grand Piano</a> by Alexander Holm, and cello and violin from <a class="in" href="https://github.com/nbrosowsky/tonejs-instruments">tonejs-instruments</a>, both <a class="in" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>, edited and mixed.</p>
   </footer>
 </body>

@@ -8,6 +8,17 @@ The same works for an editor that reopens with fewer files, and for documents th
 
 Runs on Windows, macOS and Linux. Everything stays on your machine.
 
+## Download
+
+| Your computer | File |
+| --- | --- |
+| **macOS** 11 or newer, Apple Silicon or Intel | [TabKeeper_0.3.0_universal.dmg](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_universal.dmg) |
+| **Windows** 10 or 11 | [TabKeeper_0.3.0_x64-setup.exe](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_x64-setup.exe) ([.msi](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_x64_en-US.msi) for managed computers) |
+| **Debian, Ubuntu, Mint** | [TabKeeper_0.3.0_amd64.deb](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_amd64.deb) |
+| **Other Linux** | [TabKeeper_0.3.0_amd64.AppImage](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_amd64.AppImage) |
+
+Browser and editor extensions, checksums and older versions are on the [releases page](https://github.com/lqmon/TabKeeper/releases). The installers aren't signed yet, so your computer warns you the first time: [what to do](#get-started). More on the [website](https://lqmon.github.io/TabKeeper/).
+
 ![The TabKeeper window on a Mac: each browser window is a folder of tabs, over a drawer of snapshots](docs/screenshots/timeline.jpg)
 ![Recovery: four tabs didn't come back](docs/screenshots/recovery.jpg)
 
@@ -18,6 +29,8 @@ More: [light theme](docs/screenshots/timeline-light.jpg), [after "Bring them bac
 Version 0.1 (v1) is feature-complete: tab tracking with an offline buffer, recovery after a bad restart with one-click reopening, the timeline UI with search and compare, running apps, tray, shortcuts, export/import, and installers built by CI for macOS, Windows and Linux.
 
 Version 0.2 adds sources beyond browsers: an editor extension for VS Code and its forks, a "This computer" source for documents open in other apps, and a "remember for" setting per source.
+
+Version 0.3 adds Windows and Linux installers, a new look, the island, and reading most browsers without the extension on macOS and Windows.
 
 What has been verified, and how:
 
@@ -79,51 +92,44 @@ What has been verified, and how:
 
 ## Get started
 
-There are three ways to get TabKeeper. The [setup website](website/index.html) (`website/` in this repo) has the same steps with a picker for your OS.
+There are three ways to get TabKeeper. The [website](https://lqmon.github.io/TabKeeper/) (`website/` in this repo) has the same steps with a picker for your OS.
 
 | Way | For | What you get |
 | --- | --- | --- |
-| [A. Download the macOS app](#a-download-the-macos-app-dmg) | Most Mac users | The app from `releases/`, ready to run |
-| [B. Download a Windows or Linux build](#b-windows-and-linux-builds) | Windows, Linux | Installers built by CI |
+| [A. macOS](#a-macos) | Macs | The app, ready to run |
+| [B. Windows and Linux](#b-windows-and-linux) | Windows, Linux | An installer |
 | [C. Build from source](#c-build-from-source-git-clone) | Developers, newest features | Everything on `main`, including changes not released yet |
 
 Store listings (Chrome Web Store, Firefox Add-ons, VS Code Marketplace, Open VSX, Homebrew, winget) are [not published yet](#app-stores-and-package-managers).
 
 After installing, [connect your browsers](#connect-your-browsers), and if you like, [your editor](#connect-your-editor-vs-code-cursor-windsurf-vscodium).
 
-### A. Download the macOS app (.dmg)
+### A. macOS
 
 Needs macOS 11 or newer, Apple Silicon or Intel (one universal file).
 
-1. Download `TabKeeper_0.2.0_universal.dmg` from [`releases/v0.2.0`](releases/v0.2.0/) (on GitHub: the release page, once the repo is public).
-2. Optional, check the download. In Terminal, in the folder with the file and `SHA256SUMS`:
+1. Download the `.dmg` from [the table above](#download).
+2. Optional, check it. Download `SHA256SUMS` from the [releases page](https://github.com/lqmon/TabKeeper/releases/latest) too, and in Terminal, in the folder with both files:
    ```bash
    shasum -a 256 -c SHA256SUMS --ignore-missing
    ```
-   It should print `TabKeeper_0.2.0_universal.dmg: OK`.
+   It should print `OK` after the file name.
 3. Open the `.dmg` and drag TabKeeper into Applications.
 4. The build isn't signed with an Apple Developer ID, so the first time: right-click TabKeeper in Applications, choose **Open**, then **Open** again. After that it opens normally.
 5. TabKeeper opens with a first-run screen and a pairing code, and adds an icon to the menu bar. Continue with [Connect your browsers](#connect-your-browsers).
 
 Upgrading: quit TabKeeper from its menu bar icon, then replace the app in Applications. Your history is kept.
 
-Version 0.2.0 doesn't yet include reading browsers without the extension or the offer to reopen a launched browser's tabs. They are on `main` and will be in the next release; to use them now, [build from source](#c-build-from-source-git-clone).
+### B. Windows and Linux
 
-### B. Windows and Linux builds
-
-There's no downloadable Windows or Linux build in `releases/` yet. CI builds them on every push to `main`:
-
-1. On GitHub, open **Actions** → **CI** → the latest green run on `main`.
-2. Under **Artifacts**, download the one for your OS:
-   - Windows: `.msi`, or `-setup.exe`
-   - Linux: `.AppImage` (any distro) or `.deb` (Debian, Ubuntu)
-3. Install it:
+1. Download the file for your system from [the table above](#download).
+2. Install it:
    - Windows: run the installer. It's unsigned, so SmartScreen may warn: choose **More info** → **Run anyway**. The installer downloads the WebView2 runtime if it is missing (Windows 10 and 11 usually have it); the app itself never goes online.
-   - Linux AppImage: `chmod +x TabKeeper_*.AppImage` and run it.
-   - Linux .deb: `sudo apt install ./tabkeeper_*.deb`
-4. Start TabKeeper, then [connect your browsers](#connect-your-browsers). On Windows, Chrome, Edge, Brave, Vivaldi, Opera and Firefox can be read without the extension; on Linux every browser needs it.
+   - Debian, Ubuntu, Mint: `sudo apt install ./TabKeeper_0.3.0_amd64.deb`
+   - Other Linux: `chmod +x TabKeeper_0.3.0_amd64.AppImage` and run it.
+3. Start TabKeeper, then [connect your browsers](#connect-your-browsers). On Windows, Chrome, Edge, Brave, Vivaldi, Opera and Firefox can be read without the extension; on Linux every browser needs it.
 
-These builds haven't been run on real Windows or Linux hardware yet (see [Status](#status)).
+The Windows and Linux versions pass their automated tests, but haven't been used on real Windows or Linux hardware yet (see [Status](#status)). Please [report what you find](https://github.com/lqmon/TabKeeper/issues).
 
 ### C. Build from source (git clone)
 
@@ -152,11 +158,11 @@ Nothing is published to a store or package manager yet:
 | Where | For | Status |
 | --- | --- | --- |
 | Chrome Web Store | Chrome, Edge, Brave, Arc, Opera extension | Not published |
-| Firefox Add-ons (addons.mozilla.org) | Firefox extension (permanent install) | Not published; `releases/` has the source zip the review asks for |
+| Firefox Add-ons (addons.mozilla.org) | Firefox extension (permanent install) | Not published; each release has the source zip the review asks for |
 | VS Code Marketplace, Open VSX | Editor extension | Not published |
 | Homebrew cask, winget, Flathub | Desktop app | Not published |
 
-Until then, use the files in `releases/` or build from source. These steps will be updated when a listing goes live.
+Until then, use the files on the [releases page](https://github.com/lqmon/TabKeeper/releases) or build from source. These steps will be updated when a listing goes live.
 
 ## Connect your browsers
 
@@ -193,7 +199,7 @@ Nothing is asked and nothing is sent to the browser: TabKeeper reads the files t
 
 ### With the extension
 
-**1. Get the extension files.** Either unzip `tabkeeper-extension-0.2.0-chrome.zip` (or `-firefox.zip`) from `releases/v0.2.0/`, or build them from source with `pnpm build:ext`, which writes `extension/.output/chrome-mv3` and `extension/.output/firefox-mv3`. On macOS, `.output` is a hidden folder: in a file picker press ⌘⇧. to show hidden folders, or ⌘⇧G and paste the path.
+**1. Get the extension files.** Either unzip `tabkeeper-extension-0.3.0-chrome.zip` (or `-firefox.zip`) from the [releases page](https://github.com/lqmon/TabKeeper/releases), or build them from source with `pnpm build:ext`, which writes `extension/.output/chrome-mv3` and `extension/.output/firefox-mv3`. On macOS, `.output` is a hidden folder: in a file picker press ⌘⇧. to show hidden folders, or ⌘⇧G and paste the path.
 
 **2. Load it.**
 
@@ -204,7 +210,7 @@ Nothing is asked and nothing is sent to the browser: TabKeeper reads the files t
 
 *Firefox* (115 or newer)
 1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on** and pick `tabkeeper-extension-0.2.0-firefox.zip` itself, or `extension/.output/firefox-mv3/manifest.json`.
+2. Click **Load Temporary Add-on** and pick `tabkeeper-extension-0.3.0-firefox.zip` itself, or `extension/.output/firefox-mv3/manifest.json`.
 3. Open the TabKeeper popup. If it shows "Allow access to 127.0.0.1", click it: Firefox may not grant an MV3 extension's host permissions at install time.
 4. Temporary add-ons are removed when Firefox closes. A permanent install needs a signed build from Firefox Add-ons, which isn't published yet.
 
@@ -215,10 +221,10 @@ Nothing is asked and nothing is sent to the browser: TabKeeper reads the files t
 
 ## Connect your editor (VS Code, Cursor, Windsurf, VSCodium)
 
-1. Get `tabkeeper-vscode-0.2.0.vsix` from `releases/v0.2.0/`, or build it with `pnpm package:editor` (writes `editor-extension/dist/tabkeeper-vscode.vsix`).
+1. Get `tabkeeper-vscode-0.3.0.vsix` from the [releases page](https://github.com/lqmon/TabKeeper/releases), or build it with `pnpm package:editor` (writes `editor-extension/dist/tabkeeper-vscode.vsix`).
 2. In the editor: Extensions view → `…` menu → **Install from VSIX…** → pick the file. Or from a terminal:
    ```bash
-   code --install-extension tabkeeper-vscode-0.2.0.vsix
+   code --install-extension tabkeeper-vscode-0.3.0.vsix
    ```
    (`cursor`, `windsurf` or `codium` for the forks).
 3. Command palette → **TabKeeper: Pair with the TabKeeper app** → enter the code from the app. Every window of that editor is covered from then on; the status bar shows a TabKeeper item until it's paired.
