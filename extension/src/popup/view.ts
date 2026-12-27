@@ -44,7 +44,7 @@ export function viewFor(s: PopupState, now: number): PopupView {
     detail: s.paused
       ? "Tabs are not being recorded."
       : last
-        ? `Last snapshot ${ago(last.at, now)} · ${last.tabCount} tab${last.tabCount === 1 ? "" : "s"}`
+        ? `Last snapshot ${ago(last.at, now)}, ${last.tabCount} tab${last.tabCount === 1 ? "" : "s"}`
         : "Waiting for the first snapshot.",
     tone: s.paused ? "warn" : "ok",
     showPairing: false,

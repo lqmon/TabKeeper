@@ -7,12 +7,11 @@
   </head>
   <body>
     <main>
+      <div class="tab">TabKeeper</div>
+      <div class="folder">
       <header>
-        <span id="dot" class="dot off" aria-hidden="true"></span>
-        <div>
-          <h1 id="headline">TabKeeper</h1>
-          <p id="detail" class="muted" role="status" aria-live="polite"></p>
-        </div>
+        <h1><span id="dot" class="dot off" aria-hidden="true"></span><span id="headline">TabKeeper</span></h1>
+        <p id="detail" class="muted" role="status" aria-live="polite"></p>
       </header>
 
       <section id="grant" hidden>
@@ -34,6 +33,7 @@
       </section>
 
       <p id="error" class="error" role="alert" hidden></p>
+      </div>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>
