@@ -282,6 +282,8 @@ Tauri and WebKit name folders after the identifier (`~/Library/Application Suppo
 
 The design starts from the word "tab": an index tab in a drawer of folders. Each browser window is a folder with a real index tab, the timeline is the drawer seen from above, and the selected snapshot is a divider that sticks up.
 
+The colors are purple and blue: blue-indigo surfaces and violet ink, close to the v0.1 palette. The first version of this look was a painted-steel green.
+
 Rules that carry meaning:
 
 - **A dashed outline is an empty slot.** A tab that is open is a plain line in its folder. Only a tab that is missing gets an outline.

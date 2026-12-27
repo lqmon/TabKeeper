@@ -1,40 +1,40 @@
 /*
  * Design tokens (decisions.md D55). Values are RGB channels so Tailwind can apply opacity.
- * The app is a filing cabinet: painted steel around white folders, stamp-pad violet for dates and
- * actions. Red and green only ever mean "missing" and "back". The two themes are drawn separately.
+ * Purple and blue: a blue-indigo cabinet, and violet for dates and actions. Red and green only ever
+ * mean "missing" and "back". The two themes are drawn separately.
  * Contrast (WCAG AA) is checked in src/styles/contrast.test.ts.
  */
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
-  --bg: 24 33 30;          /* #18211e cabinet at night */
-  --well: 16 23 21;        /* #101715 the drawer the timeline sits in */
-  --elev: 37 49 45;        /* #25312d folders, dialogs */
-  --line: 233 239 235;     /* rules at low alpha */
-  --fg: 233 239 235;       /* #e9efeb */
-  --muted: 176 190 183;    /* #b0beb7 */
-  --faint: 153 168 160;    /* #99a8a0 */
-  --accent: 184 170 255;   /* #b8aaff stamp ink, for text */
-  --accent-strong: 92 70 214; /* #5c46d6 stamp ink, for fills */
-  --accent-fg: 255 255 255;
-  --missing: 255 145 145;  /* #ff9191 */
-  --suspect: 240 180 91;   /* #f0b45b */
-  --restored: 116 214 164; /* #74d6a4 */
+  --bg: 19 21 48;              /* #131530 blue-indigo cabinet */
+  --well: 12 13 34;            /* #0c0d22 the drawer the timeline sits in */
+  --elev: 34 37 77;            /* #22254d folders, dialogs */
+  --line: 230 232 255;         /* #e6e8ff rules at low alpha */
+  --fg: 236 238 255;           /* #eceeff */
+  --muted: 182 186 224;        /* #b6bae0 */
+  --faint: 157 162 205;        /* #9da2cd */
+  --accent: 183 166 255;       /* #b7a6ff violet, for text */
+  --accent-strong: 106 75 224; /* #6a4be0 violet, for fills */
+  --accent-fg: 255 255 255;    /* #ffffff */
+  --missing: 255 146 159;      /* #ff929f */
+  --suspect: 242 182 97;       /* #f2b661 */
+  --restored: 111 217 168;     /* #6fd9a8 */
 }
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: 213 221 216;       /* #d5ddd8 painted steel */
-  --well: 195 206 200;     /* #c3cec8 */
-  --elev: 251 252 250;     /* #fbfcfa */
-  --line: 23 34 30;
-  --fg: 23 34 30;          /* #17221e */
-  --muted: 63 77 71;       /* #3f4d47 */
-  --faint: 72 86 80;       /* #485650 */
-  --accent: 75 52 184;     /* #4b34b8 */
-  --accent-strong: 75 52 184;
-  --accent-fg: 255 255 255;
-  --missing: 168 28 44;    /* #a81c2c */
-  --suspect: 116 67 0;     /* #744300 */
-  --restored: 11 95 63;    /* #0b5f3f */
+  --bg: 216 220 245;           /* #d8dcf5 */
+  --well: 197 203 238;         /* #c5cbee */
+  --elev: 252 252 255;         /* #fcfcff */
+  --line: 25 27 61;            /* #191b3d */
+  --fg: 25 27 61;              /* #191b3d */
+  --muted: 65 69 112;          /* #414570 */
+  --faint: 76 80 124;          /* #4c507c */
+  --accent: 83 48 196;         /* #5330c4 */
+  --accent-strong: 83 48 196;  /* #5330c4 */
+  --accent-fg: 255 255 255;    /* #ffffff */
+  --missing: 168 24 58;        /* #a8183a */
+  --suspect: 116 67 0;         /* #744300 */
+  --restored: 10 92 65;        /* #0a5c41 */
 }

@@ -8,10 +8,10 @@ The same works for an editor that reopens with fewer files, and for documents th
 
 Runs on Windows, macOS and Linux. Everything stays on your machine.
 
-![Timeline: each window is a folder of tabs, over a drawer of snapshots](docs/screenshots/timeline.jpg)
+![The TabKeeper window on a Mac: each browser window is a folder of tabs, over a drawer of snapshots](docs/screenshots/timeline.jpg)
 ![Recovery: four tabs didn't come back](docs/screenshots/recovery.jpg)
 
-More: [light theme](docs/screenshots/timeline-light.jpg), [after "Bring them back"](docs/screenshots/recovery-done-light.jpg), [compare](docs/screenshots/compare-light.jpg), [search](docs/screenshots/palette.jpg), [settings](docs/screenshots/settings-light.jpg), [onboarding](docs/screenshots/onboarding.jpg), [tray popover](docs/screenshots/tray-light.jpg), [the island](docs/screenshots/island-open.jpg) and [its alert](docs/screenshots/island-alert.jpg). Screenshots are from the web harness with seeded data.
+More: [light theme](docs/screenshots/timeline-light.jpg), [after "Bring them back"](docs/screenshots/recovery-done-light.jpg), [compare](docs/screenshots/compare-light.jpg), [search](docs/screenshots/palette.jpg), [settings](docs/screenshots/settings-light.jpg), [onboarding](docs/screenshots/onboarding.jpg), [tray popover](docs/screenshots/tray.jpg), [the island](docs/screenshots/island-open.jpg) and [its alert](docs/screenshots/island-alert.jpg). These are photos of the real app on macOS, with made-up history, in front of a generated landscape.
 
 ## Status
 

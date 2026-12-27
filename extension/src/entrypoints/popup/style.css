@@ -1,7 +1,7 @@
 /* Same colors as the desktop app (apps/desktop/src/styles/tokens.css). System font: the popup opens
    at once and the extension stays small. The status sits on a folder with an index tab. */
-:root { color-scheme: light dark; --bg: #d5ddd8; --elev: #fbfcfa; --fg: #17221e; --muted: #3f4d47; --line: #17221e40; --accent: #4b34b8; --button: #4b34b8; --missing: #a81c2c; --suspect: #744300; --restored: #0b5f3f; }
-@media (prefers-color-scheme: dark) { :root { --bg: #18211e; --elev: #25312d; --fg: #e9efeb; --muted: #b0beb7; --line: #e9efeb40; --accent: #b8aaff; --button: #5c46d6; --missing: #ff9191; --suspect: #f0b45b; --restored: #74d6a4; } }
+:root { color-scheme: light dark; --bg: #d8dcf5; --elev: #fcfcff; --fg: #191b3d; --muted: #414570; --line: #191b3d40; --accent: #5330c4; --button: #5330c4; --missing: #a8183a; --suspect: #744300; --restored: #0a5c41; }
+@media (prefers-color-scheme: dark) { :root { --bg: #131530; --elev: #22254d; --fg: #eceeff; --muted: #b6bae0; --line: #e6e8ff40; --accent: #b7a6ff; --button: #6a4be0; --missing: #ff929f; --suspect: #f2b661; --restored: #6fd9a8; } }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; width: 300px; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--fg); }
