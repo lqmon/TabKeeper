@@ -23,10 +23,10 @@ Runs on Windows, macOS and Linux. Everything stays on your machine.
 
 | Your computer | File |
 | --- | --- |
-| **macOS** 11 or newer, Apple Silicon or Intel | [TabKeeper_0.3.0_universal.dmg](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_universal.dmg) |
-| **Windows** 10 or 11 | [TabKeeper_0.3.0_x64-setup.exe](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_x64-setup.exe) ([.msi](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_x64_en-US.msi) for managed computers) |
-| **Debian, Ubuntu, Mint** | [TabKeeper_0.3.0_amd64.deb](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_amd64.deb) |
-| **Other Linux** | [TabKeeper_0.3.0_amd64.AppImage](https://github.com/lqmon/TabKeeper/releases/download/v0.3.0/TabKeeper_0.3.0_amd64.AppImage) |
+| **macOS** 11 or newer, Apple Silicon or Intel | [TabKeeper_0.4.0_universal.dmg](https://github.com/lqmon/TabKeeper/releases/download/v0.4.0/TabKeeper_0.4.0_universal.dmg) |
+| **Windows** 10 or 11 | [TabKeeper_0.4.0_x64-setup.exe](https://github.com/lqmon/TabKeeper/releases/download/v0.4.0/TabKeeper_0.4.0_x64-setup.exe) ([.msi](https://github.com/lqmon/TabKeeper/releases/download/v0.4.0/TabKeeper_0.4.0_x64_en-US.msi) for managed computers) |
+| **Debian, Ubuntu, Mint** | [TabKeeper_0.4.0_amd64.deb](https://github.com/lqmon/TabKeeper/releases/download/v0.4.0/TabKeeper_0.4.0_amd64.deb) |
+| **Other Linux** | [TabKeeper_0.4.0_amd64.AppImage](https://github.com/lqmon/TabKeeper/releases/download/v0.4.0/TabKeeper_0.4.0_amd64.AppImage) |
 
 Browser and editor extensions, checksums and older versions are on the [releases page](https://github.com/lqmon/TabKeeper/releases). The installers aren't signed yet, so your computer warns you the first time: [what to do](#get-started). More on the [website](https://lqmon.github.io/TabKeeper/).
 
@@ -42,6 +42,8 @@ Version 0.1 (v1) is feature-complete: tab tracking with an offline buffer, recov
 Version 0.2 adds sources beyond browsers: an editor extension for VS Code and its forks, a "This computer" source for documents open in other apps, and a "remember for" setting per source.
 
 Version 0.3 adds Windows and Linux installers, a new look, the island, and reading most browsers without the extension on macOS and Windows.
+
+Version 0.4 reopens code editors the way they were: the project folder, its files in the same split, and your place in each.
 
 What has been verified, and how:
 
@@ -136,8 +138,8 @@ Upgrading: quit TabKeeper from its menu bar icon, then replace the app in Applic
 1. Download the file for your system from [the table above](#download).
 2. Install it:
    - Windows: run the installer. It's unsigned, so SmartScreen may warn: choose **More info** → **Run anyway**. The installer downloads the WebView2 runtime if it is missing (Windows 10 and 11 usually have it); the app itself never goes online.
-   - Debian, Ubuntu, Mint: `sudo apt install ./TabKeeper_0.3.0_amd64.deb`
-   - Other Linux: `chmod +x TabKeeper_0.3.0_amd64.AppImage` and run it.
+   - Debian, Ubuntu, Mint: `sudo apt install ./TabKeeper_0.4.0_amd64.deb`
+   - Other Linux: `chmod +x TabKeeper_0.4.0_amd64.AppImage` and run it.
 3. Start TabKeeper, then [connect your browsers](#connect-your-browsers). On Windows, Chrome, Edge, Brave, Vivaldi, Opera and Firefox can be read without the extension; on Linux every browser needs it.
 
 The Windows and Linux versions pass their automated tests, but haven't been used on real Windows or Linux hardware yet (see [Status](#status)). Please [report what you find](https://github.com/lqmon/TabKeeper/issues).
@@ -210,7 +212,7 @@ Nothing is asked and nothing is sent to the browser: TabKeeper reads the files t
 
 ### With the extension
 
-**1. Get the extension files.** Either unzip `tabkeeper-extension-0.3.0-chrome.zip` (or `-firefox.zip`) from the [releases page](https://github.com/lqmon/TabKeeper/releases), or build them from source with `pnpm build:ext`, which writes `extension/.output/chrome-mv3` and `extension/.output/firefox-mv3`. On macOS, `.output` is a hidden folder: in a file picker press ⌘⇧. to show hidden folders, or ⌘⇧G and paste the path.
+**1. Get the extension files.** Either unzip `tabkeeper-extension-0.4.0-chrome.zip` (or `-firefox.zip`) from the [releases page](https://github.com/lqmon/TabKeeper/releases), or build them from source with `pnpm build:ext`, which writes `extension/.output/chrome-mv3` and `extension/.output/firefox-mv3`. On macOS, `.output` is a hidden folder: in a file picker press ⌘⇧. to show hidden folders, or ⌘⇧G and paste the path.
 
 **2. Load it.**
 
@@ -221,7 +223,7 @@ Nothing is asked and nothing is sent to the browser: TabKeeper reads the files t
 
 *Firefox* (115 or newer)
 1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on** and pick `tabkeeper-extension-0.3.0-firefox.zip` itself, or `extension/.output/firefox-mv3/manifest.json`.
+2. Click **Load Temporary Add-on** and pick `tabkeeper-extension-0.4.0-firefox.zip` itself, or `extension/.output/firefox-mv3/manifest.json`.
 3. Open the TabKeeper popup. If it shows "Allow access to 127.0.0.1", click it: Firefox may not grant an MV3 extension's host permissions at install time.
 4. Temporary add-ons are removed when Firefox closes. A permanent install needs a signed build from Firefox Add-ons, which isn't published yet.
 
@@ -232,10 +234,10 @@ Nothing is asked and nothing is sent to the browser: TabKeeper reads the files t
 
 ## Connect your editor (VS Code, Cursor, Windsurf, VSCodium)
 
-1. Get `tabkeeper-vscode-0.3.0.vsix` from the [releases page](https://github.com/lqmon/TabKeeper/releases), or build it with `pnpm package:editor` (writes `editor-extension/dist/tabkeeper-vscode.vsix`).
+1. Get `tabkeeper-vscode-0.4.0.vsix` from the [releases page](https://github.com/lqmon/TabKeeper/releases), or build it with `pnpm package:editor` (writes `editor-extension/dist/tabkeeper-vscode.vsix`).
 2. In the editor: Extensions view → `…` menu → **Install from VSIX…** → pick the file. Or from a terminal:
    ```bash
-   code --install-extension tabkeeper-vscode-0.3.0.vsix
+   code --install-extension tabkeeper-vscode-0.4.0.vsix
    ```
    (`cursor`, `windsurf` or `codium` for the forks).
 3. Command palette → **TabKeeper: Pair with the TabKeeper app** → enter the code from the app. Every window of that editor is covered from then on; the status bar shows a TabKeeper item until it's paired.
@@ -344,7 +346,7 @@ Development helpers:
 - **Island.** Turn on "Show the island" in Settings › Appearance for a small control at the top of the screen: around the camera notch on a Mac that has one, a small pill elsewhere. It shows that recording works and how many tabs your browser has. When tabs don't come back it grows and offers "Bring them back". Click it for recent snapshots, Snapshot now, Pause and Search; Escape or a click elsewhere closes it. "Hide the island" turns it off again. TabKeeper checks the computer it runs on: under Wayland on Linux the island can't work, so the option is greyed out and says why.
 - **Sources.** The sidebar lists every source: each browser, each editor window ("Visual Studio Code · api") and "This Mac" / "This PC". Click one to see only its history. Editor files and documents show as file cards with their folder; right-click to open one again or copy its path.
 - **Editors.** When an editor comes back with fewer files than it had, you get the same recovery sheet ("Visual Studio Code · api reopened with 2 files. You had 5. 3 are missing.") and "Bring them back" opens them in that editor window.
-- **Projects.** If a project's window doesn't come back at all, TabKeeper says so after about a minute and a half ("Visual Studio Code · api didn't come back. It had 4 files open."). "Bring them back" opens the folder, then puts every file back in its column and order, with pinned tabs, the cursor and the scroll position. This needs both the app and the editor extension newer than 0.3.0. Unsaved text and terminals aren't restored.
+- **Projects.** If a project's window doesn't come back at all, TabKeeper says so after about a minute and a half ("Visual Studio Code · api didn't come back. It had 4 files open."). "Bring them back" opens the folder, then puts every file back in its column and order, with pinned tabs, the cursor and the scroll position. This needs version 0.4.0 or newer of both the app and the editor extension. Unsaved text and terminals aren't restored.
 - **Documents.** "This computer" treats a reboot like a browser restart: documents that were open before and aren't after show up in a recovery sheet, and "Bring them back" opens each in the app that had it. Only existing, non-program files are reopened, and never in a terminal or script runner.
 - **Apps.** With "Record running apps" on (default), each snapshot also notes which apps were open. Under a snapshot and in the recovery sheet you can launch apps that aren't running now. That only starts the app; its documents come back through "This computer". Launching a browser whose tabs TabKeeper has on record also shows a notification offering its old tabs: "Choose tabs…" lists them, all ticked, and opens the ones you leave ticked.
 - **Shortcuts from anywhere.** Ctrl+Alt+K (⌘⌥K on macOS) opens TabKeeper with search; Ctrl+Alt+S (⌘⌥S) asks your browsers for a snapshot. Change or turn them off in Settings. They don't work under Wayland.
