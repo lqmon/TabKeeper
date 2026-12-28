@@ -222,6 +222,8 @@ export interface ImportReport {
   snapshotsSkipped: number;
   tabsAdded: number;
   tabsExcluded: number;
+  /** Over the retention limits, so the next cleanup deletes them. */
+  snapshotsExpiring: number;
 }
 
 /** Same identity rule as RunningApp::key in Rust. */

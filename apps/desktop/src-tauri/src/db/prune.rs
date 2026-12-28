@@ -54,35 +54,11 @@ fn report(conn: &Connection, all: &[Candidate], delete: &[i64]) -> DbResult<Prun
     })
 }
 
-/// What `prune` would delete with these limits, without deleting (settings preview).
-pub fn preview(conn: &Connection, retention_days: u32, max_snapshots: u32, now: i64) -> DbResult<PruneReport> {
-    preview_with(
-        conn,
-        &Retention {
-            default_days: retention_days,
-            max_snapshots,
-            ..Default::default()
-        },
-        now,
-    )
-}
-
+/// What `prune_with` would delete with these limits, without deleting (settings preview).
 pub fn preview_with(conn: &Connection, r: &Retention, now: i64) -> DbResult<PruneReport> {
     let all = candidates(conn)?;
     let delete = plan_with(&all, r, now);
     report(conn, &all, &delete)
-}
-
-pub fn prune(conn: &mut Connection, retention_days: u32, max_snapshots: u32, now: i64) -> DbResult<PruneReport> {
-    prune_with(
-        conn,
-        &Retention {
-            default_days: retention_days,
-            max_snapshots,
-            ..Default::default()
-        },
-        now,
-    )
 }
 
 pub fn prune_with(conn: &mut Connection, r: &Retention, now: i64) -> DbResult<PruneReport> {
@@ -116,6 +92,7 @@ pub fn prune_with(conn: &mut Connection, r: &Retention, now: i64) -> DbResult<Pr
 mod tests {
     use super::*;
     use crate::core::favicon::to_data_url;
+    use crate::db::settings::Settings;
     use crate::db::snapshots::{ingest, tests::push};
     use crate::db::Db;
     use crate::protocol::Favicon;
@@ -143,10 +120,10 @@ mod tests {
             NOW,
         )
         .unwrap();
-        let pre = preview(&db.conn, 30, 2000, NOW).unwrap();
+        let pre = preview_with(&db.conn, &Settings::default().retention(), NOW).unwrap();
         assert_eq!((pre.snapshots, pre.tabs, pre.total_snapshots), (1, 1, 2));
         assert_eq!(count(&db, "snapshot"), 2, "preview must not delete");
-        let rep = prune(&mut db.conn, 30, 2000, NOW).unwrap();
+        let rep = prune_with(&mut db.conn, &Settings::default().retention(), NOW).unwrap();
         assert_eq!(rep, pre);
         assert_eq!(count(&db, "snapshot"), 1);
         assert_eq!(count(&db, "tab"), 1);
@@ -168,7 +145,7 @@ mod tests {
         old.buffered = true;
         let o = ingest(&mut db.conn, &old, NOW).unwrap();
         ingest(&mut db.conn, &push("sess-bbbb2222", NOW, &["https://a.com"]), NOW).unwrap();
-        prune(&mut db.conn, 30, 2000, NOW).unwrap();
+        prune_with(&mut db.conn, &Settings::default().retention(), NOW).unwrap();
         let kept: bool = db
             .conn
             .query_row(
@@ -196,7 +173,7 @@ mod tests {
         }];
         ingest(&mut db.conn, &q, NOW - DAY_MS).unwrap();
         ingest(&mut db.conn, &push("sess-aaaa1111", NOW, &["https://other.com"]), NOW).unwrap();
-        prune(&mut db.conn, 30, 2000, NOW).unwrap();
+        prune_with(&mut db.conn, &Settings::default().retention(), NOW).unwrap();
         let domains: Vec<String> = db
             .conn
             .prepare("SELECT domain FROM favicon ORDER BY domain")

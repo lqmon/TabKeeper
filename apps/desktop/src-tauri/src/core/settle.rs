@@ -56,10 +56,6 @@ impl Settle {
         }
         false
     }
-
-    pub fn is_done(&self) -> bool {
-        self.done
-    }
 }
 
 #[cfg(test)]
@@ -82,7 +78,6 @@ mod tests {
         assert!(!s.observe("b", 10_000));
         assert!(s.check_timeout(20_000));
         assert!(!s.check_timeout(30_000));
-        assert!(s.is_done());
     }
 
     #[test]

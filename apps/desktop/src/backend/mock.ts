@@ -366,7 +366,7 @@ export const mockBackend: Backend = {
   hideTrayPopover: async () => {},
   quitApp: async () => {},
   exportHistory: async () => snapshots.length,
-  importHistory: async () => ({ snapshotsAdded: 0, snapshotsSkipped: snapshots.length, tabsAdded: 0, tabsExcluded: 0 }),
+  importHistory: async () => ({ snapshotsAdded: 0, snapshotsSkipped: snapshots.length, tabsAdded: 0, tabsExcluded: 0, snapshotsExpiring: 0 }),
   async deleteAllData() {
     snapshots.splice(0, snapshots.length);
     recoveries.splice(0, recoveries.length);

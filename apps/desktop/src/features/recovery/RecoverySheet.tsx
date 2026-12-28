@@ -56,6 +56,7 @@ export function RecoverySheet() {
   const setRecovery = useApp((s) => s.setRecovery);
   const close = useApp((s) => s.closeRecovery);
   const loadFavicons = useApp((s) => s.loadFavicons);
+  const toast = useApp((s) => s.toast);
   const { reduce } = useMotionSafe();
   const [choosing, setChoosing] = useState(false);
   const [picked, setPicked] = useState<Set<number>>(new Set());
@@ -95,14 +96,19 @@ export function RecoverySheet() {
       }));
       setChoosing(false);
       setTimeout(() => void backend.getRecovery(view.recovery.id).then(setRecovery), 1200);
+    } catch (e) {
+      toast({ text: `Couldn't bring them back: ${String(e)}`, tone: "error" });
     } finally {
       setBusy(false);
     }
   };
   const alreadyHave = async (tabId: number) => {
-    const v = await backend.dismissMissing(view.recovery.id, tabId);
-    setRecovery(v);
-    setShown((s) => s.filter((t) => t.id !== tabId));
+    try {
+      setRecovery(await backend.dismissMissing(view.recovery.id, tabId));
+      setShown((s) => s.filter((t) => t.id !== tabId));
+    } catch (e) {
+      toast({ text: `Couldn't save that: ${String(e)}`, tone: "error" });
+    }
   };
 
   return (

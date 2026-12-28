@@ -364,7 +364,7 @@ Tauri's `app_data_dir` is based on the bundle identifier (`dev.tabkeeper.desktop
 | `tauri-plugin-notification` | Rust | Native recovery notification (in the spec's plugin list). |
 | `@fontsource-variable/archivo` | UI | The app's typeface, bundled from npm (the spec forbids a CDN). One variable file replaces Inter and JetBrains Mono (D55). |
 | `tailwindcss`, `postcss`, `autoprefixer` | UI dev | Tailwind 3 build (in the spec). |
-| `framer-motion`, `zustand`, `cmdk`, `@tanstack/react-virtual`, `@radix-ui/react-{dialog,context-menu,tooltip,switch}`, `lucide-react` | UI | All in the spec's UI stack. |
+| `framer-motion`, `zustand`, `cmdk`, `@tanstack/react-virtual`, `@radix-ui/react-{dialog,context-menu,switch}`, `lucide-react` | UI | All in the spec's UI stack. |
 | `objc2`, `objc2-foundation`, `objc2-app-kit` (macOS only) | Rust | Running apps via NSWorkspace (D34); the notch and the island window (D56). |
 | `macos-private-api` (feature of `tauri`) | Rust | Transparent window for the island (D56). |
 | `windows-sys` (Windows only), `sysinfo` (Windows and Linux) | Rust | Visible-window enumeration and process details (D34). In the spec's list (`sysinfo`). |

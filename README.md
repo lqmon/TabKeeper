@@ -350,7 +350,7 @@ Development helpers:
 - **Documents.** "This computer" treats a reboot like a browser restart: documents that were open before and aren't after show up in a recovery sheet, and "Bring them back" opens each in the app that had it. Only existing, non-program files are reopened, and never in a terminal or script runner.
 - **Apps.** With "Record running apps" on (default), each snapshot also notes which apps were open. Under a snapshot and in the recovery sheet you can launch apps that aren't running now. That only starts the app; its documents come back through "This computer". Launching a browser whose tabs TabKeeper has on record also shows a notification offering its old tabs: "Choose tabs…" lists them, all ticked, and opens the ones you leave ticked.
 - **Shortcuts from anywhere.** Ctrl+Alt+K (⌘⌥K on macOS) opens TabKeeper with search; Ctrl+Alt+S (⌘⌥S) asks your browsers for a snapshot. Change or turn them off in Settings. They don't work under Wayland.
-- **Your data.** Settings → Your data: export everything to a JSON file, import an export (duplicates are skipped; recorded apps are not imported, so a file from someone else can never choose a program to run), or delete all data (asks you to type "delete").
+- **Your data.** Settings → Your data: export everything to a JSON file, import an export (duplicates are skipped; recorded apps are not imported, so a file from someone else can never choose a program to run; snapshots older than "Keep snapshots for" are deleted at the next cleanup, and the app warns you), or delete all data (asks you to type "delete").
 - **Live status.** The dot in the header pulses green as snapshots arrive, turns amber when a browser has been quiet for more than two heartbeats, and red when nothing is connected.
 
 ## Settings worth knowing about
@@ -389,7 +389,7 @@ Where the data lives:
 
 ## Troubleshooting
 
-**The extension says "App not running".** Start the desktop app. The extension keeps up to 20 snapshots in the meantime (the popup shows how many) and sends them when it connects, or when you click "Snapshot now".
+**The extension says "App not running".** Start the desktop app. If it is running and you used "Delete all data", enter the pairing code the app shows. The extension keeps up to 20 snapshots in the meantime (the popup shows how many) and sends them when it connects, or when you click "Snapshot now".
 
 **Pairing fails.** The code is shown in the app and expires after 5 minutes; 5 wrong attempts also replace it. Click "New code" in the app to get a fresh one. Make sure no other program is using ports 47653 to 47663 (the port in use is written to a file named `port` in the data directory).
 

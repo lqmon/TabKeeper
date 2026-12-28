@@ -8,7 +8,7 @@ export function Toasts() {
   const dismiss = useApp((s) => s.dismissToast);
   const { transition, offset } = useMotionSafe();
   return (
-    <div className="pointer-events-none fixed bottom-28 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
+    <div className="pointer-events-none fixed bottom-28 left-1/2 z-[60] flex -translate-x-1/2 flex-col items-center gap-2" aria-live="polite">
       <AnimatePresence>
         {toasts.map((t) => (
           <motion.div

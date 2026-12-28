@@ -13,7 +13,7 @@ use std::path::Path;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
-use super::{apps, settings, snapshots, Db, DbError, DbResult, DB_FILE};
+use super::{apps, prune, settings, snapshots, Db, DbError, DbResult, DB_FILE};
 use crate::core::apps::RunningApp;
 use crate::core::favicon::{parse_data_url, to_data_url};
 use crate::core::normalize::normalize_url;
@@ -91,6 +91,8 @@ pub struct ImportReport {
     pub snapshots_skipped: usize,
     pub tabs_added: usize,
     pub tabs_excluded: usize,
+    /// Over the retention limits, so the next cleanup deletes them.
+    pub snapshots_expiring: usize,
 }
 
 fn browser_kind() -> String {
@@ -197,7 +199,8 @@ pub fn import(conn: &mut Connection, json: &str) -> Result<ImportReport, ImportE
         return Err(ImportError::UnsupportedVersion(version));
     }
     let data: Export = serde_json::from_value(head)?;
-    let policy = IngestPolicy::from_settings(&settings::load(conn)?).map_err(|_| ImportError::NotAnExport)?;
+    let settings = settings::load(conn)?;
+    let policy = IngestPolicy::from_settings(&settings).map_err(|_| ImportError::NotAnExport)?;
     let mut report = ImportReport::default();
     let tx = conn.transaction()?;
 
@@ -269,14 +272,15 @@ pub fn import(conn: &mut Connection, json: &str) -> Result<ImportReport, ImportE
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             )?;
             for t in &tabs {
-                let fav = crate::core::normalize::domain_of(&t.url).and_then(|d| favicon_ids.get(&d).copied());
+                let url = policy.rewrite(&t.url);
+                let fav = crate::core::normalize::domain_of(&url).and_then(|d| favicon_ids.get(&d).copied());
                 st.execute(params![
                     sid,
                     t.browser_window_id,
                     t.window_order,
                     t.tab_index,
-                    t.url,
-                    normalize_url(&t.url),
+                    url,
+                    normalize_url(&url),
                     t.title,
                     t.is_active,
                     t.is_pinned_tab,
@@ -295,6 +299,7 @@ pub fn import(conn: &mut Connection, json: &str) -> Result<ImportReport, ImportE
     for c in &clients {
         snapshots::recompute_pre_close(&tx, c)?;
     }
+    report.snapshots_expiring = prune::preview_with(&tx, &settings.retention(), now_ms())?.snapshots;
     tx.commit()?;
     Ok(report)
 }
@@ -372,7 +377,8 @@ mod tests {
                 snapshots_added: 2,
                 snapshots_skipped: 0,
                 tabs_added: 3,
-                tabs_excluded: 0
+                tabs_excluded: 0,
+                snapshots_expiring: 0,
             }
         );
         let mut a = export(&src.conn).unwrap();
@@ -437,6 +443,55 @@ mod tests {
         let n: i64 = dst
             .conn
             .query_row("SELECT count(*) FROM tab WHERE url LIKE '%bank%'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 0);
+    }
+
+    #[test]
+    fn import_counts_what_the_next_cleanup_deletes() {
+        let mut src = Db::open_in_memory().unwrap();
+        for (at, url) in [
+            (1000, "https://a.com"),
+            (2000, "https://b.com"),
+            (3000, "https://c.com"),
+        ] {
+            ingest(&mut src.conn, &push("sess-aaaa1111", at, &[url]), at).unwrap();
+        }
+        let json = serde_json::to_string(&export(&src.conn).unwrap()).unwrap();
+        let mut dst = Db::open_in_memory().unwrap();
+        let expiring = import(&mut dst.conn, &json).unwrap().snapshots_expiring;
+        assert_eq!(expiring, 2, "the newest one of a source is always kept");
+        let limits = settings::Settings::default().retention();
+        assert_eq!(
+            prune::prune_with(&mut dst.conn, &limits, now_ms()).unwrap().snapshots,
+            expiring
+        );
+    }
+
+    #[test]
+    fn import_strips_query_strings_when_asked() {
+        let mut src = Db::open_in_memory().unwrap();
+        ingest(
+            &mut src.conn,
+            &push("sess-aaaa1111", 1000, &["https://a.com/?q=secret"]),
+            1000,
+        )
+        .unwrap();
+        let json = serde_json::to_string(&export(&src.conn).unwrap()).unwrap();
+        let mut dst = Db::open_in_memory().unwrap();
+        let strip = settings::Settings {
+            strip_query_strings: true,
+            ..Default::default()
+        };
+        settings::save(&dst.conn, &strip).unwrap();
+        import(&mut dst.conn, &json).unwrap();
+        let n: i64 = dst
+            .conn
+            .query_row(
+                "SELECT count(*) FROM tab WHERE url || normalized_url LIKE '%secret%'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(n, 0);
     }

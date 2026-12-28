@@ -175,3 +175,16 @@ for (const [name, path] of [["pill", "/?view=island"], ["notch", "/?view=island&
     expect(errors).toEqual([]);
   });
 }
+
+test("a failed recovery says so on top of the recovery window", async ({ page }) => {
+  await open(page, "light");
+  await page.evaluate(async () => {
+    const path = "/src/backend/mock.ts";
+    const { mockBackend } = await import(path);
+    mockBackend.restore = () => Promise.reject(new Error("disk is full"));
+  });
+  await page.getByRole("button", { name: "Simulate bad restore" }).click();
+  await page.getByRole("button", { name: "Bring them back" }).click();
+  // A click only lands if nothing covers the message.
+  await page.getByRole("alert").getByRole("button", { name: "Dismiss" }).click({ timeout: 5000 });
+});

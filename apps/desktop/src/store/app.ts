@@ -240,14 +240,17 @@ export const useApp = create<State>((set, get) => ({
     const neighbor = remaining[Math.min(idx, remaining.length - 1)];
     if (get().selectedId === id) void get().select(neighbor?.id ?? null);
     const timer = setTimeout(() => {
-      void backend.deleteSnapshot(id).finally(() => {
-        deleting.delete(id);
-        void get().refresh();
-      });
+      void backend
+        .deleteSnapshot(id)
+        .catch(() => get().toast({ text: "Could not delete the snapshot.", tone: "error" }))
+        .finally(() => {
+          deleting.delete(id);
+          void get().refresh();
+        });
     }, 5000);
     get().toast(
       {
-        text: "Snapshot deleted.",
+        text: "This snapshot will be deleted in 5 seconds.",
         undo: () => {
           clearTimeout(timer);
           deleting.delete(id);
@@ -279,8 +282,15 @@ export const useApp = create<State>((set, get) => ({
   },
 
   async setPaused(p) {
-    set({ status: get().status ? { ...get().status!, paused: p } : null });
-    await backend.setPaused(p);
+    const patch = (paused: boolean) => set({ status: get().status ? { ...get().status!, paused } : null });
+    patch(p);
+    try {
+      await backend.setPaused(p);
+    } catch {
+      patch(!p);
+      get().toast({ text: p ? "Could not pause. Tracking is still on." : "Could not resume. Tracking is still paused.", tone: "error" });
+      return;
+    }
     get().toast({ text: p ? "Tracking paused in the app and every paired browser." : "Tracking resumed." }, 2500);
   },
 

@@ -71,19 +71,6 @@ impl Retention {
     }
 }
 
-/// Ids to delete, oldest first, with one retention for every source.
-pub fn plan(snaps: &[Candidate], retention_days: u32, max_snapshots: u32, now: i64) -> Vec<i64> {
-    plan_with(
-        snaps,
-        &Retention {
-            default_days: retention_days,
-            by_source: HashMap::new(),
-            max_snapshots,
-        },
-        now,
-    )
-}
-
 /// Ids to delete, oldest first. Each snapshot is judged by its own source's retention.
 pub fn plan_with(snaps: &[Candidate], r: &Retention, now: i64) -> Vec<i64> {
     let max_snapshots = r.max_snapshots;
@@ -130,6 +117,14 @@ mod tests {
     }
     const NOW: i64 = 1000 * DAY_MS;
 
+    fn days_30(max_snapshots: u32) -> Retention {
+        Retention {
+            default_days: 30,
+            max_snapshots,
+            ..Default::default()
+        }
+    }
+
     #[test]
     fn deletes_older_than_retention() {
         let s = vec![
@@ -137,7 +132,7 @@ mod tests {
             c(2, "a", 10, false, false),
             c(3, "a", 1, false, false),
         ];
-        assert_eq!(plan(&s, 30, 2000, NOW), vec![1]);
+        assert_eq!(plan_with(&s, &days_30(2000), NOW), vec![1]);
     }
 
     #[test]
@@ -150,13 +145,13 @@ mod tests {
             c(5, "a", 50, false, false), // latest for a
             c(6, "b", 45, false, false), // latest for b
         ];
-        assert_eq!(plan(&s, 30, 2000, NOW), vec![2, 3]);
+        assert_eq!(plan_with(&s, &days_30(2000), NOW), vec![2, 3]);
     }
 
     #[test]
     fn max_count_trims_oldest_unprotected() {
         let s: Vec<_> = (1..=10).map(|i| c(i, "a", 20 - i, false, false)).collect();
-        assert_eq!(plan(&s, 30, 7, NOW), vec![1, 2, 3]);
+        assert_eq!(plan_with(&s, &days_30(7), NOW), vec![1, 2, 3]);
     }
 
     #[test]
@@ -192,7 +187,7 @@ mod tests {
             c(2, "a", 4, true, false),
             c(3, "a", 3, false, false),
         ];
-        assert_eq!(plan(&s, 30, 1, NOW), Vec::<i64>::new());
+        assert_eq!(plan_with(&s, &days_30(1), NOW), Vec::<i64>::new());
     }
 
     #[test]
@@ -201,6 +196,6 @@ mod tests {
         let mut old = c(1, "a", 100, false, false);
         old.last_seen_at = NOW - DAY_MS;
         let s = vec![old, c(2, "a", 0, false, false)];
-        assert!(plan(&s, 30, 2000, NOW).is_empty());
+        assert!(plan_with(&s, &days_30(2000), NOW).is_empty());
     }
 }

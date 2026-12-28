@@ -28,7 +28,7 @@ impl IngestPolicy {
         any_match(&self.excluded, url)
     }
 
-    fn rewrite(&self, url: &str) -> String {
+    pub fn rewrite(&self, url: &str) -> String {
         if self.strip_query {
             strip_query(url)
         } else {

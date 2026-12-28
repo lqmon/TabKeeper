@@ -475,6 +475,9 @@ function DataPanel() {
       const r = await backend.importHistory();
       if (!r) return;
       toast({ text: `Imported ${plural(r.snapshotsAdded, "snapshot")}${r.snapshotsSkipped ? `, ${r.snapshotsSkipped} already here` : ""}${r.tabsExcluded ? `, ${plural(r.tabsExcluded, "excluded tab")} left out` : ""}.` }, 5000);
+      if (r.snapshotsAdded && r.snapshotsExpiring) {
+        toast({ text: `${plural(r.snapshotsExpiring, "snapshot")} will be deleted at the next cleanup, because of your History limits. To keep them, raise “Keep snapshots for” or “At most” now.`, tone: "warn" }, 20_000);
+      }
       await useApp.getState().refresh();
     } catch (e) {
       toast({ text: `Import failed: ${String(e)}`, tone: "error" });
@@ -494,7 +497,7 @@ function DataPanel() {
       <Row label="Export history" hint="Every snapshot, tab and app as one JSON file. Settings are not included.">
         <button className="btn" onClick={() => void exportIt()}><Download className="h-4 w-4" aria-hidden /> Export…</button>
       </Row>
-      <Row label="Import history" hint="Adds snapshots from an export. Ones already here are skipped; your excluded sites are applied.">
+      <Row label="Import history" hint="Adds snapshots from an export. Ones already here are skipped; your excluded sites and “Strip query strings” are applied, and so are your History limits at the next cleanup.">
         <button className="btn" onClick={() => void importIt()}><Upload className="h-4 w-4" aria-hidden /> Import…</button>
       </Row>
       <Row label="Delete all data" hint="Removes the database, its journal files and the favicon cache, forgets paired browsers and resets settings. This cannot be undone.">

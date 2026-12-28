@@ -45,6 +45,8 @@ function RestoreDialog({ open, onOpenChange }: { open: boolean; onOpenChange(v: 
         tone: out.failed.length ? "warn" : "ok",
       });
       onOpenChange(false);
+    } catch (e) {
+      toast({ text: `Couldn't restore: ${String(e)}`, tone: "error" });
     } finally {
       setBusy(false);
     }
