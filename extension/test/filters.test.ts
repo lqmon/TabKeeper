@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBrokenTab, isTrackableUrl } from "../src/lib/filters";
+import { clip, isBrokenTab, isTrackableUrl } from "../src/lib/filters";
 
 const off = { includeInternalPages: false };
 const on = { includeInternalPages: true };
@@ -45,4 +45,9 @@ describe("isBrokenTab", () => {
     expect(isBrokenTab({ url: "https://a.com", title: "", discarded: true, status: "unloaded" }, "https://a.com")).toBe(false);
     expect(isBrokenTab({ url: "https://a.com", title: "A", discarded: true })).toBe(false);
   });
+});
+
+it("clips by characters without cutting an emoji in half", () => {
+  expect(clip("ab😀cd", 3)).toBe("ab😀");
+  expect(clip("あ".repeat(10), 10)).toBe("あ".repeat(10));
 });

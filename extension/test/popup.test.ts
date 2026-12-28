@@ -7,7 +7,7 @@ describe("popup view", () => {
     expect(v).toMatchObject({ headline: "Needs pairing", showPairing: true, showActions: false, tone: "off" });
   });
   it("app not running", () => {
-    expect(viewFor({ state: "app_not_running", paused: false, lastResult: null, buffered: 0 }, 0)).toMatchObject({ headline: "App not running", tone: "warn" });
+    expect(viewFor({ state: "app_not_running", paused: false, lastResult: null, buffered: 0 }, 0)).toMatchObject({ headline: "App not running", tone: "warn", showPairing: true });
   });
   it("paired shows last snapshot time and count", () => {
     const v = viewFor({ state: "paired", paused: false, lastResult: { at: 1000, state: "paired", tabCount: 7 }, buffered: 0 }, 13_000);

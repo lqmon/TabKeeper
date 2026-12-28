@@ -139,13 +139,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const showStatus = (s: TrackerStatus) => {
     const text: Record<TrackerStatus, [string, string]> = {
       "not-paired": ["$(history) TabKeeper: pair", "Not paired with the TabKeeper app. Click to pair."],
-      "app-not-running": ["$(history) TabKeeper: app not running", "The TabKeeper app isn't running. Tabs are sent when it is."],
+      "app-not-running": ["$(history) TabKeeper: app not running", "The TabKeeper app isn't running. Tabs are sent when it is. If you deleted its data, click to pair again."],
       paused: ["$(debug-pause) TabKeeper: paused", "Tracking is paused in the TabKeeper app."],
       ok: ["$(history)", "TabKeeper is keeping this window's tabs."],
       error: ["$(warning) TabKeeper", "The TabKeeper app refused the last snapshot. See the app for details."],
     };
     [status.text, status.tooltip] = text[s];
-    status.command = s === "not-paired" ? "tabkeeper.pair" : undefined;
+    status.command = s === "not-paired" || s === "app-not-running" ? "tabkeeper.pair" : undefined;
     status.show();
   };
 
@@ -190,6 +190,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       validateInput: (v) => (/^[A-Za-z0-9]{6}$/.test(v.trim()) ? undefined : "The code has 6 letters and digits."),
     });
     if (!code) return;
+    const oldKey = await secrets.get(SERVER_KEY);
     try {
       // Pairing with a new code: forget the old app's key first, so discovery finds the new app.
       await secrets.delete(SERVER_KEY);
@@ -205,6 +206,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void vscode.window.showInformationMessage("TabKeeper: paired. Editor tabs of every window are kept from now on.");
       await tracker.send("manual");
     } catch (e) {
+      if (oldKey && !(await secrets.get(SERVER_KEY))) await secrets.store(SERVER_KEY, oldKey);
       const msg =
         e instanceof TransportError && e.kind === "bad_pairing_code"
           ? "That code is wrong or has expired. Get a new one in the TabKeeper app."

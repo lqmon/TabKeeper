@@ -1,7 +1,7 @@
 // The browser's recently-closed list, flattened to tabs, newest first.
 import type { ClosedTab } from "@tabkeeper/shared";
 import { MAX_URL_LENGTH } from "@tabkeeper/shared";
-import { isTrackableUrl } from "../lib/filters";
+import { clip, isTrackableUrl } from "../lib/filters";
 
 interface RawSession {
   lastModified?: number;
@@ -23,7 +23,7 @@ export function flattenClosed(sessions: RawSession[], opts: { includeInternalPag
     for (const t of tabs) {
       if (t.incognito && !opts.includePrivateWindows) continue;
       if (!isTrackableUrl(t.url, opts) || t.url.length > MAX_URL_LENGTH) continue;
-      out.push({ url: t.url, title: (t.title ?? "").slice(0, 4096), closedAt });
+      out.push({ url: t.url, title: clip(t.title ?? "", 4096), closedAt });
       if (out.length >= max) return out;
     }
   }

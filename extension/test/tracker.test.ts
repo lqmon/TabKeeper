@@ -153,6 +153,18 @@ describe("Tracker basics", () => {
     expect((await tracker.popupState()).state).toBe("needs_pairing");
   });
 
+  it("keeps the old pairing when pairing again fails", async () => {
+    const { tracker, store, transport } = setup();
+    await store.local.set("token", TOKEN);
+    await store.local.set("serverKey", "old");
+    transport.pair = vi.fn(async () => {
+      expect(await store.local.get("token")).toBeUndefined();
+      throw new TransportError("app_not_running", "down");
+    });
+    await tracker.handle({ type: "pair", code: "AAAAAA" });
+    expect([await store.local.get("token"), await store.local.get("serverKey")]).toEqual([TOKEN, "old"]);
+  });
+
   it("explains a wrong pairing code", async () => {
     const { tracker, transport } = setup();
     transport.pair = vi.fn(async () => {
@@ -264,6 +276,21 @@ describe("offline buffer", () => {
     await tracker.send("manual");
     expect(sent).toHaveLength(1);
     expect(await store.local.get("buffer")).toEqual([]);
+  });
+
+  it("keeps everything while the app is busy, and sends it later", async () => {
+    const { tracker, sent, store, transport, setTabs } = setup();
+    await store.local.set("token", TOKEN);
+    transport.down = true;
+    await tracker.send("change");
+    transport.down = false;
+    setTabs(["https://b.com"]);
+    transport.fail = new TransportError("busy", "429 rate_limited");
+    await tracker.send("change");
+    expect(await store.local.get("buffer")).toHaveLength(2);
+    transport.fail = undefined;
+    await tracker.send("change");
+    expect(sent).toHaveLength(3);
   });
 
   it("snapshots taken before re-pairing are delivered after pairing", async () => {

@@ -1,7 +1,7 @@
 // Turns the browser's window/tab lists into a protocol snapshot.
 import type { GroupColor, TabInfo, TabStatus, WindowInfo } from "@tabkeeper/shared";
 import { MAX_TABS_PER_SNAPSHOT, MAX_URL_LENGTH } from "@tabkeeper/shared";
-import { isBrokenTab, isErrorPageUrl, isTrackableUrl } from "../lib/filters";
+import { clip, isBrokenTab, isErrorPageUrl, isTrackableUrl } from "../lib/filters";
 
 export interface RawTab {
   id?: number;
@@ -84,11 +84,11 @@ export function buildTabs(
         windowId: t.windowId,
         index: t.index,
         url,
-        title: (t.title ?? "").slice(0, 4096),
+        title: clip(t.title ?? "", 4096),
         active: t.active,
         pinned: t.pinned,
         groupId: t.groupId !== undefined && t.groupId >= 0 ? t.groupId : null,
-        groupTitle: g?.title?.slice(0, 256) ?? null,
+        groupTitle: g?.title ? clip(g.title, 256) : null,
         groupColor: g && COLORS.has(g.color as GroupColor) ? (g.color as GroupColor) : null,
         discarded: Boolean(t.discarded),
         status: status(t.status, t.discarded),

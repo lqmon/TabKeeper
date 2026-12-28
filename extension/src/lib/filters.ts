@@ -79,3 +79,8 @@ export function isBrokenTab(tab: TabLike, previousRealUrl?: string): boolean {
   if (!tab.discarded && tab.status === "complete" && title === "" && previousRealUrl !== undefined) return true;
   return false;
 }
+
+/** At most `max` characters, counted like the app does. Never cuts an emoji in half, which the app would refuse. */
+export function clip(s: string, max: number): string {
+  return s.length > max ? [...s].slice(0, max).join("") : s;
+}

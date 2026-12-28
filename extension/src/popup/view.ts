@@ -9,6 +9,8 @@ export interface PopupView {
   showActions: boolean;
 }
 
+const PAIR_AGAIN = "If it is running and you deleted its data, pair again with the code it shows.";
+
 export function ago(ms: number, now: number): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 60) return `${s}s ago`;
@@ -31,10 +33,11 @@ export function viewFor(s: PopupState, now: number): PopupView {
       headline: "App not running",
       detail:
         s.buffered > 0
-          ? `Start the TabKeeper desktop app. ${s.buffered} snapshot${s.buffered === 1 ? " is" : "s are"} saved here and will be sent when it connects.`
-          : "Start the TabKeeper desktop app. Tracking resumes when it connects.",
+          ? `Start the TabKeeper desktop app. ${s.buffered} snapshot${s.buffered === 1 ? " is" : "s are"} saved here and will be sent when it connects. ${PAIR_AGAIN}`
+          : `Start the TabKeeper desktop app. Tracking resumes when it connects. ${PAIR_AGAIN}`,
       tone: "warn",
-      showPairing: false,
+      // After "Delete all data" the app has a new key, which looks the same from here as no app at all.
+      showPairing: true,
       showActions: true,
     };
   }

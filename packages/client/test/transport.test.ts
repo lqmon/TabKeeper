@@ -62,6 +62,13 @@ describe("HttpTransport", () => {
     expect(e).toBeInstanceOf(TransportError);
     expect(e.kind).toBe("rejected");
   });
+
+  it("tells a busy app apart from a refused snapshot", async () => {
+    for (const status of [429, 500]) {
+      const f = fakeFetch(47653, { "/v1/snapshot": () => Response.json({ error: "internal" }, { status }) });
+      await expect(transport(f).t.sendSnapshot("x", {} as never)).rejects.toMatchObject({ kind: "busy" });
+    }
+  });
 });
 
 describe("app identity (SECURITY.md M1)", () => {

@@ -15,7 +15,8 @@ import {
   type StatusResponse,
 } from "@tabkeeper/shared";
 
-export type TransportErrorKind = "app_not_running" | "unauthorized" | "bad_pairing_code" | "rejected";
+/** `busy`: the app could not take it now (too many requests, or its own error); worth sending again. */
+export type TransportErrorKind = "app_not_running" | "unauthorized" | "bad_pairing_code" | "busy" | "rejected";
 
 export class TransportError extends Error {
   constructor(
@@ -128,7 +129,7 @@ export class HttpTransport implements Transport {
     const err = (await r.json().catch(() => ({ error: "internal" }))) as ErrorResponse;
     if (err.error === "unauthorized") throw new TransportError("unauthorized", err.detail ?? "unauthorized");
     if (err.error === "bad_pairing_code") throw new TransportError("bad_pairing_code", "wrong or expired code");
-    throw new TransportError("rejected", `${r.status} ${err.error}${err.detail ? `: ${err.detail}` : ""}`);
+    throw new TransportError(r.status === 429 || r.status >= 500 ? "busy" : "rejected", `${r.status} ${err.error}${err.detail ? `: ${err.detail}` : ""}`);
   }
 
   pair(req: PairRequest) {

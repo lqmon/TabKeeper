@@ -500,18 +500,18 @@ impl SnapshotPush {
             if t.url.is_empty() || t.url.len() > MAX_URL_LENGTH {
                 return Err("tab url empty or too long".into());
             }
-            if t.title.len() > MAX_TITLE_LENGTH {
+            if t.title.chars().count() > MAX_TITLE_LENGTH {
                 return Err("tab title too long".into());
             }
             if t.app_id.as_ref().is_some_and(|a| a.len() > 256) {
                 return Err("appId too long".into());
             }
-            if t.group_title.as_ref().is_some_and(|g| g.len() > 256) {
+            if t.group_title.as_ref().is_some_and(|g| g.chars().count() > 256) {
                 return Err("group title too long".into());
             }
         }
         for c in self.recently_closed.iter().flatten() {
-            if c.url.is_empty() || c.url.len() > MAX_URL_LENGTH || c.title.len() > MAX_TITLE_LENGTH {
+            if c.url.is_empty() || c.url.len() > MAX_URL_LENGTH || c.title.chars().count() > MAX_TITLE_LENGTH {
                 return Err("recentlyClosed entry out of bounds".into());
             }
         }
@@ -634,6 +634,20 @@ mod tests {
             Value::Array(a) => Value::Array(a.iter().map(strip_nulls).collect()),
             other => other.clone(),
         }
+    }
+
+    #[test]
+    fn title_limits_count_characters_not_bytes() {
+        let (_, _, v) = fixtures("valid")
+            .into_iter()
+            .find(|f| f.1 == "SnapshotPush.seven-tabs")
+            .unwrap();
+        let mut p: SnapshotPush = serde_json::from_value(v).unwrap();
+        p.tabs[0].title = "あ".repeat(MAX_TITLE_LENGTH);
+        p.tabs[0].group_title = Some("あ".repeat(256));
+        assert_eq!(p.validate(), Ok(()));
+        p.tabs[0].title.push('あ');
+        assert!(p.validate().is_err());
     }
 
     #[test]

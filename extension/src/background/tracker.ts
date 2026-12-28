@@ -223,7 +223,7 @@ export class Tracker {
       this.deps.onDelivered?.();
     } catch (e) {
       const kind = e instanceof TransportError ? e.kind : "rejected";
-      if (kind === "app_not_running" || kind === "unauthorized") {
+      if (kind !== "rejected") {
         const buffer = (await this.store.local.get("buffer")) ?? [];
         await this.store.local.set("buffer", addToBuffer(buffer, push, this.deps.bufferSize ?? DEFAULT_BUFFER_SIZE));
       }
@@ -231,7 +231,7 @@ export class Tracker {
     }
   }
 
-  /** Throws (leaving the rest buffered) if the app becomes unreachable mid-flush. */
+  /** Throws (leaving the rest buffered) if the app becomes unreachable or busy mid-flush. */
   async flushBuffer(token: string): Promise<number> {
     let sent = 0;
     for (;;) {
@@ -262,14 +262,23 @@ export class Tracker {
 
   async pair(code: string): Promise<void> {
     const clientId = await getClientId(this.store);
-    // Pairing with a new code: the old app identity no longer applies.
+    // Pairing with a new code: the old app identity no longer applies. The token goes with it, so it
+    // is never sent to an app that hasn't proved its key. Both come back if pairing fails.
+    const old = { token: await this.store.local.get("token"), serverKey: await this.store.local.get("serverKey") };
+    await this.store.local.set("token", undefined);
     await this.store.local.set("serverKey", undefined);
-    const { token, serverKey } = await this.deps.transport.pair({
-      code: code.trim().toUpperCase(),
-      clientId,
-      browser: await detectBrowser(),
-      extensionVersion: this.deps.extensionVersion,
-    });
+    const { token, serverKey } = await this.deps.transport
+      .pair({
+        code: code.trim().toUpperCase(),
+        clientId,
+        browser: await detectBrowser(),
+        extensionVersion: this.deps.extensionVersion,
+      })
+      .catch(async (e: unknown) => {
+        await this.store.local.set("serverKey", old.serverKey);
+        await this.store.local.set("token", old.token);
+        throw e;
+      });
     await this.store.local.set("token", token);
     await this.store.local.set("serverKey", serverKey);
     // A new pairing may be a fresh app database: send favicons and the closed list again.
