@@ -9,6 +9,7 @@ shasum -a 256 -c SHA256SUMS
 
 | Version | macOS | Windows | Linux | Extensions |
 | --- | --- | --- | --- | --- |
+| [v0.5.0](v0.5.0/NOTES.md) | [On GitHub](https://github.com/lqmon/TabKeeper/releases/tag/v0.5.0) | .exe, .msi | .deb, .AppImage | Browsers and editors |
 | [v0.4.1](v0.4.1/NOTES.md) | [On GitHub](https://github.com/lqmon/TabKeeper/releases/tag/v0.4.1) | .exe, .msi | .deb, .AppImage | Browsers and editors |
 | [v0.4.0](v0.4.0/NOTES.md) | [On GitHub](https://github.com/lqmon/TabKeeper/releases/tag/v0.4.0) | .exe, .msi | .deb, .AppImage | Browsers and editors |
 | [v0.3.0](v0.3.0/NOTES.md) | [On GitHub](https://github.com/lqmon/TabKeeper/releases/tag/v0.3.0) | .exe, .msi | .deb, .AppImage | Browsers and editors |
