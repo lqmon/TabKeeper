@@ -2,7 +2,7 @@
   "name": "tabkeeper-vscode",
   "displayName": "TabKeeper",
   "description": "Keeps a history of your open editor tabs in the TabKeeper desktop app, so the ones missing after a restart reopen in one click. Talks only to the app on 127.0.0.1.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "tabkeeper",
   "license": "MIT",
   "private": true,
