@@ -15,7 +15,22 @@
       "pinned": false,
       "windowKey": 1,
       "groupTitle": "Work",
-      "groupColor": "blue"
+      "groupColor": "blue",
+      "index": 2,
+      "active": true,
+      "bounds": {
+        "left": 720,
+        "top": 25,
+        "width": 720,
+        "height": 875
+      }
+    },
+    {
+      "url": "https://c.com",
+      "pinned": false,
+      "windowKey": 2,
+      "index": 0,
+      "windowId": 1234
     }
   ]
 }

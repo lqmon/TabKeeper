@@ -211,6 +211,7 @@ pub fn run() {
             commands::dismiss_recovery,
             commands::dismiss_missing,
             commands::restore,
+            commands::reopen_closed,
             commands::simulate_bad_restore,
             commands::timeline,
             commands::get_snapshot,

@@ -375,6 +375,7 @@ export const mockBackend: Backend = {
   },
   onOpenPalette: async () => () => {},
   onOpenTarget: async () => () => {},
+  reopenClosed: async () => {},
   recentlyClosed: async () => [
     { clientId: "chrome-main", browser: "chrome", url: "https://www.figma.com/file/x81Kq/TabKeeper-UI", title: "TabKeeper UI – Figma", closedAt: Date.now() - 4 * 60_000 },
     { clientId: "chrome-main", browser: "chrome", url: "https://stackoverflow.com/questions/31424561/sqlite-fts5-prefix-query", title: "SQLite FTS5 prefix query - Stack Overflow", closedAt: Date.now() - 22 * 60_000 },

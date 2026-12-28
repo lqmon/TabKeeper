@@ -29,7 +29,7 @@ const seven: SnapshotPush = {
   closing: false,
   windows: [
     { id: 1, order: 0, focused: true, incognito: false },
-    { id: 2, order: 1, focused: false, incognito: false },
+    { id: 2, order: 1, focused: false, incognito: false, bounds: { left: -1440, top: 25, width: 720, height: 875 } },
   ],
   tabs: [
     { windowId: 1, index: 0, url: "https://mail.example.com/inbox", title: "Inbox", active: false, pinned: true, groupId: null, groupTitle: null, groupColor: null, discarded: false, status: "complete", broken: false },
@@ -126,7 +126,8 @@ export const valid = {
     newWindow: true,
     tabs: [
       { url: "https://a.com", pinned: true, windowKey: 0, groupTitle: null, groupColor: null },
-      { url: "https://b.com", pinned: false, windowKey: 1, groupTitle: "Work", groupColor: "blue" },
+      { url: "https://b.com", pinned: false, windowKey: 1, groupTitle: "Work", groupColor: "blue", index: 2, active: true, bounds: { left: 720, top: 25, width: 720, height: 875 } },
+      { url: "https://c.com", pinned: false, windowKey: 2, index: 0, windowId: 1234 },
     ],
   } satisfies WsServerMessage,
   "WsClientMessage.auth": { type: "auth", token: "b".repeat(64) } satisfies WsClientMessage,
@@ -160,6 +161,7 @@ export const invalid: Record<string, unknown> = {
   "SnapshotPush.bad-source-kind": { ...seven, source: { kind: "spyware", app: "x", name: "x" } },
   "SnapshotPush.bad-source-app": { ...seven, source: { kind: "editor", app: "VS Code!", name: "x" } },
   "SnapshotPush.bad-position": { ...seven, tabs: [{ ...seven.tabs[0]!, position: { line: -1, character: 0, top: 0 } }] },
+  "SnapshotPush.bad-bounds": { ...seven, windows: [{ ...seven.windows[0]!, bounds: { left: 0.5, top: 0, width: 1, height: 1 } }] },
   "WsClientMessage.auth-bad-token": { type: "auth", token: "nope" },
   "WsServerMessage.reopen-missing-window-key": { type: "reopen", commandId: 1, newWindow: false, tabs: [{ url: "https://a.com", pinned: false }] },
 };

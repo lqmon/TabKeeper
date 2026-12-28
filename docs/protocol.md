@@ -101,6 +101,12 @@ One live socket per client (install, or editor window); a new connection replace
 
 Breaking changes bump `protocol`.
 
+## Window positions
+
+Browsers add `windows[].bounds` (`left`, `top`, `width`, `height`, whole numbers in the browser's own units). An app that is 0.4.1 or older answers 400 to it, and the extension then leaves it out.
+
+`reopen` may carry, per tab, `windowId` (the open window that has the rest of the tab's old window), `bounds` (where the old window was, for a new one), `index` and `active`. All are optional.
+
 ## Editor state
 
 Editors may add these to a snapshot; browsers never send them. An app that is 0.3.0 or older answers 400 to them, and the extension then leaves them out.

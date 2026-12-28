@@ -138,6 +138,7 @@ mod tests {
             order: 1,
             focused: false,
             incognito: true,
+            bounds: None,
         });
         let mut secret = base.tabs[0].clone();
         secret.window_id = 2;

@@ -198,6 +198,8 @@ mod tests {
                 active: 1,
                 incognito: false,
                 pinned: vec![],
+                id: None,
+                bounds: None,
             }],
         }
     }

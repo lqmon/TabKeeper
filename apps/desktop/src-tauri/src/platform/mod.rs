@@ -134,6 +134,17 @@ pub trait Platform: Send + Sync {
     ) -> Result<(), String> {
         self.open_urls_in_bundle(b.bundle_id, urls)
     }
+
+    /// Reopens tabs in their own windows in a browser read over Apple Events: whether each one
+    /// opened, in order (empty when the browser didn't answer). None when it can't be asked, so
+    /// nothing was opened. Callers pass URLs checked with `is_launchable`.
+    fn reopen_in_native_browser(
+        &self,
+        _b: &crate::core::native_browsers::NativeBrowser,
+        _tabs: &[crate::protocol::ReopenTab],
+    ) -> Option<Vec<bool>> {
+        None
+    }
 }
 
 /// Bundle ids, desktop ids: letters, digits and . - _ only, so they can never be read as options.

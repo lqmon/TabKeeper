@@ -18,7 +18,13 @@
       "id": 2,
       "order": 1,
       "focused": false,
-      "incognito": false
+      "incognito": false,
+      "bounds": {
+        "left": -1440,
+        "top": 25,
+        "width": 720,
+        "height": 875
+      }
     }
   ],
   "recentlyClosed": [

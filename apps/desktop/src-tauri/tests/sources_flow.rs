@@ -12,7 +12,7 @@ use tabkeeper_lib::core::documents::{path_to_file_url, OpenDocument};
 use tabkeeper_lib::core::native_browsers::{NativeBrowser, NativeRead, NativeWindow};
 use tabkeeper_lib::db::Db;
 use tabkeeper_lib::platform::Platform;
-use tabkeeper_lib::protocol::Browser;
+use tabkeeper_lib::protocol::{Bounds, Browser, ReopenTab};
 use tabkeeper_lib::server::restore::{restore, RestoreRequest};
 use tabkeeper_lib::server::{self, local, native, ServerEvent, ServerState};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -26,6 +26,8 @@ struct Machine {
     opened: Vec<(String, Vec<String>)>,
     /// What Safari answers over Apple Events.
     safari: Option<NativeRead>,
+    /// Safari can be asked to reopen tabs in their windows; what it was asked.
+    asked: Option<Vec<ReopenTab>>,
 }
 
 #[derive(Default, Clone)]
@@ -55,6 +57,12 @@ impl Platform for FakePlatform {
             ("safari", Some(r)) => r.clone(),
             _ => NativeRead::NotRunning,
         }
+    }
+    fn reopen_in_native_browser(&self, _: &NativeBrowser, tabs: &[ReopenTab]) -> Option<Vec<bool>> {
+        let asked = &mut self.0.lock().unwrap().asked;
+        *asked.as_mut()? = tabs.to_vec();
+        // The last one fails.
+        Some((1..=tabs.len()).map(|i| i < tabs.len()).collect())
     }
     fn open_urls_in_bundle(&self, bundle: &str, urls: &[String]) -> Result<(), String> {
         self.0.lock().unwrap().opened.push((bundle.to_string(), urls.to_vec()));
@@ -348,6 +356,8 @@ fn safari_tabs(pid: i32, urls: &[&str]) -> NativeRead {
             active: 1,
             incognito: false,
             pinned: vec![],
+            id: None,
+            bounds: None,
         }],
     }
 }
@@ -411,4 +421,68 @@ async fn safari_without_the_extension_recovers_after_a_relaunch() {
     )
     .await;
     assert_eq!(status, 400);
+}
+
+#[tokio::test]
+async fn safari_tabs_go_back_to_their_own_windows() {
+    let (st, _, fake) = start().await;
+    {
+        let db = st.db.lock().unwrap();
+        let mut s = tabkeeper_lib::db::settings::load(&db.conn).unwrap();
+        s.native_browsers = vec!["safari".into()];
+        tabkeeper_lib::db::settings::save(&db.conn, &s).unwrap();
+    }
+    let right = Bounds {
+        left: 700,
+        top: 30,
+        width: 600,
+        height: 800,
+    };
+    let read = |pid: i32, windows: &[(i64, Option<Bounds>, &[&str])]| {
+        let windows = windows.iter().map(|(id, bounds, urls)| {
+            let NativeRead::Tabs { mut windows, .. } = safari_tabs(pid, urls) else {
+                panic!()
+            };
+            (windows[0].id, windows[0].bounds) = (Some(*id), *bounds);
+            windows.remove(0)
+        });
+        Some(NativeRead::Tabs {
+            pid,
+            windows: windows.collect(),
+        })
+    };
+    let (a, b, c, d) = ("https://a.com/", "https://b.com/", "https://c.com/", "https://d.com/");
+    let mut rx = st.events.subscribe();
+    {
+        let mut m = fake.0.lock().unwrap();
+        m.boot = "boot-9".into();
+        m.asked = Some(vec![]);
+        m.safari = read(100, &[(11, None, &[a, b]), (12, Some(right), &[c, d])]);
+    }
+    native::sample_once(&st);
+    // Relaunched: the left window is back with one tab, the right one is gone.
+    fake.0.lock().unwrap().safari = read(200, &[(57, None, &[a])]);
+    native::sample_once(&st);
+    native::sample_once(&st);
+    let (id, ..) = wait_recovery(&mut rx).await;
+
+    let out = restore(st.clone(), recovery_request(id)).await.unwrap();
+    let m = fake.0.lock().unwrap();
+    let asked: Vec<_> = m
+        .asked
+        .as_ref()
+        .unwrap()
+        .iter()
+        .map(|t| (t.url.as_str(), t.window_id, t.bounds))
+        .collect();
+    assert_eq!(
+        asked,
+        [(b, Some(57), None), (c, None, Some(right)), (d, None, Some(right))]
+    );
+    // Told which one failed, and nothing is opened twice.
+    assert_eq!(
+        (out.opened.len(), out.failed.len(), out.failed[0].url.as_str()),
+        (2, 1, d)
+    );
+    assert!(m.opened.is_empty());
 }

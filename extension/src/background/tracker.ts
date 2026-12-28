@@ -61,6 +61,16 @@ export function sig(s: string): string {
   return (h >>> 0).toString(16) + ":" + s.length;
 }
 
+/** TabKeeper 0.4.1 and older refuse window positions, so they get the snapshot without them. */
+async function sendSnapshot(transport: Transport, token: string, push: SnapshotPush) {
+  try {
+    return await transport.sendSnapshot(token, push);
+  } catch (e) {
+    if (!(e instanceof TransportError && e.kind === "rejected") || !push.windows.some((w) => w.bounds)) throw e;
+    return transport.sendSnapshot(token, { ...push, windows: push.windows.map(({ bounds: _bounds, ...w }) => w) });
+  }
+}
+
 export class Tracker {
   private debounce: ReturnType<typeof setTimeout> | undefined;
   private closingSeen = false;
@@ -216,7 +226,7 @@ export class Tracker {
     try {
       if (!token) throw new TransportError("unauthorized", "not paired");
       await this.flushBuffer(token);
-      const ack = await this.deps.transport.sendSnapshot(token, push);
+      const ack = await sendSnapshot(this.deps.transport, token, push);
       await this.markAccepted(push, closedSig);
       if (ack.paused) await this.store.local.set("paused", true);
       await this.store.local.set("lastResult", { at: this.now(), state: "paired", tabCount });
@@ -239,7 +249,7 @@ export class Tracker {
       const next = buffer[0];
       if (!next) return sent;
       try {
-        await this.deps.transport.sendSnapshot(token, next);
+        await sendSnapshot(this.deps.transport, token, next);
         sent++;
       } catch (e) {
         // The app refused this one for good (validation): drop it rather than block the queue.

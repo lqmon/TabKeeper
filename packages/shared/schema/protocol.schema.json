@@ -80,6 +80,16 @@
         },
         "incognito": {
           "type": "boolean"
+        },
+        "bounds": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Bounds"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -515,6 +525,23 @@
               "type": "null"
             }
           ]
+        },
+        "windowId": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "The open window this tab belongs in, when the rest of its old window is still there."
+        },
+        "bounds": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Bounds"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },
@@ -758,6 +785,39 @@
           ],
           "maxLength": 8192,
           "description": "Split layout and focused column, as JSON. Written and read by the editor extension only."
+        }
+      }
+    },
+    "Bounds": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where a browser window was on the screen, in the browser's own units.",
+      "required": [
+        "left",
+        "top",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "left": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "top": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "width": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "height": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
         }
       }
     }

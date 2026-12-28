@@ -295,6 +295,7 @@ export interface Backend {
   updateSettings(settings: Settings): Promise<Settings>;
   prunePreview(retentionDays: number, maxSnapshots: number, retentionBySource?: Record<string, number>): Promise<PruneReport>;
   recentlyClosed(): Promise<ClosedRow[]>;
+  reopenClosed(clientId: string, url: string): Promise<void>;
   snapshotApps(id: number): Promise<AppEntry[]>;
   runningApps(): Promise<RunningApp[]>;
   launchApp(entryId: number): Promise<void>;

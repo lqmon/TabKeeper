@@ -1,5 +1,5 @@
 // Turns the browser's window/tab lists into a protocol snapshot.
-import type { GroupColor, TabInfo, TabStatus, WindowInfo } from "@tabkeeper/shared";
+import type { Bounds, GroupColor, TabInfo, TabStatus, WindowInfo } from "@tabkeeper/shared";
 import { MAX_TABS_PER_SNAPSHOT, MAX_URL_LENGTH } from "@tabkeeper/shared";
 import { clip, isBrokenTab, isErrorPageUrl, isTrackableUrl } from "../lib/filters";
 
@@ -24,6 +24,10 @@ export interface RawWindow {
   focused: boolean;
   incognito: boolean;
   type?: string;
+  left?: number;
+  top?: number;
+  width?: number;
+  height?: number;
   tabs?: RawTab[];
 }
 
@@ -36,6 +40,11 @@ export interface RawGroup {
 export interface BuildOptions {
   includeInternalPages: boolean;
   includePrivateWindows: boolean;
+}
+
+function boundsOf({ left, top, width, height }: RawWindow): Bounds | undefined {
+  if (left === undefined || top === undefined || width === undefined || height === undefined) return undefined;
+  return { left: Math.round(left), top: Math.round(top), width: Math.round(width), height: Math.round(height) };
 }
 
 const COLORS = new Set<GroupColor>(["grey", "blue", "red", "yellow", "green", "pink", "purple", "cyan", "orange"]);
@@ -64,7 +73,7 @@ export function buildTabs(
   const normal = windows.filter((w) => w.id !== undefined && (w.type === undefined || w.type === "normal"));
   normal.forEach((w, order) => {
     if (w.incognito && !opts.includePrivateWindows) return;
-    outWindows.push({ id: w.id!, order, focused: w.focused, incognito: w.incognito });
+    outWindows.push({ id: w.id!, order, focused: w.focused, incognito: w.incognito, bounds: boundsOf(w) });
     for (const t of w.tabs ?? []) {
       if (t.incognito && !opts.includePrivateWindows) continue;
       // A tab that is still navigating reports the destination in pendingUrl.

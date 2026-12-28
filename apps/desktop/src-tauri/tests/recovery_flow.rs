@@ -299,6 +299,140 @@ async fn reopen_through_the_extension_websocket() {
     );
 }
 
+/// Connects as the extension, answers one reopen command with "ok" for every tab, and returns it.
+async fn fake_extension(app: &App, token: &str) -> tokio::task::JoinHandle<Value> {
+    let mut req = format!("ws://127.0.0.1:{}/v1/ws", app.addr.port())
+        .into_client_request()
+        .unwrap();
+    req.headers_mut().insert("Origin", ORIGIN.parse().unwrap());
+    let (mut ws, _) = tokio_tungstenite::connect_async(req).await.unwrap();
+    let auth = json!({ "type": "auth", "token": token }).to_string();
+    ws.send(Message::Text(auth.into())).await.unwrap();
+    ws.next().await.unwrap().unwrap(); // ready
+    tokio::spawn(async move {
+        loop {
+            let m: Value = serde_json::from_str(ws.next().await.unwrap().unwrap().to_text().unwrap()).unwrap();
+            if m["type"] != "reopen" {
+                continue;
+            }
+            let results: Vec<Value> = m["tabs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|t| json!({ "url": t["url"], "ok": true }))
+                .collect();
+            let done = json!({ "type": "result", "commandId": m["commandId"], "results": results }).to_string();
+            ws.send(Message::Text(done.into())).await.unwrap();
+            return m;
+        }
+    })
+}
+
+#[tokio::test]
+async fn missing_tabs_go_back_to_their_own_windows() {
+    let app = start().await;
+    let token = pair(&app).await;
+    let mut rx = app.st.events.subscribe();
+    let bounds = |left: i32| json!({ "left": left, "top": 25, "width": 720, "height": 875 });
+    // (window, address) pairs; windows are listed by id with their left edge.
+    let snap = |session: &str, at: i64, windows: &[(i64, i32)], tabs: &[(i64, &str)]| {
+        let mut s = snapshot(session, at, &tabs.iter().map(|t| t.1).collect::<Vec<_>>());
+        s["windows"] = windows
+            .iter()
+            .enumerate()
+            .map(|(i, (id, left))| {
+                json!({ "id": id, "order": i, "focused": i == 0, "incognito": false, "bounds": bounds(*left) })
+            })
+            .collect();
+        for (i, (w, _)) in tabs.iter().enumerate() {
+            s["tabs"][i]["windowId"] = json!(w);
+        }
+        s
+    };
+    let [a, b, c, d, e, f, g] = SEVEN;
+    let now = 1_763_800_000_000;
+    let before = [(1, a), (1, b), (2, c), (2, d), (2, e), (3, f), (3, g)];
+    send(
+        &app,
+        &token,
+        &snap("sess-before-001", now, &[(1, 0), (2, 0), (3, 1440)], &before),
+    )
+    .await;
+    // The second window is dragged next to the first: same tabs, so the same snapshot, new place.
+    send(
+        &app,
+        &token,
+        &snap("sess-before-001", now + 1, &[(1, 0), (2, 720), (3, 1440)], &before),
+    )
+    .await;
+    // The third window is lost, and the other two come back in the other order with new ids.
+    let after = snap(
+        "sess-after-0001",
+        now + 60_000,
+        &[(82, 720), (81, 0)],
+        &[(82, d), (82, e), (81, a)],
+    );
+    send(&app, &token, &after).await;
+    send(&app, &token, &after).await;
+    let rid = wait_recovery(&mut rx).await;
+
+    let ext = fake_extension(&app, &token).await;
+    let req: RestoreRequest = serde_json::from_value(json!({ "what": "missing", "recoveryId": rid })).unwrap();
+    restore(app.st.clone(), req).await.unwrap();
+    let m = ext.await.unwrap();
+    assert_eq!(m["newWindow"], json!(true), "the lost window gets its own again");
+    let got: Vec<Value> = m["tabs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| json!([t["url"], t["windowId"], t["bounds"]["left"]]))
+        .collect();
+    let lost = Value::Null;
+    assert_eq!(
+        got,
+        [
+            json!([b, 81, 0]),
+            json!([c, 82, 720]),
+            json!([f, lost, 1440]),
+            json!([g, lost, 1440])
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_recently_closed_tab_reopens_only_if_the_browser_listed_it() {
+    use tabkeeper_lib::server::restore::reopen_closed;
+    let app = start().await;
+    let token = pair(&app).await;
+    let mut s = snapshot("sess-before-001", 1_763_800_000_000, &SEVEN);
+    s["recentlyClosed"] = json!([
+        { "url": "https://closed.example/", "title": "Closed", "closedAt": 1 },
+        { "url": "file:///etc/hosts", "title": "hosts", "closedAt": 1 },
+    ]);
+    send(&app, &token, &s).await;
+    let reopen = |url: &str| reopen_closed(app.st.clone(), CLIENT.into(), url.into());
+
+    // Without the extension the OS opens it, web pages only.
+    reopen("https://closed.example/").await.unwrap();
+    assert_eq!(
+        *app.opened.0.lock().unwrap(),
+        [(Browser::Chrome, vec!["https://closed.example/".to_string()])]
+    );
+    assert!(reopen("https://never-closed.example/").await.is_err());
+    assert!(reopen("file:///etc/hosts").await.is_err());
+
+    let ext = fake_extension(&app, &token).await;
+    reopen("https://closed.example/").await.unwrap();
+    let m = ext.await.unwrap();
+    assert_eq!(m["tabs"][0]["url"], "https://closed.example/");
+    assert_eq!(m["newWindow"], json!(false));
+    assert_eq!(
+        app.opened.0.lock().unwrap().len(),
+        1,
+        "the extension did it, not the OS"
+    );
+}
+
 #[tokio::test]
 async fn websocket_rejects_bad_token_and_bad_origin() {
     let app = start().await;

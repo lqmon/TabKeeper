@@ -159,13 +159,78 @@ function run(argv) {
         var active = 0, incognito = false;
         try { active = safari ? w.currentTab.index() : w.activeTabIndex(); } catch (e) {}
         try { incognito = !safari && w.mode() === "incognito"; } catch (e) {}
-        out.push({ urls: urls, titles: titles, active: active, incognito: incognito });
+        var wid = null, bounds = null;
+        try { wid = Number(w.id()); } catch (e) {}
+        try {
+          var r = w.bounds();
+          bounds = { left: Math.round(r.x), top: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
+        } catch (e) {}
+        out.push({ urls: urls, titles: titles, active: active, incognito: incognito, id: wid, bounds: bounds });
       } catch (e) {}
     }
   } catch (e) {
     return JSON.stringify({ error: e.errorNumber === -1743 ? "denied" : "failed" });
   }
   return JSON.stringify({ windows: out });
+}
+"#;
+
+/// Runs as `osascript -l JavaScript -e REOPEN_SCRIPT <bundle id> <safari|chromium> <JSON list of
+/// ReopenTab>`. Puts each tab in its open window (`windowId`), or in a new window at `bounds` shared
+/// by the tabs with the same `windowKey`; the front window is the fallback. Prints a JSON list with
+/// true for each tab that opened, or `null` when nothing was tried (not running, no permission).
+pub const REOPEN_SCRIPT: &str = r#"
+function run(argv) {
+  var safari = argv[1] === "safari", tabs = JSON.parse(argv[2]);
+  var app;
+  try {
+    app = Application(argv[0]);
+    if (!app.running()) return "null";
+    app.windows.length;
+  } catch (e) { return "null"; }
+  function byId(id) {
+    try {
+      var w = app.windows.byId(safari ? Number(id) : String(id));
+      w.tabs.length;
+      return w;
+    } catch (e) { return null; }
+  }
+  function front() { return app.windows.length ? byId(app.windows[0].id()) : null; }
+  function ids() { return app.windows().map(function (w) { return String(w.id()); }); }
+  function newWindow(t) {
+    var w;
+    try {
+      var before = ids();
+      if (safari) app.Document({ url: t.url }).make();
+      else app.Window().make();
+      // Found by its id: a mix-up would move one of the user's own windows.
+      w = byId(ids().filter(function (i) { return before.indexOf(i) < 0; })[0]);
+      if (!safari) w.tabs[0].url = t.url;
+    } catch (e) { return null; }
+    var b = t.bounds;
+    try { if (b) w.bounds = { x: b.left, y: b.top, width: b.width, height: b.height }; } catch (e) {}
+    return w;
+  }
+  var windows = {}, active = [];
+  var done = tabs.map(function (t) {
+    try {
+      var w = windows[t.windowKey] || (t.windowId ? byId(t.windowId) || front() : null);
+      var made = !w && (w = newWindow(t));
+      w = w || front();
+      windows[t.windowKey] = w;
+      if (!made) w.tabs.push(app.Tab({ url: t.url }));
+      if (t.active) active.push([w, w.tabs.length]);
+      return true;
+    } catch (e) { return false; }
+  });
+  active.forEach(function (a) {
+    try {
+      if (safari) a[0].currentTab = a[0].tabs[a[1] - 1];
+      else a[0].activeTabIndex = a[1];
+    } catch (e) {}
+  });
+  try { app.activate(); } catch (e) {}
+  return JSON.stringify(done);
 }
 "#;
 
@@ -181,6 +246,11 @@ pub struct NativeWindow {
     /// Per tab, when known (session files); empty from Apple Events.
     #[serde(default)]
     pub pinned: Vec<bool>,
+    /// The browser's own window id and place, from Apple Events.
+    #[serde(default)]
+    pub id: Option<i64>,
+    #[serde(default)]
+    pub bounds: Option<Bounds>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -246,12 +316,13 @@ pub fn build_push(b: &NativeBrowser, windows: &[NativeWindow], session: &str, no
     let mut wins = vec![];
     let mut tabs = vec![];
     for (wi, w) in windows.iter().enumerate() {
-        let id = wi as i64 + 1;
+        let id = w.id.unwrap_or(wi as i64 + 1);
         wins.push(WindowInfo {
             id,
             order: wi as u32,
             focused: wi == 0,
             incognito: w.incognito,
+            bounds: w.bounds,
         });
         let mut index = 0;
         for (ti, url) in w.urls.iter().enumerate() {
@@ -328,6 +399,8 @@ mod tests {
             active,
             incognito,
             pinned: vec![],
+            id: None,
+            bounds: None,
         };
         let p = build_push(
             chrome,

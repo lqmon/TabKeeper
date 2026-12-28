@@ -50,6 +50,15 @@ function Sidebar() {
   const setTheme = useApp((s) => s.setTheme);
   const [closed, setClosed] = useState<ClosedRow[]>([]);
   useEffect(() => void backend.recentlyClosed().then(setClosed), [timeline.length]);
+  const toast = useApp((s) => s.toast);
+  const reopen = async (c: ClosedRow) => {
+    try {
+      await backend.reopenClosed(c.clientId, c.url);
+      setClosed((list) => list.filter((x) => x !== c));
+    } catch (e) {
+      toast({ text: `Couldn't reopen it: ${String(e)}`, tone: "error" });
+    }
+  };
   // One row per source: each browser install, each editor window (project), and this computer.
   const clients = [...new Map(timeline.map((e) => [e.clientId, e])).values()].filter((e) => e.clientId !== "simulated-client");
   const KIND_ICON = { browser: <Globe />, editor: <Code2 />, apps: <Monitor /> };
@@ -90,10 +99,17 @@ function Sidebar() {
           </div>
           <ul className="space-y-0.5">
             {closed.slice(0, 6).map((c) => (
-              <li key={c.url + c.closedAt} className="flex items-center gap-2 rounded-lg px-3 py-1 text-xs" title={c.url}>
-                <Favicon faviconId={null} url={c.url} size={14} />
-                <span className="min-w-0 flex-1 truncate text-muted">{c.title || domainOf(c.url)}</span>
-                <span className="nums shrink-0 text-faint">{timeAgo(c.closedAt).replace(" ago", "")}</span>
+              <li key={c.url + c.closedAt}>
+                <button
+                  className="flex w-full items-center gap-2 rounded-md px-3 py-1 text-left text-xs text-muted hover:bg-line/[0.07] hover:text-fg"
+                  onClick={() => void reopen(c)}
+                  aria-label={`Reopen ${c.title || domainOf(c.url)}`}
+                  title={`Reopen ${c.url}`}
+                >
+                  <Favicon faviconId={null} url={c.url} size={14} />
+                  <span className="min-w-0 flex-1 truncate">{c.title || domainOf(c.url)}</span>
+                  <span className="nums shrink-0 text-faint">{timeAgo(c.closedAt).replace(" ago", "")}</span>
+                </button>
               </li>
             ))}
           </ul>

@@ -188,3 +188,20 @@ test("a failed recovery says so on top of the recovery window", async ({ page })
   // A click only lands if nothing covers the message.
   await page.getByRole("alert").getByRole("button", { name: "Dismiss" }).click({ timeout: 5000 });
 });
+
+test("a recently closed tab reopens with a click, and says so when it can't", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page, "light");
+  const figma = page.getByRole("button", { name: /^Reopen TabKeeper UI/ });
+  await figma.click();
+  await expect(figma).toHaveCount(0);
+  await page.evaluate(async () => {
+    const path = "/src/backend/mock.ts";
+    const { mockBackend } = await import(path);
+    mockBackend.reopenClosed = () => Promise.reject(new Error("no browser"));
+  });
+  const other = page.getByRole("button", { name: /^Reopen SQLite/ });
+  await other.click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't reopen it");
+  await expect(other).toBeVisible();
+});

@@ -165,6 +165,8 @@ pub fn parse_firefox(json: &[u8]) -> Result<Vec<NativeWindow>, String> {
                 active: w.selected as u32,
                 incognito: w.is_private,
                 pinned: vec![],
+                id: None,
+                bounds: None,
             };
             for t in w.tabs {
                 let n = t.entries.len();
@@ -419,6 +421,8 @@ pub fn parse_snss(data: &[u8]) -> Result<Vec<NativeWindow>, String> {
             active: 0,
             incognito: false,
             pinned: vec![],
+            id: None,
+            bounds: None,
         };
         for (pos, (_, t)) in ts.iter().enumerate() {
             let nav = t

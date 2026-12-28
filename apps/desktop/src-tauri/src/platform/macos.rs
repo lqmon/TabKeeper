@@ -11,7 +11,7 @@ use objc2_app_kit::{NSApplicationActivationPolicy, NSWorkspace};
 use super::{is_safe_id, Platform, RunningApp};
 use crate::core::apps::dedupe;
 use crate::core::native_browsers::{self, Dialect, NativeBrowser, NativeRead};
-use crate::protocol::Browser;
+use crate::protocol::{Browser, ReopenTab};
 
 pub struct MacOs;
 
@@ -65,6 +65,13 @@ fn app_name(b: Browser) -> Option<&'static str> {
         Browser::Safari => "Safari",
         Browser::Unknown => return None,
     })
+}
+
+fn dialect(b: &NativeBrowser) -> &'static str {
+    match b.dialect {
+        Dialect::Safari => "safari",
+        Dialect::Chromium => "chromium",
+    }
 }
 
 impl Platform for MacOs {
@@ -164,17 +171,31 @@ impl Platform for MacOs {
             .find(|a| a.bundleIdentifier().is_some_and(|id| id.to_string() == b.bundle_id))
             .map(|a| a.processIdentifier());
         let Some(pid) = pid else { return NativeRead::NotRunning };
-        let dialect = match b.dialect {
-            Dialect::Safari => "safari",
-            Dialect::Chromium => "chromium",
-        };
         // Fixed script; the bundle id is an argument, never part of the script text.
         let mut script = Command::new("/usr/bin/osascript");
-        script.args(["-l", "JavaScript", "-e", native_browsers::SCRIPT, b.bundle_id, dialect]);
+        script.args([
+            "-l",
+            "JavaScript",
+            "-e",
+            native_browsers::SCRIPT,
+            b.bundle_id,
+            dialect(b),
+        ]);
         // A browser busy with a modal dialog may not answer; don't hold up the loop.
         match output_within(&mut script, Duration::from_secs(10)) {
             Ok(out) => native_browsers::parse(&out, pid),
             Err(e) => NativeRead::Failed(e),
+        }
+    }
+
+    fn reopen_in_native_browser(&self, b: &NativeBrowser, tabs: &[ReopenTab]) -> Option<Vec<bool>> {
+        // Fixed script; the tabs are data in one JSON argument, never part of the script text.
+        let mut script = Command::new("/usr/bin/osascript");
+        script.args(["-l", "JavaScript", "-e", native_browsers::REOPEN_SCRIPT]);
+        script.args([b.bundle_id, dialect(b), &serde_json::to_string(tabs).ok()?]);
+        match output_within(&mut script, Duration::from_secs(20 + tabs.len() as u64)) {
+            Ok(out) => serde_json::from_str(out.trim()).unwrap_or(Some(vec![])),
+            Err(_) => Some(vec![]),
         }
     }
 

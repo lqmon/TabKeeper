@@ -46,6 +46,8 @@ When a browser quits, the extension may see `tabs.onRemoved` with `isWindowClosi
 
 The extension sets `closing: true` on any snapshot whose debounce window contained window-closing removals. Those snapshots are stored (they are real history) but the pre-close baseline is the latest non-closing snapshot of the previous session.
 
+Closing one window looks the same as quitting. If the same tabs are reported again 10 seconds or more later, the browser is still running and the mark is removed; otherwise that window's closing would hide everything opened just before it.
+
 ### D8. Dedupe hash includes the broken flag (spec deviation)
 
 The spec hashes (window_order, tab_index, normalized_url, pinned, group). With that hash a tab going from fine to "This site can't be reached" would not create a new snapshot, and the stored flags would be stale, so the recovery engine could not report it as suspect. `broken` is added to the tuple. `discarded` and `loading` are not: they flip constantly (memory saver, page loads) and would defeat dedupe.
@@ -245,7 +247,7 @@ Safari and the Chromium browsers (Chrome, Edge, Brave, Arc, Vivaldi) answer Appl
 - Off for every browser by default; each is turned on in Settings, and macOS asks for the Automation permission at that moment (the read happens immediately). `NSAppleEventsUsageDescription` in `src-tauri/Info.plist` says why. A signed build with the hardened runtime also needs the `com.apple.security.automation.apple-events` entitlement (docs/release.md).
 - Every 15 s, as client `native-<id>`, with the browser's process id (plus boot id) as the session, so quitting and relaunching the browser is a restart and starts recovery. Identical reads are deduplicated as usual, so the database only grows when tabs change.
 - If the browser's extension was heard from in the last 10 minutes, the browser is skipped, so its tabs are not recorded twice. (Arc's extension reports itself as Chrome, so Arc can't be matched this way.)
-- Reopening goes to the same browser by bundle id (`open -b`), web pages only (H1). Original windows, pinned state and groups are not recreated; the extension is still better at that.
+- Reopening goes to the same browser by bundle id (`open -b`), web pages only (H1). When tabs belong to a known window, a second fixed script (`REOPEN_SCRIPT`) puts them back in it, or in a new window at the old place; the tabs are one JSON argument, never script text, and `open -b` stays the fallback. Pinned state and groups can't be set this way, and reading scroll positions would need "Allow JavaScript from Apple Events", which lets the app run code in every page.
 - `local-apps` and `native-*` are the app's own client ids. Pairing with one is refused (`server::is_own_client`), so no extension can write into those histories.
 
 ### D52. Browsers without the extension on Windows, from session files
@@ -332,6 +334,18 @@ Each editor snapshot also keeps the project's address (its folder or workspace f
 - **Old versions.** TabKeeper 0.3.0 refuses fields it doesn't know. The extension then sends the snapshot without them, and tries again when the app restarts.
 - **Limits.** Several folders without a workspace file, and remote projects, can't be opened from outside the editor; their files still come back when the window is open. Unsaved text, terminals and debugging sessions are not recorded.
 - **Export.** The project's address isn't exported or imported, like `app_id`: a file from elsewhere shouldn't choose what gets opened.
+
+### D60. A browser tab comes back through the browser's own undo when it can
+
+`sessions.restore` brings back a closed tab with its scroll position and history, also after a browser restart, and the extension already had the `sessions` permission for the recently closed list. Reading scroll positions ourselves would need a script in every page and the "read and change all your data on all websites" permission, which is too much for this app. So the extension looks up each address in the browser's list first and only opens the plain address when it isn't there. The list holds about 25 closed tabs or windows, so older history comes back without scroll.
+
+- **Which window.** The app compares the old snapshot with the current one and pairs each old window with the open window that shares the most tabs. Tabs of a window with no pair get a new window at its old place. Before this, everything went to the last focused window.
+- **Whole windows.** When every tab of a missing window is asked for and the browser remembers a closed window with exactly those addresses, the window is undone as a whole. Undone one by one, Chrome puts each tab in another open window first; moving it to a monitor with a different pixel density then halved some scroll positions (seen on a MacBook with a 1x monitor). Tabs going back to a window that is still open can still hit this.
+- **Place.** Each snapshot keeps its windows' bounds. Moving a window doesn't make a new snapshot; the newest one is updated at the next heartbeat. If the browser refuses the place (a monitor that is gone), the window opens where the browser likes.
+- **Firefox after a restart.** Windows from before the restart are in Firefox's own "previous session", which extensions can't read or restore. They come back in place, but most pages open at the top. Firefox also loads background tabs only when they are clicked.
+- **Limits.** Full-screen Split View, desktops (Spaces) and window stacking order can't be set from an extension. Browsers read without the extension on Windows still open tabs in one window (macOS: D51). Bounds aren't exported.
+- **Database.** `snapshot.window_bounds` is added outside the numbered migrations: it is optional and 0.4.1 ignores it, so going back to 0.4.1 still opens the history.
+- **Firefox.** Its default policy for MV3 extensions upgrades `ws://127.0.0.1` to `wss://`, so the live channel never opened and every restore fell back to plain links. The Firefox manifest sets its own policy without the upgrade; scripts are still limited to the extension's own files.
 
 ## Platform
 

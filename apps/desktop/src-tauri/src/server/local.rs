@@ -53,6 +53,7 @@ pub fn build_push(docs: &[OpenDocument], boot_id: &str, now: i64) -> SnapshotPus
             order: w as u32,
             focused: app.foreground,
             incognito: false,
+            bounds: None,
         });
         let mut mine: Vec<&OpenDocument> = docs.iter().filter(|d| d.app.key() == app.key()).collect();
         mine.sort_by(|a, b| a.path.cmp(&b.path));

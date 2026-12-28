@@ -17,6 +17,12 @@ describe("buildTabs", () => {
     expect(r.tabs.map((t) => t.url)).toEqual(["https://a.com", "https://b.com"]);
   });
 
+  it("records where windows are, as whole numbers", () => {
+    const at = { left: -720.4, top: 25, width: 720, height: 875 };
+    const windows: RawWindow[] = [{ id: 1, focused: true, incognito: false, ...at, tabs: [] }, { id: 2, focused: false, incognito: false, tabs: [] }];
+    expect(buildTabs(windows, [], opts).windows.map((w) => w.bounds)).toEqual([{ ...at, left: -720 }, undefined]);
+  });
+
   it("skips private windows and tabs unless enabled", () => {
     const windows: RawWindow[] = [
       { id: 1, focused: true, incognito: false, tabs: [tab(1, 0, "https://a.com")] },

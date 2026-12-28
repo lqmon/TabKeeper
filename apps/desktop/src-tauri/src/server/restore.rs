@@ -10,11 +10,12 @@ use serde::{Deserialize, Serialize};
 
 use super::ws::{dispatch_reopen, DispatchError};
 use super::{ServerEvent, ServerState};
+use crate::core::native_browsers::{self, NativeBrowser};
 use crate::core::now_ms;
 use crate::db::recovery::{self as rec, RestoreKind};
 use crate::db::snapshots::{self, TabRow};
 use crate::platform::is_launchable;
-use crate::protocol::{Browser, GroupColor, OpenResult, Project, ReopenTab};
+use crate::protocol::{Bounds, Browser, GroupColor, OpenResult, Project, ReopenTab};
 
 pub const SIMULATED_CLIENT_ID: &str = "simulated-client";
 
@@ -77,6 +78,32 @@ struct Plan {
     tabs: Vec<TabRow>,
     skipped: Vec<i64>,
     kind: RestoreKind,
+    new_window: bool,
+    /// Browsers: old window order -> the open window that has the rest of its tabs.
+    homes: HashMap<i64, i64>,
+    window_bounds: Vec<Option<Bounds>>,
+}
+
+/// Finds which open window each old window came back as: the one sharing the most tabs with it. Each
+/// open window stands for one old window at most.
+fn homes(old: &[TabRow], now: &[TabRow], matched: &[(i64, i64)]) -> HashMap<i64, i64> {
+    let old: HashMap<i64, i64> = old.iter().map(|t| (t.id, t.window_order)).collect();
+    let now: HashMap<i64, i64> = now.iter().map(|t| (t.id, t.browser_window_id)).collect();
+    let mut shared: HashMap<(i64, i64), usize> = HashMap::new();
+    for (o, n) in matched {
+        if let (Some(o), Some(n)) = (old.get(o), now.get(n)) {
+            *shared.entry((*o, *n)).or_default() += 1;
+        }
+    }
+    let mut shared: Vec<_> = shared.into_iter().collect();
+    shared.sort_by_key(|(pair, n)| (std::cmp::Reverse(*n), *pair));
+    let mut out = HashMap::new();
+    for ((o, n), _) in shared {
+        if !out.contains_key(&o) && !out.values().any(|w| *w == n) {
+            out.insert(o, n);
+        }
+    }
+    out
 }
 
 fn plan(
@@ -96,7 +123,23 @@ fn plan(
             let id = req.recovery_id.ok_or("recoveryId is required")?;
             let v = rec::view(conn, id).map_err(e)?.ok_or("recovery not found")?;
             let connected = is_connected(&v.recovery.client_id);
+            let tabs = only(v.missing);
+            let homes = if v.baseline.source_kind == "browser" {
+                homes(
+                    &snapshots::tabs_of(conn, v.baseline.id).map_err(e)?,
+                    &snapshots::tabs_of(conn, v.current.id).map_err(e)?,
+                    &v.matched,
+                )
+            } else {
+                HashMap::new()
+            };
             Ok(Plan {
+                // Tabs whose whole window is gone get that window back.
+                new_window: req.new_window
+                    || (v.baseline.source_kind == "browser"
+                        && tabs.iter().any(|t| !homes.contains_key(&t.window_order))),
+                homes,
+                window_bounds: v.baseline.window_bounds,
                 client_id: v.recovery.client_id,
                 browser: Browser::parse(&v.recovery.browser),
                 source_kind: v.baseline.source_kind.clone(),
@@ -104,7 +147,7 @@ fn plan(
                 project: v.baseline.project.clone(),
                 connected,
                 snapshot_id: v.baseline.id,
-                tabs: only(v.missing),
+                tabs,
                 skipped: vec![],
                 kind: if req.tab_ids.as_ref().is_some_and(|t| t.len() == 1) {
                     RestoreKind::Tab
@@ -145,6 +188,9 @@ fn plan(
                 }
             }
             Ok(Plan {
+                new_window: req.new_window,
+                homes: HashMap::new(),
+                window_bounds: snap.window_bounds,
                 source_kind: snap.source_kind.clone(),
                 source_app: snap.source_app.clone(),
                 project: snap.project.clone(),
@@ -164,11 +210,14 @@ fn plan(
     }
 }
 
-fn to_reopen(t: &TabRow, editor: bool) -> ReopenTab {
+fn to_reopen(t: &TabRow, plan: &Plan) -> ReopenTab {
+    let editor = plan.source_kind == "editor";
     ReopenTab {
+        window_id: plan.homes.get(&t.window_order).copied(),
+        bounds: plan.window_bounds.get(t.window_order as usize).copied().flatten(),
         column: t.group_id.filter(|_| editor),
-        index: editor.then_some(t.tab_index),
-        active: editor && t.is_active,
+        index: Some(t.tab_index),
+        active: t.is_active,
         position: t.position.filter(|_| editor),
         url: t.url.clone(),
         pinned: t.is_pinned_tab,
@@ -205,6 +254,32 @@ fn open_web_pages(tabs: &[TabRow], open: impl FnOnce(&[String]) -> Result<(), St
         });
     }
     by_url
+}
+
+/// Browsers read without the extension: each page goes back to its own window where the browser can
+/// be asked for that, else all of them open in its front window.
+fn open_in_native_browser(st: &ServerState, b: &NativeBrowser, plan: &Plan) -> Vec<OpenResult> {
+    let pages: Vec<ReopenTab> = plan
+        .tabs
+        .iter()
+        .filter(|t| is_launchable(&t.url))
+        .map(|t| to_reopen(t, plan))
+        .collect();
+    let has_windows = plan.new_window || !plan.homes.is_empty();
+    let placed = (has_windows && !pages.is_empty())
+        .then(|| st.platform.reopen_in_native_browser(b, &pages))
+        .flatten();
+    let Some(placed) = placed else {
+        return open_web_pages(&plan.tabs, |urls| st.platform.open_in_native_browser(b, urls));
+    };
+    let mut results = open_web_pages(&plan.tabs, |_| Ok(()));
+    for (i, r) in results.iter_mut().filter(|r| r.ok).enumerate() {
+        if placed.get(i) != Some(&true) {
+            r.ok = false;
+            r.error = Some("The browser did not confirm this tab. Check it before trying again.".into());
+        }
+    }
+    results
 }
 
 /// "This computer" documents: each reopens in the app that had it open, as recorded in the same
@@ -358,21 +433,16 @@ pub async fn restore(st: Arc<ServerState>, req: RestoreRequest) -> Result<Restor
         ("simulated".to_string(), open_simulated(&st, &plan)?)
     } else if plan.client_id == super::local::LOCAL_CLIENT_ID {
         ("apps".to_string(), open_local_documents(&st, &plan))
-    } else if let Some(b) = crate::core::native_browsers::from_client_id(&plan.client_id) {
-        // Read without the extension: the pages open in that same browser, in its front window.
-        // Windows aren't recreated.
-        (
-            "system".to_string(),
-            open_web_pages(&plan.tabs, |urls| st.platform.open_in_native_browser(b, urls)),
-        )
+    } else if let Some(b) = native_browsers::from_client_id(&plan.client_id) {
+        ("system".to_string(), open_in_native_browser(&st, b, &plan))
     } else {
         let editor = plan.source_kind == "editor";
         if editor && !plan.connected {
             open_project(&st, &plan).await;
         }
-        let reopen: Vec<ReopenTab> = plan.tabs.iter().map(|t| to_reopen(t, editor)).collect();
+        let reopen: Vec<ReopenTab> = plan.tabs.iter().map(|t| to_reopen(t, &plan)).collect();
         let view = plan.project.as_ref().and_then(|p| p.view.clone());
-        match dispatch_reopen(&st, &plan.client_id, reopen, req.new_window, view).await {
+        match dispatch_reopen(&st, &plan.client_id, reopen, plan.new_window, view).await {
             Ok(r) => ("extension".to_string(), r),
             Err(DispatchError::NotConnected) if plan.source_kind == "editor" => (
                 "system".to_string(),
@@ -442,6 +512,51 @@ pub async fn restore(st: Arc<ServerState>, req: RestoreRequest) -> Result<Restor
     Ok(outcome)
 }
 
+/// Undo for a tab closed in the browser: `url` must be in that browser's recently-closed list. The
+/// extension lets the browser itself bring it back (place, scroll and history) when it still can.
+pub async fn reopen_closed(st: Arc<ServerState>, client_id: String, url: String) -> Result<(), String> {
+    let row = crate::db::recently_closed::list(&st.db.lock().unwrap().conn, i64::MAX)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|c| c.client_id == client_id && c.url == url)
+        .ok_or("That tab isn't in the recently closed list any more.")?;
+    let tab = ReopenTab {
+        url: url.clone(),
+        pinned: false,
+        window_key: 0,
+        group_title: None,
+        group_color: None,
+        window_id: None,
+        bounds: None,
+        column: None,
+        index: None,
+        active: true,
+        position: None,
+    };
+    let result = match dispatch_reopen(&st, &client_id, vec![tab], false, None).await {
+        Ok(r) => match r.into_iter().next() {
+            Some(r) if r.ok => Ok(()),
+            r => Err(r.and_then(|r| r.error).unwrap_or_else(|| "failed".into())),
+        },
+        Err(DispatchError::NotConnected) if is_launchable(&url) => {
+            st.platform.open_urls(Browser::parse(&row.browser), &[url])
+        }
+        Err(DispatchError::NotConnected) => Err("Only the browser extension can reopen this kind of address.".into()),
+        Err(DispatchError::NoAnswer) => Err("The browser extension did not confirm this tab.".into()),
+    };
+    let error = result.as_ref().err().map(String::as_str);
+    rec::log_restore(
+        &st.db.lock().unwrap().conn,
+        now_ms(),
+        None,
+        None,
+        RestoreKind::Tab,
+        error,
+    )
+    .map_err(|e| e.to_string())?;
+    result
+}
+
 fn simulated_push(session: &str, at: i64, tabs: &[TabRow]) -> crate::protocol::SnapshotPush {
     use crate::protocol::*;
     let mut windows: Vec<i64> = tabs.iter().map(|t| t.window_order).collect();
@@ -463,6 +578,7 @@ fn simulated_push(session: &str, at: i64, tabs: &[TabRow]) -> crate::protocol::S
                 order: *w as u32,
                 focused: *w == 0,
                 incognito: false,
+                bounds: None,
             })
             .collect(),
         tabs: tabs

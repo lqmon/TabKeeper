@@ -3,6 +3,7 @@ import { browser } from "wxt/browser";
 import type { PopupRequest, PopupResponse } from "../lib/messages";
 import { makeStore, type StorageArea } from "../lib/store";
 import { HttpTransport, LiveChannel, type SocketLike } from "@tabkeeper/client";
+import type { Bounds } from "@tabkeeper/shared";
 import { flattenClosed } from "./closed";
 import { makeFaviconReader } from "./favicon";
 import { reopenTabs, type TabsApi } from "./reopen";
@@ -21,9 +22,15 @@ function wrapArea(area: {
 }
 
 const tabsApi: TabsApi = {
-  async createWindow(url) {
-    const w = await browser.windows.create({ url, focused: true });
-    return { windowId: w!.id!, tabId: w!.tabs![0]!.id! };
+  async createWindow(content, bounds) {
+    const create = (b: Bounds | null) => browser.windows.create({ ...content, focused: true, ...b });
+    // The browser refuses a place that is off the screen (a monitor that is gone now).
+    const w = await (bounds ? create(bounds).catch(() => create(null)) : create(null));
+    // Firefox leaves the tabs out when the window was made from an existing tab.
+    return { windowId: w!.id!, tabId: "tabId" in content ? content.tabId : w!.tabs![0]!.id! };
+  },
+  async openWindows() {
+    return (await browser.windows.getAll({ windowTypes: ["normal"] })).map((w) => w.id!);
   },
   async lastFocusedWindow() {
     try {
@@ -33,9 +40,36 @@ const tabsApi: TabsApi = {
       return null;
     }
   },
-  async createTab({ windowId, url, pinned }) {
-    const t = await browser.tabs.create({ windowId, url, pinned, active: false });
+  async createTab({ windowId, url, pinned, index }) {
+    const t = await browser.tabs.create({ windowId, url, pinned, index, active: false });
     return t.id!;
+  },
+  async closedTabs() {
+    const ids = new Map<string, string[]>();
+    for (const s of (await browser.sessions?.getRecentlyClosed()) ?? []) {
+      for (const t of s.tab ? [s.tab] : (s.window?.tabs ?? [])) {
+        if (t.url && t.sessionId) ids.set(t.url, [...(ids.get(t.url) ?? []), t.sessionId]);
+      }
+    }
+    return ids;
+  },
+  async undoClose(sessionId) {
+    const { tab } = await browser.sessions.restore(sessionId);
+    return { windowId: tab!.windowId!, tabId: tab!.id! };
+  },
+  async closedWindows() {
+    return ((await browser.sessions?.getRecentlyClosed()) ?? []).flatMap(({ window: w }) =>
+      w?.sessionId ? [{ sessionId: w.sessionId, urls: (w.tabs ?? []).map((t) => t.url ?? "") }] : [],
+    );
+  },
+  async undoCloseWindow(sessionId) {
+    await browser.sessions.restore(sessionId);
+  },
+  async moveTab(tabId, windowId, index) {
+    await browser.tabs.move(tabId, { windowId, index });
+  },
+  async activate(tabId) {
+    await browser.tabs.update(tabId, { active: true });
   },
   async setPinned(tabId, pinned) {
     await browser.tabs.update(tabId, { pinned });

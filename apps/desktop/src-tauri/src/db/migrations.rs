@@ -42,7 +42,24 @@ pub fn migrate_to(conn: &mut Connection, target: u32) -> Result<u32, MigrationEr
         tx.commit()?;
         tracing::info!(version = v + 1, "applied migration");
     }
+    if target == latest_version() {
+        add_window_bounds(conn)?;
+    }
     Ok(current_version(conn)?)
+}
+
+/// Where each browser window was on the screen: a JSON list of `protocol::Bounds` by window order.
+/// Not a numbered migration, so that 0.4.1, which ignores the column, can still open the database.
+fn add_window_bounds(conn: &Connection) -> rusqlite::Result<()> {
+    let there: bool = conn.query_row(
+        "SELECT count(*) FROM pragma_table_info('snapshot') WHERE name = 'window_bounds'",
+        [],
+        |r| r.get(0),
+    )?;
+    if !there {
+        conn.execute_batch("ALTER TABLE snapshot ADD COLUMN window_bounds TEXT")?;
+    }
+    Ok(())
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -124,6 +141,13 @@ mod tests {
             .query_row("SELECT value FROM kv WHERE key='settings'", [], |r| r.get(0))
             .unwrap();
         assert!(v.contains("paused"));
+    }
+
+    #[test]
+    fn window_bounds_leave_the_version_that_0_4_1_opens() {
+        let mut c = Connection::open_in_memory().unwrap();
+        assert_eq!(migrate(&mut c).unwrap(), 5);
+        c.prepare("SELECT window_bounds FROM snapshot").unwrap();
     }
 
     #[test]

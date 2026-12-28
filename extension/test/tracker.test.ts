@@ -60,6 +60,7 @@ function setup(initialUrls = ["https://a.com"]) {
   return {
     store, local, session, sent, transport, tracker, readFavicon, appStatus, onHeartbeatChange, followUps, onDelivered,
     setTabs: (urls: string[], extra: Partial<RawTab> = {}) => (windows = [{ id: 1, focused: true, incognito: false, tabs: urls.map((u, i) => rawTab(i, u, extra)) }]),
+    placeWindow: () => Object.assign(windows[0]!, { left: 0, top: 0, width: 800, height: 600 }),
     setClosed: (c: ClosedTab[]) => (closed = c),
     tick: (ms: number) => (clock += ms),
     restartBrowser: () => { for (const k of Object.keys(session.data)) delete session.data[k]; },
@@ -98,6 +99,20 @@ describe("Tracker basics", () => {
     expect(sent).toHaveLength(0);
     expect((await tracker.popupState()).state).toBe("needs_pairing");
     expect(await store.local.get("buffer")).toHaveLength(1);
+  });
+
+  it("an app that refuses window positions still gets the snapshot", async () => {
+    const { tracker, sent, store, transport, placeWindow } = setup();
+    await store.local.set("token", TOKEN);
+    placeWindow();
+    const accept = transport.sendSnapshot;
+    transport.sendSnapshot = async (t, s) => {
+      if (s.windows.some((w) => w.bounds)) throw new TransportError("rejected", "400 bad_request");
+      return accept(t, s);
+    };
+    await tracker.send("heartbeat");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.tabs).toHaveLength(1);
   });
 
   it("pairs, stores the token and sends a snapshot", async () => {

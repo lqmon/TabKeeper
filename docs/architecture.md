@@ -51,7 +51,7 @@ Everything that must survive the MV3 service worker being killed is in `storage.
 
 ## Browsers without the extension (macOS)
 
-`server/native.rs` reads each browser turned on in Settings every 15 s through Apple Events (`core::native_browsers`, `platform::macos::read_browser`), only while it is running, and stores the result as client `native-<id>` with the browser's process as the session (decisions.md D51). From there it is a browser source like any other: timeline, search, recovery after a relaunch, and reopening in the same browser.
+`server/native.rs` reads each browser turned on in Settings every 15 s through Apple Events (`core::native_browsers`, `platform::macos::read_browser`), only while it is running, and stores the result as client `native-<id>` with the browser's process as the session (decisions.md D51). From there it is a browser source like any other: timeline, search, recovery after a relaunch, and reopening in the same browser, in the windows the tabs were in.
 
 ## Desktop core (Rust)
 

@@ -9,7 +9,7 @@ use super::DbResult;
 use crate::core::favicon;
 use crate::core::hash::{content_hash, HashTab};
 use crate::core::normalize::{domain_of, normalize_url};
-use crate::protocol::{Position, Project, SnapshotPush, SourceKind};
+use crate::protocol::{Bounds, Position, Project, SnapshotPush, SourceKind, WindowInfo};
 
 pub const FLAG_DISCARDED: i64 = 1;
 pub const FLAG_BROKEN: i64 = 2;
@@ -53,6 +53,9 @@ pub struct SnapshotRow {
     /// Editors: the project and layout, for reopening. Not needed by the UI.
     #[serde(skip)]
     pub project: Option<Project>,
+    /// Browsers: where each window was, by window order. Not needed by the UI.
+    #[serde(skip)]
+    pub window_bounds: Vec<Option<Bounds>>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -104,14 +107,19 @@ struct PreparedTab {
     position: Option<Position>,
 }
 
+/// The snapshot's windows in the order `prepare_tabs` numbers them.
+fn windows_in_order(push: &SnapshotPush) -> Vec<&WindowInfo> {
+    let mut windows: Vec<_> = push.windows.iter().collect();
+    windows.sort_by_key(|w| (w.order, w.id));
+    windows
+}
+
 /// Window ids are browser-assigned and change across restarts, so tabs are positioned by the
 /// window's order in the snapshot. Windows missing from `push.windows` are ordered after the
 /// listed ones, in order of first appearance.
 fn prepare_tabs(push: &SnapshotPush) -> Vec<PreparedTab> {
     let mut order: HashMap<i64, u32> = HashMap::new();
-    let mut windows = push.windows.clone();
-    windows.sort_by_key(|w| (w.order, w.id));
-    for (i, w) in windows.iter().enumerate() {
+    for (i, w) in windows_in_order(push).iter().enumerate() {
         order.entry(w.id).or_insert(i as u32);
     }
     let mut next = order.len() as u32;
@@ -187,6 +195,11 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
         .as_ref()
         .and_then(|s| s.project.as_ref())
         .map(|p| serde_json::to_string(p).expect("serializable"));
+    let bounds: Vec<Option<Bounds>> = windows_in_order(push).iter().map(|w| w.bounds).collect();
+    let bounds = bounds
+        .iter()
+        .any(Option::is_some)
+        .then(|| serde_json::to_string(&bounds).expect("serializable"));
     let hash = hash_of(&tabs, editor);
     let tx = conn.transaction()?;
 
@@ -213,19 +226,22 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
         // A buffered snapshot older than the latest one is history, not a duplicate of "now".
         let in_order = created_at >= *latest_created;
         if in_order && *session == push.browser_session_id && *latest_hash == hash && !push.closing {
+            // Still here a while after a window closed: the browser wasn't quitting (decisions.md D7).
             tx.execute(
-                "UPDATE snapshot SET last_seen_at = max(last_seen_at, ?2) WHERE id = ?1",
-                params![id, created_at],
+                "UPDATE snapshot SET last_seen_at = max(last_seen_at, ?2), window_bounds = coalesce(?3, window_bounds),
+                                     is_closing = is_closing AND ?2 - created_at < ?4
+                 WHERE id = ?1",
+                params![id, created_at, bounds, QUIT_MS],
             )?;
             if editor {
-                // Same files in the same places, but the cursor, the file in front or the split may
-                // have moved. The snapshot keeps the latest of those.
                 tx.execute(
                     "UPDATE snapshot SET project = coalesce(?2, project) WHERE id = ?1",
                     params![id, project],
                 )?;
-                update_positions(&tx, *id, &tabs)?;
             }
+            // Same tabs in the same places, but another one may be in front now, or an editor's
+            // cursor may have moved. The snapshot keeps the latest of those.
+            update_positions(&tx, *id, &tabs)?;
             tx.commit()?;
             return Ok(IngestOutcome {
                 snapshot_id: *id,
@@ -246,8 +262,8 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
     };
     tx.execute(
         "INSERT INTO snapshot(created_at, last_seen_at, source, browser, client_id, browser_session_id, trigger,
-                              tab_count, window_count, content_hash, is_closing, source_kind, source_name, source_app, project)
-         VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                              tab_count, window_count, content_hash, is_closing, source_kind, source_name, source_app, project, window_bounds)
+         VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
         params![
             created_at,
             source,
@@ -263,6 +279,7 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
             push.source.as_ref().map(|s| s.name.as_str()),
             push.source.as_ref().map(|s| s.app.as_str()),
             project,
+            bounds,
         ],
     )?;
     let snapshot_id = tx.last_insert_rowid();
@@ -284,11 +301,14 @@ pub fn ingest(conn: &mut Connection, push: &SnapshotPush, now: i64) -> DbResult<
     })
 }
 
+/// A browser that closes its windows to quit is gone within this time.
+const QUIT_MS: i64 = 10_000;
+
 fn update_positions(tx: &Transaction, snapshot_id: i64, tabs: &[PreparedTab]) -> DbResult<()> {
     let mut st = tx.prepare_cached(
         "UPDATE tab SET is_active = ?5, pos_line = coalesce(?6, pos_line), pos_character = coalesce(?7, pos_character),
                         pos_top = coalesce(?8, pos_top)
-         WHERE snapshot_id = ?1 AND normalized_url = ?2 AND group_id IS ?3 AND tab_index = ?4",
+         WHERE snapshot_id = ?1 AND normalized_url = ?2 AND group_id IS ?3 AND tab_index = ?4 AND browser_window_id = ?9",
     )?;
     for t in tabs {
         st.execute(params![
@@ -300,6 +320,7 @@ fn update_positions(tx: &Transaction, snapshot_id: i64, tabs: &[PreparedTab]) ->
             t.position.map(|p| p.line),
             t.position.map(|p| p.character),
             t.position.map(|p| p.top),
+            t.window_id,
         ])?;
     }
     Ok(())
@@ -420,11 +441,15 @@ fn row_to_snapshot(r: &rusqlite::Row) -> rusqlite::Result<SnapshotRow> {
         project: r
             .get::<_, Option<String>>(18)?
             .and_then(|p| serde_json::from_str(&p).ok()),
+        window_bounds: r
+            .get::<_, Option<String>>(19)?
+            .and_then(|b| serde_json::from_str(&b).ok())
+            .unwrap_or_default(),
     })
 }
 
 const SNAPSHOT_COLS: &str = "id, created_at, last_seen_at, source, browser, client_id, browser_session_id, trigger, \
-     tab_count, window_count, content_hash, is_pinned, is_pre_close, is_closing, note, source_kind, source_name, source_app, project";
+     tab_count, window_count, content_hash, is_pinned, is_pre_close, is_closing, note, source_kind, source_name, source_app, project, window_bounds";
 
 pub fn get(conn: &Connection, id: i64) -> DbResult<Option<SnapshotRow>> {
     Ok(conn
@@ -510,6 +535,7 @@ pub mod tests {
                 order: 0,
                 focused: true,
                 incognito: false,
+                bounds: None,
             }],
             tabs: urls.iter().enumerate().map(|(i, u)| tab(1, i as u32, u)).collect(),
             source: None,
@@ -566,6 +592,35 @@ pub mod tests {
         assert_eq!(a.snapshot_id, b.snapshot_id);
         assert_eq!(count(&db), 1);
         assert_eq!(get(&db.conn, a.snapshot_id).unwrap().unwrap().last_seen_at, 5000);
+    }
+
+    #[test]
+    fn closing_one_window_is_not_quitting() {
+        let mut db = Db::open_in_memory().unwrap();
+        ingest(&mut db.conn, &push("sess-aaaa1111", 1000, &["https://old.com"]), 1000).unwrap();
+        let mut p = push("sess-aaaa1111", 2000, &["https://a.com", "https://b.com"]);
+        p.closing = true;
+        let id = ingest(&mut db.conn, &p, 2000).unwrap().snapshot_id;
+        let mut seen = |at: i64| {
+            (p.closing, p.captured_at) = (false, at);
+            assert!(ingest(&mut db.conn, &p, at).unwrap().deduped);
+            get(&db.conn, id).unwrap().unwrap().is_closing
+        };
+        assert!(seen(5000), "a slow quit can still send something");
+        assert!(!seen(12_000));
+        ingest(&mut db.conn, &push("sess-bbbb2222", 20_000, &["https://a.com"]), 20_000).unwrap();
+        assert_eq!(pre_close_ids(&db), vec![id]);
+    }
+
+    #[test]
+    fn switching_tabs_updates_which_one_is_in_front() {
+        let mut db = Db::open_in_memory().unwrap();
+        let mut p = push("sess-aaaa1111", 1000, &["https://a.com", "https://b.com"]);
+        let id = ingest(&mut db.conn, &p, 1000).unwrap().snapshot_id;
+        (p.tabs[0].active, p.tabs[1].active, p.captured_at) = (false, true, 2000);
+        assert!(ingest(&mut db.conn, &p, 2000).unwrap().deduped);
+        let front: Vec<bool> = tabs_of(&db.conn, id).unwrap().iter().map(|t| t.is_active).collect();
+        assert_eq!(front, [false, true]);
     }
 
     #[test]
@@ -700,12 +755,14 @@ pub mod tests {
                 order: 0,
                 focused: true,
                 incognito: false,
+                bounds: None,
             },
             WindowInfo {
                 id: 5,
                 order: 1,
                 focused: false,
                 incognito: false,
+                bounds: None,
             },
         ];
         p.tabs = vec![

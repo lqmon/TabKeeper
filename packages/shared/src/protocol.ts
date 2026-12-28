@@ -31,11 +31,21 @@ export interface Position {
   top: number;
 }
 
+/** Where a browser window is on the screen, in the browser's own units. */
+export interface Bounds {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 export interface WindowInfo {
   id: number;
   order: number;
   focused: boolean;
   incognito: boolean;
+  /** Browsers only. */
+  bounds?: Bounds | null;
 }
 
 export interface TabInfo {
@@ -134,8 +144,13 @@ export interface ReopenTab {
   windowKey: number;
   groupTitle?: string | null;
   groupColor?: GroupColor | null;
-  /** Editors: the column the file was in, its place there, and whether it was the one showing. */
+  /** The open window the tab belongs in, when the rest of its old window is still there. */
+  windowId?: number | null;
+  /** Where its old window was, for a new one. */
+  bounds?: Bounds | null;
+  /** Editors: the column the file was in. */
   column?: number | null;
+  /** Its place in the window (editors: in the column), and whether it was the one showing. */
   index?: number | null;
   active?: boolean;
   position?: Position | null;

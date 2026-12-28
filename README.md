@@ -60,9 +60,10 @@ What has been verified, and how:
 | This computer (documents) | Integration tests with a fake OS adapter: a reboot that loses 3 documents raises a recovery, they reopen in their own apps, and a script recorded in Terminal is refused (`tests/sources_flow.rs`). The macOS Accessibility reader compiles and reports its permission state correctly, but has not yet read real windows (it needs the permission, which is yours to grant); Windows and Linux readers are type-checked only. Windows title matching: unit tests for shortcut (`.lnk`) parsing, including Unicode and network targets, and for matching titles from Excel, Word, Notepad, Acrobat and Outlook, with browsers skipped |
 | Per-source retention | Rust unit tests for the planner, and the live preview in the web harness |
 | Windows browsers without the extension | Parsers tested against a real Chromium 147 session file (three local pages, read back in order with the right active tab) and a Firefox `recovery.jsonlz4` compressed with the real `lz4` tool; hand-built files cover closed tabs and windows, back/forward, pruned history, pinned tabs, app windows, a half-written command, the backup copy and files from a previous run. The Windows-only process code type-checked against the Windows target. Not run on Windows yet |
-| macOS browsers without the extension | Unit tests for the script's answers; an integration test where Safari quits and relaunches with 3 of 7 tabs and the missing ones reopen in Safari (`tests/sources_flow.rs`). By hand on macOS with a debug build: Safari and Chrome read with the permission granted (5 and 4 tabs); Chrome quit and reopened empty, the recovery named the 4 missing tabs, and the 3 chosen reopened in Chrome. Edge, Brave, Arc and Vivaldi not tried yet |
+| macOS browsers without the extension | Unit tests for the script's answers; an integration test where Safari quits and relaunches with 3 of 7 tabs and the missing ones reopen in Safari (`tests/sources_flow.rs`). By hand on macOS with a debug build: Safari and Chrome read with the permission granted (5 and 4 tabs); Chrome quit and reopened empty, the recovery named the 4 missing tabs, and the 3 chosen reopened in Chrome. The script that puts tabs back in their own windows ran in Safari and in Chrome 159. Edge, Brave, Arc and Vivaldi not tried yet |
 | Reopening a launched browser's tabs | The tab picker run in the web harness (4 of 8 ticked, exactly those 4 opened). Not yet tried in the desktop app |
-| Firefox, Edge, Brave, Arc, Opera; tray clicks; global shortcuts; open at login | Not yet tested by hand; see the [manual test checklist](#manual-test-checklist) |
+| Firefox extension | By hand with Firefox 162 on macOS (empty profile, two monitors): three windows, restarted with one of six tabs. The rest came back through the extension with the same windows, places and tab order. A window closed while Firefox was running also kept its scroll positions |
+| Edge, Brave, Arc, Opera; tray clicks; global shortcuts; open at login | Not yet tested by hand; see the [manual test checklist](#manual-test-checklist) |
 
 ## How it works
 
@@ -91,7 +92,7 @@ What has been verified, and how:
 | Firefox | Supported |
 | Safari | macOS, without an extension (below) |
 
-**Without the extension, on macOS and Windows.** On macOS, Safari, Chrome, Edge, Brave, Arc and Vivaldi are asked for their tabs over Apple Events; macOS asks once per browser whether TabKeeper may control it. On Windows, Chrome, Edge, Brave, Vivaldi, Opera and Firefox are read from the session files they keep on disk, with no prompt. Either way nothing has to be installed in the browser: turn each one on in Settings › Browsers without the extension. TabKeeper only reads tab addresses and titles, every 15 seconds while the browser is open, and never launches a browser. Recovery after the browser restarts works as with the extension; missing tabs reopen in the same browser, but not in their original windows or groups. If a browser has the extension too, the extension is used. Firefox on macOS, and every browser on Linux, still need the extension; the options are written up in [`docs/no-extension-options.md`](docs/no-extension-options.md).
+**Without the extension, on macOS and Windows.** On macOS, Safari, Chrome, Edge, Brave, Arc and Vivaldi are asked for their tabs over Apple Events; macOS asks once per browser whether TabKeeper may control it. On Windows, Chrome, Edge, Brave, Vivaldi, Opera and Firefox are read from the session files they keep on disk, with no prompt. Either way nothing has to be installed in the browser: turn each one on in Settings › Browsers without the extension. TabKeeper only reads tab addresses and titles, every 15 seconds while the browser is open, and never launches a browser. Recovery after the browser restarts works as with the extension; missing tabs reopen in the same browser. On macOS they go back to their original windows, without scroll position, pins or groups; on Windows they open in one window. If a browser has the extension too, the extension is used. Firefox on macOS, and every browser on Linux, still need the extension; the options are written up in [`docs/no-extension-options.md`](docs/no-extension-options.md).
 
 ## Supported editors and apps
 
@@ -189,7 +190,7 @@ Pick one per browser:
 | Opera | Extension | Either | Extension |
 | Firefox | Extension | Either | Extension |
 
-The extension restores tabs into their original windows, with pins and tab groups. Without the extension, nothing is installed in the browser, but missing tabs reopen in one window.
+The extension restores tabs into their original windows, in the same place on the screen, with pins and tab groups. A tab the browser itself still remembers closing also keeps its scroll position and history; after a restart, Firefox no longer remembers most of them, so those open at the top of the page. Without the extension, nothing is installed in the browser. On macOS missing tabs still go back to their own windows, but without scroll position, pins or groups; on Windows they open in one window.
 
 ### Without the extension (macOS)
 
@@ -336,8 +337,9 @@ Development helpers:
 
 - **Timeline.** Every snapshot is a tick on the scrubber along the bottom; taller ticks changed more, red notches mark the last snapshot before a browser restart, pins mark pinned snapshots. Drag it, or use ← → to step, Shift+← → to jump a day, Home/End for first and newest. Hover a tick for a preview. Tabs show as cards grouped by window and tab group; right-click a card to open it, copy its URL or a Markdown link, pin the snapshot, or stop recording that site. Drag a card out to drop its URL elsewhere.
 - **Recovery.** When a browser comes back from a restart with tabs missing or broken, you get a notification ("Chrome reopened with 3 tabs. You had 7. 4 are missing.") and the app opens a sheet listing them. Nothing reopens until you click. "Bring them back" reopens all of them, "Choose which" lets you pick, and "I already have this" removes a tab from the list (useful when a site moved to a new address). Tabs that failed to open stay in the list.
-  - With the extension connected, tabs reopen in the same browser with their windows, pinned state and tab groups. If the extension isn't connected, TabKeeper asks your OS to open the addresses in that browser instead; windows and groups are not recreated then, and only `http`/`https` addresses are opened this way (local `file:` addresses wait for the extension, for safety).
+  - With the extension connected, tabs reopen in the same browser with their windows, pinned state and tab groups. A tab goes back into its old window if that window is open; a lost window opens again where it was on the screen. macOS full-screen Split View isn't recreated: those windows open as normal ones. The scroll position comes back for tabs the browser still has in its own recently closed list (about the last 25 tabs or windows). If the extension isn't connected, TabKeeper asks your OS to open the addresses in that browser instead; windows and groups are not recreated then, and only `http`/`https` addresses are opened this way (local `file:` addresses wait for the extension, for safety).
   - The app waits for the browser to finish restoring (up to 20 seconds) before comparing, so tabs that are still loading aren't reported as missing.
+- **Recently closed.** Click a tab in the sidebar's "Recently closed" list to undo closing it: with the extension it comes back in its window, scrolled to where you were.
 - **Compare.** Shows the snapshot selected on the scrubber against what that browser has open now. Tabs that are gone appear as dashed "ghost" cards in their old places; reopen one and it turns solid.
 - **Search.** Press Ctrl+K (Cmd+K on macOS) to search every tab you've had open, across all of history.
 - **Pin and note.** Pin a snapshot to keep it forever (pinned snapshots are never pruned) and add a note such as "before the trip". Deleting a snapshot can be undone for a few seconds.
@@ -413,13 +415,14 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 - [ ] Favicons show in the app for normal sites. (Playwright's Chromium does not fetch favicons, so this is not covered automatically.)
 - [ ] Quit the app, open another tab, check the popup says "App not running" and "1 snapshot is saved here". Start the app, click "Snapshot now": the buffered snapshot appears.
 - [ ] Pause in the popup: the app shows "Resume tracking". Resume in the app: within one heartbeat (60 s) the popup shows "Connected" again.
-- [ ] Close a tab: it shows under "Recently closed" in the app's sidebar.
+- [ ] Scroll down a page and close its tab: it shows under "Recently closed" in the app's sidebar. Click it there: the tab is back in its window, at the same scroll position.
 - [ ] Firefox only: if the popup shows "Allow access to 127.0.0.1", click it and pairing should then work.
 - [ ] Private window: with defaults, a private window's tabs never appear in the app.
 
 **Recovery, each browser**
 - [ ] Open 7 tabs (put 2 in a tab group, pin 1), wait 5 seconds, quit the browser. Start it again with session restore off (or close 4 of the restored tabs within a few seconds). Within about 20 seconds: a notification, and the app shows "4 tabs didn't come back".
 - [ ] Click "Bring them back": the 4 tabs open in the same browser, the grouped ones in a group with the same name and color, the pinned one pinned. The sheet changes to "All back".
+- [ ] Put two windows side by side, quit, and start again with only one of them: "Bring them back" opens the other one in its old place.
 - [ ] Repeat, but turn the extension off in the browser's extensions page once the sheet appears, then click "Bring them back": the tabs open through the OS and the sheet says windows and groups were not restored.
 - [ ] Turn off notifications in Settings: a restart shows only the recovery sheet and banner in the app.
 
@@ -432,7 +435,7 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 **macOS browsers without the extension**
 - [ ] Settings › Browsers without the extension: turn on Safari. macOS asks "TabKeeper wants to control Safari"; allow. Within 15 seconds the switch says "Reading N tabs" and "Safari" appears under Sources.
 - [ ] Don't allow for another browser: the row says "Not allowed yet", and nothing is recorded for it.
-- [ ] Quit Safari with 7 tabs, start it again and close 4 within a few seconds: "4 tabs didn't come back"; "Bring them back" opens them in Safari.
+- [ ] Quit Safari with 7 tabs, start it again and close 4 within a few seconds: "4 tabs didn't come back"; "Bring them back" opens them in Safari, each in the window it was in.
 - [ ] With Safari quit, TabKeeper never starts it.
 - [ ] Turn on Chrome while its extension is connected: the row says "Using the extension instead" and Chrome's history isn't doubled.
 
@@ -485,7 +488,7 @@ Automated tests cover the logic, the UI in a browser, and end-to-end runs in Pla
 - Editor tabs: unsaved untitled buffers, terminals, settings and webviews are not recorded. Without a built-in WebSocket (VS Code before 1.101) files reopen through the editor's program instead of the live channel.
 - JetBrains IDEs and other editors without the extension are not tracked beyond their documents (if any) under "This computer".
 - Windows browsers read without the extension are only as current as the browser's own session file (rewritten every few seconds while tabs change); Chrome-based browsers sometimes save a tab before its title. Chromium's file format is undocumented and may change in a browser update; if a read fails, the row says "Couldn't read its tabs" and the extension still works.
-- Safari is supported on macOS through "Browsers without the extension" only; there is no Safari extension. Tabs read that way reopen in the browser's front window, without their original windows, groups or pinned state, and closed tabs between two reads (15 seconds) aren't seen.
+- Safari is supported on macOS through "Browsers without the extension" only; there is no Safari extension. Tabs read that way reopen in their own windows, but without scroll position, groups or pinned state, and closed tabs between two reads (15 seconds) aren't seen.
 - Arc reports itself as Chrome to extensions, so Arc history is labeled "Chrome".
 - Favicons in Firefox come from `tab.favIconUrl`; when that is a web address Firefox may fetch it (usually from its cache). Chromium browsers read their own favicon cache and fetch nothing.
 - Changing an app setting such as the snapshot interval reaches the extension on its next heartbeat, so it can take up to a minute.

@@ -26,6 +26,7 @@ export const tauriBackend: Backend = {
   updateSettings: (settings) => invoke("update_settings", { settings }),
   prunePreview: (retentionDays, maxSnapshots, retentionBySource) => invoke("prune_preview", { retentionDays, maxSnapshots, retentionBySource }),
   recentlyClosed: () => invoke("recently_closed"),
+  reopenClosed: (clientId, url) => invoke("reopen_closed", { clientId, url }),
   snapshotApps: (id) => invoke("snapshot_apps", { id }),
   runningApps: () => invoke("running_apps"),
   launchApp: (entryId) => invoke("launch_app", { entryId }),

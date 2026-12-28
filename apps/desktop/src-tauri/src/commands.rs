@@ -169,6 +169,11 @@ pub async fn restore(state: State<'_, AppState>, request: RestoreRequest) -> Cmd
     crate::server::restore::restore(state.server.clone(), request).await
 }
 
+#[tauri::command]
+pub async fn reopen_closed(state: State<'_, AppState>, client_id: String, url: String) -> CmdResult<()> {
+    crate::server::restore::reopen_closed(state.server.clone(), client_id, url).await
+}
+
 /// Debug builds only: fake a Chrome restart that lost 4 of 7 tabs.
 #[tauri::command]
 pub fn simulate_bad_restore(state: State<'_, AppState>) -> CmdResult<recovery::RecoveryView> {

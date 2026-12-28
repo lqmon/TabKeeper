@@ -187,6 +187,16 @@ impl Source {
     }
 }
 
+/// Where a browser window is on the screen, in the browser's own units.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Bounds {
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WindowInfo {
@@ -194,6 +204,8 @@ pub struct WindowInfo {
     pub order: u32,
     pub focused: bool,
     pub incognito: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<Bounds>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -329,9 +341,16 @@ pub struct ReopenTab {
     pub group_title: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_color: Option<GroupColor>,
-    /// Editors: the column the file was in, its place there, and whether it was the one showing.
+    /// The open window the tab belongs in, when the rest of its old window is still there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_id: Option<i64>,
+    /// Where its old window was, for a new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<Bounds>,
+    /// Editors: the column the file was in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub column: Option<i64>,
+    /// Its place in the window (editors: in the column), and whether it was the one showing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub index: Option<i64>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
