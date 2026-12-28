@@ -460,6 +460,8 @@ async fn safari_tabs_go_back_to_their_own_windows() {
         m.safari = read(100, &[(11, None, &[a, b]), (12, Some(right), &[c, d])]);
     }
     native::sample_once(&st);
+    // Two sessions in the same millisecond have no order.
+    tokio::time::sleep(Duration::from_millis(50)).await;
     // Relaunched: the left window is back with one tab, the right one is gone.
     fake.0.lock().unwrap().safari = read(200, &[(57, None, &[a])]);
     native::sample_once(&st);
