@@ -24,7 +24,11 @@ export default defineConfig({
     host_permissions: ["http://127.0.0.1/*"],
     action: { default_title: "TabKeeper" },
     ...(browser === "firefox"
-      ? { browser_specific_settings: { gecko: {
+      ? {
+          // Firefox's default also has upgrade-insecure-requests, which turns the live channel's
+          // ws://127.0.0.1 into wss:// and breaks it (decisions.md D60).
+          content_security_policy: { extension_pages: "script-src 'self'" },
+          browser_specific_settings: { gecko: {
               id: "tabkeeper@tabkeeper.dev",
               strict_min_version: "115.0",
               // Tabs go only to the TabKeeper app on this computer; nothing is collected by anyone.
