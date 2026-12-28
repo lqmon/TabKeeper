@@ -2,14 +2,57 @@
 //! activation policy = apps with a Dock icon and menu bar); apps relaunch with `open -b <bundle id>`
 //! (or `open <bundle path>`). `open` is spawned directly, without a shell.
 
+use std::io::Read;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
 use objc2_app_kit::{NSApplicationActivationPolicy, NSWorkspace};
 
-use super::{is_safe_id, spawn, Platform, RunningApp};
+use super::{is_safe_id, Platform, RunningApp};
 use crate::core::apps::dedupe;
 use crate::core::native_browsers::{self, Dialect, NativeBrowser, NativeRead};
 use crate::protocol::Browser;
 
 pub struct MacOs;
+
+/// Waits for `open`, which fails when the app or file is gone.
+fn open(args: &[String]) -> Result<(), String> {
+    let status = Command::new("open").args(args).status().map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("macOS couldn't open it. The app or file may be gone.".into())
+    }
+}
+
+/// What the program prints, or an error if it takes longer than `limit`.
+fn output_within(cmd: &mut Command, limit: Duration) -> Result<String, String> {
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    // Read while waiting: a program that prints more than the pipe holds (64 KB) only ends once it is read.
+    let mut stdout = child.stdout.take().expect("piped above");
+    let reader = std::thread::spawn(move || {
+        let mut out = String::new();
+        let _ = stdout.read_to_string(&mut out);
+        out
+    });
+    let deadline = Instant::now() + limit;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return reader.join().map_err(|_| "could not read the answer".into()),
+            Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("the browser didn't answer in time".into());
+            }
+        }
+    }
+}
 
 fn app_name(b: Browser) -> Option<&'static str> {
     Some(match b {
@@ -33,15 +76,8 @@ impl Platform for MacOs {
         // URLs are checked by `is_launchable` first, so none starts with `-` and none can be read as
         // an option to `open`.
         args.extend(urls.iter().cloned());
-        let status = std::process::Command::new("open")
-            .args(&args)
-            .status()
-            .map_err(|e| e.to_string())?;
-        if status.success() {
-            return Ok(());
-        }
-        // The named browser is not installed: use the default browser.
-        spawn("open", urls)
+        // If the named browser is not installed, use the default browser.
+        open(&args).or_else(|_| open(urls))
     }
 
     fn running_apps(&self) -> Vec<RunningApp> {
@@ -97,7 +133,7 @@ impl Platform for MacOs {
         };
         // Paths are absolute (start with '/'), so none can be read as an option to `open`.
         args.extend(paths);
-        spawn("open", &args)
+        open(&args)
     }
 
     fn open_in_editor(&self, editor_app: &str, paths: &[String]) -> Result<(), String> {
@@ -108,7 +144,7 @@ impl Platform for MacOs {
         }
         let mut args = vec!["-b".to_string(), ed.mac_bundle_id.to_string()];
         args.extend(paths);
-        spawn("open", &args)
+        open(&args)
     }
 
     fn native_browsers_supported(&self) -> bool {
@@ -133,37 +169,13 @@ impl Platform for MacOs {
             Dialect::Chromium => "chromium",
         };
         // Fixed script; the bundle id is an argument, never part of the script text.
-        let child = std::process::Command::new("/usr/bin/osascript")
-            .args(["-l", "JavaScript", "-e", native_browsers::SCRIPT, b.bundle_id, dialect])
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn();
-        let mut child = match child {
-            Ok(c) => c,
-            Err(e) => return NativeRead::Failed(e.to_string()),
-        };
+        let mut script = Command::new("/usr/bin/osascript");
+        script.args(["-l", "JavaScript", "-e", native_browsers::SCRIPT, b.bundle_id, dialect]);
         // A browser busy with a modal dialog may not answer; don't hold up the loop.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        loop {
-            match child.try_wait() {
-                Ok(Some(_)) => break,
-                Ok(None) if std::time::Instant::now() < deadline => {
-                    std::thread::sleep(std::time::Duration::from_millis(50))
-                }
-                _ => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return NativeRead::Failed("the browser didn't answer in time".into());
-                }
-            }
+        match output_within(&mut script, Duration::from_secs(10)) {
+            Ok(out) => native_browsers::parse(&out, pid),
+            Err(e) => NativeRead::Failed(e),
         }
-        let mut out = String::new();
-        if let Some(mut s) = child.stdout.take() {
-            use std::io::Read;
-            let _ = s.read_to_string(&mut out);
-        }
-        native_browsers::parse(&out, pid)
     }
 
     fn open_urls_in_bundle(&self, bundle_id: &str, urls: &[String]) -> Result<(), String> {
@@ -173,15 +185,12 @@ impl Platform for MacOs {
         let mut args = vec!["-b".to_string(), bundle_id.to_string()];
         // Only http(s) URLs (checked by the caller), so none starts with '-'.
         args.extend(urls.iter().filter(|u| super::is_launchable(u)).cloned());
-        spawn("open", &args)
+        open(&args)
     }
 
     fn boot_id(&self) -> Option<String> {
         // "{ sec = 1764800000, usec = 123 } Fri Dec  5 ..." -> boot-1764800000
-        let out = std::process::Command::new("sysctl")
-            .args(["-n", "kern.boottime"])
-            .output()
-            .ok()?;
+        let out = Command::new("sysctl").args(["-n", "kern.boottime"]).output().ok()?;
         let text = String::from_utf8_lossy(&out.stdout);
         let secs: String = text
             .split("sec = ")
@@ -194,14 +203,33 @@ impl Platform for MacOs {
 
     fn launch_app(&self, app: &RunningApp) -> Result<(), String> {
         if let Some(id) = app.app_id.as_deref().filter(|id| is_safe_id(id)) {
-            return spawn("open", &["-b".into(), id.into()]);
+            return open(&["-b".into(), id.into()]);
         }
         if app.exe_path.starts_with('/')
             && app.exe_path.ends_with(".app")
             && std::path::Path::new(&app.exe_path).exists()
         {
-            return spawn("open", std::slice::from_ref(&app.exe_path));
+            return open(std::slice::from_ref(&app.exe_path));
         }
         Err(format!("{} can't be found any more", app.display_name))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_answers_larger_than_a_pipe_and_gives_up_on_silence() {
+        let mut big = Command::new("/bin/sh");
+        big.args(["-c", "head -c 300000 /dev/zero | tr '\\0' x"]);
+        assert_eq!(output_within(&mut big, Duration::from_secs(10)).unwrap().len(), 300_000);
+        let mut silent = Command::new("/bin/sleep");
+        assert!(output_within(silent.arg("5"), Duration::from_millis(100)).is_err());
+    }
+
+    #[test]
+    fn opening_with_a_missing_app_is_an_error() {
+        assert!(open(&["-b".into(), "dev.tabkeeper.not-installed".into()]).is_err());
     }
 }
